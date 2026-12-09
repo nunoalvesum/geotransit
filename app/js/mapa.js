@@ -1,0 +1,179 @@
+/* Desenho do mapa: esquema a 45° (SVG) ou traçado geográfico sobre OpenStreetMap (Leaflet). */
+(function () {
+  const { D, routesById, stopsById, regName } = window.GT;
+  const NS = 'http://www.w3.org/2000/svg';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------------- esquema (SVG) ----------------
+  const svg = document.getElementById('svgmap');
+  let vb = { x: 0, y: 0, w: 1000, h: 760 };
+  const setVB = () => svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  setVB();
+  let opts = {}, mode = 'geo';   // o mapa geográfico é o predefinido; o esquema 45° é a segunda opção
+
+  function zoom(f, cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2) {
+    const nw = Math.min(1400, Math.max(180, vb.w * f)); const k = nw / vb.w;
+    vb = { x: cx - (cx - vb.x) * k, y: cy - (cy - vb.y) * k, w: nw, h: vb.h * k }; setVB();
+  }
+  function fit() { vb = { x: 0, y: 0, w: 1000, h: 760 }; setVB(); }
+  function toSvg(ev) { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const m = svg.getScreenCTM().inverse(); const r = p.matrixTransform(m); return [r.x, r.y]; }
+  svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = toSvg(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, x, y); }, { passive: false });
+  let drag = null, moved = false;
+  svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vb: { ...vb } }; moved = false; svg.classList.add('dragging'); });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return; const r = svg.getBoundingClientRect(); const k = Math.max(vb.w / r.width, vb.h / r.height);
+    const dx = (e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    vb = { ...drag.vb, x: drag.vb.x - dx, y: drag.vb.y - dy }; setVB();
+  });
+  window.addEventListener('pointerup', e => {
+    if (drag && !moved && opts.onMapClick && e.target.closest('#svgmap')) opts.onMapClick(toSvg(e));
+    drag = null; svg.classList.remove('dragging');
+  });
+
+  const pinSvg = (x, y, label, col = '#0b6bcb') => `<g pointer-events="none"><path d="M${x} ${y} l-11 -18 a13 13 0 1 1 22 0 z" fill="${col}" stroke="#fffefb" stroke-width="2"/><circle cx="${x}" cy="${y - 27}" r="4.5" fill="#fffefb"/><text x="${x + 16}" y="${y - 22}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(label)}</text></g>`;
+
+  function drawSchema() {
+    const o = opts; const on = new Set(o.routes || []); const hi = o.highlight ? new Set(o.highlight) : null;
+    const op = id => (hi && !hi.has(id)) ? 0.16 : 1;
+    let h = '<rect x="-2000" y="-2000" width="5000" height="5000" fill="#f8f7f3"/>';
+    const G = o.region;
+    if (G) {
+      h += `<g transform="${G.transform}">${G.parks.map(p => `<path d="${p}" fill="#dfeccf"/>`).join('')}<path d="${G.river}" fill="none" stroke="#a9d3ee" stroke-width="5"/></g>`;
+      h += `<text x="${G.riverLabel[0]}" y="${G.riverLabel[1]}" text-anchor="middle" font-family="Barlow" font-style="italic" font-size="12" fill="#5d8fb0">Rio</text>`;
+      G.pois.filter(p => p.name !== 'Hospital de Braga').forEach(p => h += `<g pointer-events="none"><rect x="${p.x - 5}" y="${p.y - 5}" width="10" height="10" fill="#fffefb" stroke="#8a4b2a" stroke-width="1.8"/><path d="M${p.x} ${p.y - 3}v6M${p.x - 3} ${p.y}h6" stroke="#8a4b2a" stroke-width="1.6"/><text x="${p.x + 9}" y="${p.y + 4}" font-family="Barlow" font-style="italic" font-size="11" fill="#6b3a1f">${esc(p.name)}</text></g>`);
+    }
+    const rs = o.hideLines ? [] : D.routes.filter(r => on.has(r.id));   // «Esconder linhas»: ficam só paragens, temas e veículos
+    for (const r of rs) h += `<path class="gt-route" d="${r.svg}" fill="none" stroke="#f8f7f3" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"/><path class="gt-route" d="${r.svg}" fill="none" stroke="${r.color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"/>`;
+    // números no traço
+    for (const r of rs) {
+      if (hi && !hi.has(r.id)) continue;
+      const p = r.pts; let bi = 0, bl = 0;
+      for (let i = 0; i < p.length - 1; i++) { const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (L > bl && p[i][1] !== 330 && !(p[i][0] === p[i + 1][0] && p[i][0] > 690 && p[i][0] < 712)) { bl = L; bi = i; } }
+      const x = (p[bi][0] + p[bi + 1][0]) / 2, y = (p[bi][1] + p[bi + 1][1]) / 2, w = 10 + 7 * r.short.length;
+      h += `<g class="gt-deco" pointer-events="none"><rect x="${x - w / 2}" y="${y - 8}" width="${w}" height="16" rx="2" fill="${r.color}" stroke="#fffefb" stroke-width="1.5"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="13" fill="#fffefb">${esc(r.short)}</text></g>`;
+    }
+    // terminais
+    const ends = new Map();
+    for (const r of rs) for (const sid of [r.stops[0], r.stops[r.stops.length - 1]]) if (sid.includes(':T_')) ends.set(sid, r);
+    for (const [sid, r] of ends) { const s = stopsById[sid]; h += `<circle class="gt-deco" cx="${s.x}" cy="${s.y}" r="6.5" fill="#fffefb" stroke="${r.color}" stroke-width="3.2" opacity="${op(r.id)}" pointer-events="none"/>`; }
+    // paragens (tema Paragens)
+    if (o.showStops) {
+      const shown = D.stops.filter(s => s.routes.some(id => on.has(id)));
+      for (const s of shown) {
+        const hub = s.id.includes(':H_'); const sel = o.selectedStop === s.id;
+        const dim = hi && !s.routes.some(id => hi.has(id));
+        h += hub
+          ? `<g class="stop-hit gt-paragens" data-stop="${s.id}" opacity="${dim ? .35 : 1}"><rect x="${s.x - 7}" y="${s.y - 13}" width="14" height="26" rx="7" fill="#fffefb" stroke="#1b2026" stroke-width="2.4"/><rect x="${s.x - 18}" y="${s.y - 18}" width="36" height="36" fill="transparent"/></g>`
+          : `<g class="stop-hit gt-paragens" data-stop="${s.id}" opacity="${dim ? .35 : 1}"><circle cx="${s.x}" cy="${s.y}" r="4.6" fill="#fffefb" stroke="#1b2026" stroke-width="2"/><circle cx="${s.x}" cy="${s.y}" r="13" fill="transparent"/></g>`;
+        if (sel) h += `<circle cx="${s.x}" cy="${s.y}" r="24" fill="none" stroke="#0b6bcb" stroke-width="3" pointer-events="none"/>`;
+      }
+      for (const s of shown.filter(s => s.id.includes(':H_'))) h += `<text class="gt-paragens" x="${s.x + 14}" y="${s.y + 30}" font-family="Barlow Semi Condensed" font-weight="700" font-size="13" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4" pointer-events="none">${esc(s.name)}</text>`;
+    }
+    // nomes dos terminais
+    for (const [sid] of ends) { const s = stopsById[sid]; h += `<text x="${s.x}" y="${s.y + 22}" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="700" font-size="12" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4" pointer-events="none">${esc(s.name)}</text>`; }
+    // temas pontuais
+    (o.chargers || []).forEach(c => h += `<g class="gt-carregadores" pointer-events="none"><circle cx="${c.x}" cy="${c.y}" r="9" fill="#2e9a47" stroke="#fffefb" stroke-width="2"/><path d="M${c.x - 1} ${c.y - 5} l-3 6 h4 l-1 5 l4 -7 h-4 z" fill="#fffefb"/></g>`);
+    (o.parking || []).forEach(c => h += `<g class="gt-estacionamento" pointer-events="none"><rect x="${c.x - 9}" y="${c.y - 9}" width="18" height="18" rx="3" fill="#1f6fb8" stroke="#fffefb" stroke-width="2"/><text x="${c.x}" y="${c.y + 5}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="14" fill="#fffefb">P</text></g>`);
+    for (const n of (o.near || [])) h += `<circle cx="${n.x}" cy="${n.y}" r="22" fill="none" stroke="#0b6bcb" stroke-width="3" pointer-events="none"/>`;
+    const m = o.markers || {};
+    if (m.walk) h += `<path d="M${m.walk[0][0]} ${m.walk[0][1]} L${m.walk[1][0]} ${m.walk[1][1]}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" pointer-events="none"/>`;
+    if (m.entry) h += `<g pointer-events="none"><circle cx="${m.entry.x}" cy="${m.entry.y}" r="11" fill="#fffefb" stroke="#1b2026" stroke-width="3.5"/><text x="${m.entry.x + 16}" y="${m.entry.y - 10}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Entrada: ${esc(m.entry.name)}</text></g>`;
+    if (m.dest) h += pinSvg(m.dest.xy[0], m.dest.xy[1], m.dest.name);
+    if (m.me) h += `<g pointer-events="none"><circle cx="${m.me[0]}" cy="${m.me[1]}" r="10" fill="#0b6bcb" stroke="#fffefb" stroke-width="3"/><text x="${m.me[0] + 15}" y="${m.me[1] + 5}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(m.meLabel || 'Está aqui')}</text></g>`;
+    h += '<g id="vehlayer"></g>';
+    svg.innerHTML = h;
+    svg.querySelectorAll('[data-stop]').forEach(g => g.addEventListener('click', e => { e.stopPropagation(); if (o.onStop) o.onStop(g.dataset.stop); }));
+    svg.classList.toggle('marking', !!o.marking);
+    drawVehiclesSchema();
+  }
+  function vehSvg(v, sel) {
+    const r = routesById[v.route]; const [x, y] = v.xy; const w = 14 + 7 * r.short.length;
+    const box = v.type === 'observado' ? `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="#1b2026" stroke="#fffefb" stroke-width="2"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#fffefb">${r.short}</text>`
+      : v.type === 'planeado' ? `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="#fffefb" stroke="#1b2026" stroke-width="2.5" stroke-dasharray="4 3"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026">${r.short}</text>`
+      : `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="url(#simpat)" stroke="#0b6bcb" stroke-width="2.5"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#fffefb" stroke-width="3">${r.short}</text><rect x="-27" y="14" width="54" height="15" fill="#0b6bcb"/><text y="25" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="11" fill="#fffefb">SIMULADO</text>`;
+    return `<g class="veh" data-veh="${v.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="button" aria-label="Veículo da linha ${r.short}, ${v.type}">${sel ? '<circle r="26" fill="none" stroke="#0b6bcb" stroke-width="3"/>' : ''}${box}</g>`;
+  }
+  function drawVehiclesSchema() {
+    const L = svg.querySelector('#vehlayer'); if (!L) return;
+    const vs = opts.vehicles || [];
+    L.innerHTML = '<defs><pattern id="simpat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fffefb"/><rect width="3" height="6" fill="#0b6bcb"/></pattern></defs>' + vs.map(v => vehSvg(v, v.id === opts.selectedVehicle)).join('');
+    L.querySelectorAll('[data-veh]').forEach(g => g.addEventListener('click', e => { e.stopPropagation(); opts.onVehicle && opts.onVehicle(g.dataset.veh); }));
+  }
+
+  // ---------------- geográfico (Leaflet + OpenStreetMap) ----------------
+  let lmap = null, lyr = null, vlyr = null, ctxLyr = null;
+  // as rotas das outras regiões aparecem sempre, mais finas, por baixo das da região escolhida
+  function ensureLeaflet() {
+    if (lmap) return;
+    lmap = L.map('geomap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5 }).setView([41.5505, -8.42], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(lmap);
+    ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);
+    
+    lmap.on('click', e => { if (opts.onMapClick) { const ll = e.latlng; opts.onMapClick(latlngToXY(ll.lat, ll.lng)); } });
+  }
+  const ctr = () => (opts.region && opts.region.center) || [41.5505, -8.42];
+  const gk = () => (opts.region && opts.region.geoScale) || 1;   // escala geográfica da região (Viana é mais compacta)
+  const xyToLL = (x, y) => [ctr()[0] - (y - 380) * 0.000072 * gk(), ctr()[1] + (x - 500) * 0.000096 * gk()];
+  const latlngToXY = (lat, lng) => [500 + (lng - ctr()[1]) / (0.000096 * gk()), 380 - (lat - ctr()[0]) / (0.000072 * gk())];
+  function drawContext() {             // rotas das outras regiões, só com o mapa afastado
+    if (!ctxLyr) return; ctxLyr.clearLayers();
+    if (!opts.region || opts.hideLines) return;
+    const on = new Set(opts.routes || []);
+    for (const r of D.routes.filter(r => !on.has(r.id) && r.region !== opts.region.id)) {
+      L.polyline(r.geo, { color: r.color, weight: 4, opacity: .8, className: 'gt-route' }).bindTooltip(`${regName(r.region)} · ${r.short} · ${r.name}`).addTo(ctxLyr);
+    }
+  }
+  function drawGeo() {
+    ensureLeaflet(); lyr.clearLayers(); drawContext();
+    const o = opts; const on = new Set(o.routes || []); const hi = o.highlight ? new Set(o.highlight) : null;
+    for (const r of (o.hideLines ? [] : D.routes.filter(r => on.has(r.id)))) {
+      const dim = hi && !hi.has(r.id);
+      L.polyline(r.geo, { color: '#fffefb', weight: 8, opacity: dim ? .2 : .9, className: 'gt-route' }).addTo(lyr);
+      L.polyline(r.geo, { color: r.color, weight: 5, opacity: dim ? .2 : 1, className: 'gt-route' }).bindTooltip(`${r.short} · ${r.name}`).addTo(lyr);
+    }
+    if (o.showStops) for (const s of D.stops.filter(s => s.routes.some(id => on.has(id)))) {
+      const c = L.circleMarker(s.geo, { radius: s.id.includes(':H_') ? 7 : 4.5, color: '#1b2026', weight: 2, fillColor: '#fffefb', fillOpacity: 1, className: 'gt-paragens' }).bindTooltip(s.name).addTo(lyr);
+      c.on('click', e => { L.DomEvent.stopPropagation(e); o.onStop && o.onStop(s.id); });
+      if (o.selectedStop === s.id) L.circleMarker(s.geo, { radius: 16, color: '#0b6bcb', weight: 3, fill: false }).addTo(lyr);
+    }
+    (o.chargers || []).forEach(c => L.circleMarker(c.geo, { radius: 8, color: '#fffefb', weight: 2, fillColor: '#2e9a47', fillOpacity: 1, className: 'gt-carregadores' }).bindTooltip(c.name).addTo(lyr));
+    (o.parking || []).forEach(c => L.circleMarker(c.geo, { radius: 8, color: '#fffefb', weight: 2, fillColor: '#1f6fb8', fillOpacity: 1, className: 'gt-estacionamento' }).bindTooltip(c.name).addTo(lyr));
+    (o.near || []).forEach(n => L.circleMarker(n.geo, { radius: 16, color: '#0b6bcb', weight: 3, fill: false }).addTo(lyr));
+    const m = o.markers || {};
+    if (m.dest) L.marker(xyToLL(...m.dest.xy), { icon: L.divIcon({ className: '', html: `<div style="transform:translate(-11px,-30px);font:700 14px 'Barlow Semi Condensed';white-space:nowrap;color:#1b2026"><span style="display:inline-block;width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0b6bcb;border:2px solid #fffefb;vertical-align:middle"></span> ${esc(m.dest.name)}</div>` }) }).addTo(lyr);
+    if (m.me) L.circleMarker(xyToLL(...m.me), { radius: 9, color: '#fffefb', weight: 3, fillColor: '#0b6bcb', fillOpacity: 1 }).bindTooltip(m.meLabel || 'Está aqui', { permanent: true, direction: 'right' }).addTo(lyr);
+    if (m.entry) L.circleMarker(m.entry.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#fffefb', fillOpacity: 1 }).bindTooltip('Entrada: ' + m.entry.name, { permanent: true, direction: 'top' }).addTo(lyr);
+    if (m.walk) L.polyline([xyToLL(...m.walk[0]), xyToLL(...m.walk[1])], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);
+    drawVehiclesGeo();
+    setTimeout(() => lmap.invalidateSize(), 50);
+  }
+  function drawVehiclesGeo() {
+    if (!vlyr) return; vlyr.clearLayers();
+    for (const v of opts.vehicles || []) {
+      const r = routesById[v.route];
+      const st = v.type === 'observado' ? 'background:#1b2026;color:#fffefb' : v.type === 'planeado' ? 'background:#fffefb;color:#1b2026;border:2.5px dashed #1b2026' : 'background:repeating-linear-gradient(45deg,#0b6bcb 0 3px,#fffefb 3px 6px);color:#1b2026;border:2.5px solid #0b6bcb';
+      const tag = v.type === 'simulado' ? '<div style="background:#0b6bcb;color:#fffefb;font:700 10px \'Barlow Condensed\';padding:1px 4px;margin-top:2px;text-align:center">SIMULADO</div>' : '';
+      const sel = v.id === opts.selectedVehicle ? 'outline:3px solid #0b6bcb;outline-offset:3px;' : '';
+      const mk = L.marker(v.geo, { icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%,-50%);display:inline-block"><div style="${st};${sel}border-radius:5px;padding:2px 7px;font:700 15px 'Barlow Condensed';text-align:center">${r.short}</div>${tag}</div>` }) }).addTo(vlyr);
+      mk.on('click', () => opts.onVehicle && opts.onVehicle(v.id));
+    }
+  }
+
+  // ---------------- API ----------------
+  window.GTMap = {
+    render(o) { opts = o; mode === 'esquema' ? drawSchema() : drawGeo(); },
+    vehicles(vs, sel) { opts.vehicles = vs; opts.selectedVehicle = sel; mode === 'esquema' ? drawVehiclesSchema() : drawVehiclesGeo(); },
+    setMode(m) {
+      mode = m;
+      document.getElementById('svgmap').style.display = m === 'esquema' ? '' : 'none';
+      document.getElementById('geomap').style.display = m === 'geo' ? '' : 'none';
+      this.render(opts);
+    },
+    mode: () => mode,
+    resize() { if (lmap) lmap.invalidateSize(); },
+    zoomIn() { mode === 'esquema' ? zoom(1 / 1.3) : lmap.zoomIn(); },
+    zoomOut() { mode === 'esquema' ? zoom(1.3) : lmap.zoomOut(); },
+    fit() { if (mode === 'esquema') fit(); else { const all = D.routes.filter(r => (opts.routes || []).includes(r.id)).flatMap(r => r.geo); if (all.length) { const mob = innerWidth <= 760; lmap.fitBounds(all, mob ? { paddingTopLeft: [8, 128], paddingBottomRight: [8, 56] } : { padding: [30, 30] }); } } },   // no telemóvel desconta os botões a flutuar
+    focus(x, y) { if (mode === 'esquema') { vb = { x: x - 300, y: y - 228, w: 600, h: 456 }; setVB(); } else lmap.setView(xyToLL(x, y), 15); },
+  };
+})();

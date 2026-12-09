@@ -1,0 +1,13 @@
+# memoria da importacao de cada PC (o guia manda nao copiar entre PCs)
+ingestao/importacao_estado.properties
+# dados locais do Kafka e compilados
+kafka-dados/
+*.class
+# sistema e editores
+__pycache__/
+.DS_Store
+Thumbs.db
+.idea/
+
+# copia antiga do guia (o guia esta em docs/)
+_antigo/

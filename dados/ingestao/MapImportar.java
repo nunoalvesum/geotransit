@@ -39,7 +39,8 @@ public class MapImportar {
         Rec(String aut, String tipo, String nome, String formato, String data, String url) {
             this.aut = aut; this.tipo = tipo; this.nome = nome; this.formato = formato; this.data = data; this.url = url;
         }
-        String chave() { return aut + "|" + tipo + "|" + nome + "|" + formato; }
+        // CORTE muda quando muda o que se guarda dos horarios (agora: tracado das linhas, shapes.txt); a chave nova obriga a importar outra vez
+        String chave() { return aut + "|" + tipo + "|" + nome + "|" + formato + (tipo.equals("horarios") ? "|" + CORTE : ""); }
     }
 
     static String t(JsonNode n, String c) { JsonNode v = n.path(c); return v.isMissingNode() || v.isNull() ? "" : v.asText(""); }
@@ -51,18 +52,50 @@ public class MapImportar {
     }
     static void log(String s) { System.out.println("[" + LocalTime.now().withNano(0) + "] " + s); }
 
-    // 4.4 · FUN-01: so importamos o que o servico de horarios usa (rotas, paragens, horarios, calendarios);
-    // o resto (desenho das linhas, tarifas, etc.) fica de fora para o Kafka e a BD nao carregarem dados inuteis.
+    // 4.4 · FUN-01: so importamos o que o servico de horarios usa (rotas, paragens, horarios, calendarios) e o desenho das
+    // linhas (shapes.txt, para o mapa seguir as estradas, simplificado a ~3 m); o resto (tarifas, etc.) fica de fora para o
+    // Kafka e a BD nao carregarem dados inuteis.
     // Ficheiros e colunas que guardamos (lidas pelo NOME da coluna, a ordem muda por regiao)
     static final Map<String, List<String>> FICA = new LinkedHashMap<>();
     static {
         FICA.put("stops.txt", List.of("stop_id", "stop_name", "stop_lat", "stop_lon"));
         FICA.put("routes.txt", List.of("route_id", "route_short_name", "route_long_name"));
-        FICA.put("trips.txt", List.of("route_id", "service_id", "trip_id", "direction_id", "trip_headsign"));
+        FICA.put("trips.txt", List.of("route_id", "service_id", "trip_id", "direction_id", "trip_headsign", "shape_id"));
         FICA.put("stop_times.txt", List.of("trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"));
         FICA.put("calendar.txt", List.of("service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "start_date", "end_date"));
         FICA.put("calendar_dates.txt", List.of("service_id", "date", "exception_type"));
         FICA.put("feed_info.txt", List.of("feed_end_date"));
+        FICA.put("shapes.txt", List.of("shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"));
+    }
+    static final double TOL_TRACADO_M = 3.0;   // tolerancia da simplificacao do tracado (metros)
+    static final String CORTE = "tracados-2";
+
+    // shapes.txt: junta os pontos de cada tracado pela ordem, tira os que desviam menos de 3 m (Douglas-Peucker) e numera de novo.
+    // As linhas que nao se conseguem ler (sem numero) passam como estao: e a validacao (4.6) que as rejeita e diz porque.
+    static void tracados(BufferedReader br, List<Integer> idx, Writer w) throws IOException {
+        Map<String, List<double[]>> pts = new LinkedHashMap<>();
+        List<String> estranhas = new ArrayList<>();
+        String l;
+        while ((l = br.readLine()) != null) {
+            if (l.isBlank()) continue;
+            List<String> f = campos(l);
+            String[] v = new String[idx.size()];
+            for (int k = 0; k < idx.size(); k++) { int i = idx.get(k); v[k] = i < f.size() ? f.get(i).trim() : ""; }
+            try {
+                double la = Double.parseDouble(v[1]), lo = Double.parseDouble(v[2]), sq = Double.parseDouble(v[3]);
+                if (v[0].isEmpty()) throw new NumberFormatException();
+                pts.computeIfAbsent(v[0], x -> new ArrayList<>()).add(new double[] { sq, la, lo });
+            } catch (Exception e) { StringBuilder sb = new StringBuilder(); for (int k = 0; k < v.length; k++) { if (k > 0) sb.append(','); sb.append(escreve(v[k])); } estranhas.add(sb.toString()); }
+        }
+        for (Map.Entry<String, List<double[]>> e : pts.entrySet()) {
+            List<double[]> p = e.getValue(); p.sort(Comparator.comparingDouble(x -> x[0]));
+            double la0 = p.get(0)[1], kx = 111320 * Math.cos(Math.toRadians(la0)), ky = 110540;   // graus -> metros (aproximacao local)
+            List<double[]> m = new ArrayList<>();
+            for (double[] q : p) m.add(new double[] { q[2] * kx, q[1] * ky, q[1], q[2] });
+            int n = 0;
+            for (double[] q : simplifica(m, TOL_TRACADO_M)) w.write(escreve(e.getKey()) + "," + q[2] + "," + q[3] + "," + (++n) + "\n");
+        }
+        for (String x : estranhas) w.write(x + "\n");
     }
 
     static List<String> campos(String linha) {
@@ -100,13 +133,18 @@ public class MapImportar {
                 String cab = br.readLine();
                 if (cab == null) continue;
                 if (cab.startsWith("\uFEFF")) cab = cab.substring(1);
-                List<String> cols = campos(cab.trim());
+                List<String> cols = new ArrayList<>();
+                for (String x : campos(cab.trim())) cols.add(x.trim());   // ex.: a TUB escreve "shape_id, shape_pt_lat" (com espacos)
                 List<String> usa = new ArrayList<>();
                 List<Integer> idx = new ArrayList<>();
                 for (String q : quer) { int i = cols.indexOf(q); if (i >= 0) { usa.add(q); idx.add(i); } }
                 out.putNextEntry(new ZipEntry(nome));
                 Writer w = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8), 1 << 16);
                 w.write(String.join(",", usa) + "\n");
+                if (nome.equals("shapes.txt")) {
+                    if (usa.size() == 4) tracados(br, idx, w);   // sem as 4 colunas nao ha tracado que se possa usar
+                    w.flush(); out.closeEntry(); continue;
+                }
                 String l;
                 while ((l = br.readLine()) != null) {
                     if (l.isBlank()) continue;

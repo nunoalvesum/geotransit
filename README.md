@@ -39,7 +39,7 @@ No VS Code, com a extensão Live Server: botão direito em `aplicacao/index.html
 
 | Pasta / ficheiro | O que tem |
 |---|---|
-| `db/` | Scripts SQL da base de dados MySQL 8 (`01_esquema.sql`, `02_servico_excecao.sql`; o `03` só serve para bases antigas). |
+| `db/` | Scripts SQL da base de dados MySQL 8 (`01_esquema.sql`, `02_servico_excecao.sql`, `04_tracados.sql`; o `03` só serve para bases antigas). |
 | `ingestao/` | Programas Java que vão buscar os dados ao MAP, passam pelo Kafka, validam e gravam no MySQL (`correr.ps1` corre-os de 6 em 6 horas). |
 | `docs/GeoTransit_Guia_instalacao.pdf` | Guia de instalação e execução da ingestão. |
 | `instalar.bat` / `instalar.ps1` | Segue o guia automaticamente num PC Windows (Java 17, Kafka em `C:\kafka`, base de dados, primeira corrida). O MySQL instala-se à mão (guia, passo 3). |
@@ -48,7 +48,9 @@ No VS Code, com a extensão Live Server: botão direito em `aplicacao/index.html
 As pastas `db/` e `ingestao/` mantêm os nomes do guia: dentro de `dados/`, os passos do guia são os mesmos.
 
 **Pôr a ingestão a correr:** seguir `dados/docs/GeoTransit_Guia_instalacao.pdf`, ou duplo clique em `dados/instalar.bat`.
-Antes de cada corrida, o Kafka (`dados/arrancar-kafka.ps1`) e o MySQL têm de estar ligados.
+Antes de cada corrida, o Kafka (`dados/arrancar-kafka.ps1`) e o MySQL têm de estar ligados. No VS Code também há as tarefas *GeoTransit: arrancar Kafka* e *GeoTransit: ingestao uma vez*.
+
+**Quem já tinha a base instalada:** correr uma vez `dados/db/04_tracados.sql` (tabela do traçado das linhas) e depois a ingestão; a importação volta a descarregar os GTFS, agora com o traçado.
 
 ## Regras para trabalhar em grupo
 

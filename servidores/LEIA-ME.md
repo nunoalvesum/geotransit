@@ -36,7 +36,7 @@ Todos aceitam `?hora=HH:MM` para testar outra hora do dia.
 
 ## Limites conhecidos (vêm dos dados, não do servidor)
 
-- **Traçado das linhas:** os GTFS do MAP trazem o percurso (`shapes.txt`), mas a ingestão não o guarda; por isso cada rota é desenhada paragem a paragem.
+- **Traçado das linhas:** vem do `shapes.txt` do GTFS (tabela `tracado`, criada por `dados/db/04_tracados.sql`). Se uma base ainda não tiver essa tabela, cada rota é desenhada paragem a paragem.
 - **Esquema 45°:** com dados reais é gerado automaticamente (cada rota simplificada e com ângulos de 0°, 45° e 90°); as posições continuam geográficas.
 - **Cores das linhas:** o GTFS gravado não tem cores; o servidor atribui cores fixas por autoridade.
 - **Viana do Castelo:** não há dados no MAP; a região aparece como «sem dados publicados».

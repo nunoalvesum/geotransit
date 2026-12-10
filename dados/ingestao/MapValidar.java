@@ -33,7 +33,7 @@ public class MapValidar {
 
     static class Tabela { List<String> cab = new ArrayList<>(); List<String[]> linhas = new ArrayList<>(); }
     static class Resultado {
-        byte[] zip; String validadeAte = "";
+        byte[] zip; String validadeAte = ""; int semTracado = 0;   // viagens cujo shape_id nao existe (ficam sem tracado)
         Map<String, int[]> lidasMantidas = new LinkedHashMap<>();      // ficheiro -> {lidas, mantidas}
         Map<String, Integer> rejeitados = new LinkedHashMap<>();       // ficheiro|motivo -> total
         Map<String, List<String>> exemplos = new LinkedHashMap<>();
@@ -102,7 +102,7 @@ public class MapValidar {
         Map<String, Tabela> t = ler(zip);
         Ctx c = new Ctx();
         Map<String, List<String[]>> mantidas = new LinkedHashMap<>();
-        Set<String> stopIds = new HashSet<>(), routeIds = new HashSet<>(), servicos = new HashSet<>(), tripIds = new HashSet<>();
+        Set<String> stopIds = new HashSet<>(), routeIds = new HashSet<>(), servicos = new HashSet<>(), tripIds = new HashSet<>(), shapeIds = new HashSet<>();
         LocalDate maxCal = null, maxExc = null;
 
         // 4.6 · FIA-02: paragem sem id ou sem coordenadas validas (dentro de Portugal) e rejeitada.
@@ -178,10 +178,34 @@ public class MapValidar {
             }
             mantidas.put("calendar_dates.txt", ok);
         }
+        // 4.6 · FIA-02: tracado das linhas (shapes.txt): cada ponto com shape_id, coordenadas em Portugal e sequencia inteira.
+        // Um tracado com menos de 2 pontos validos nao desenha nada e e rejeitado todo.
+        Tabela sh = t.get("shapes.txt");
+        if (sh != null) {
+            int a = sh.cab.indexOf("shape_id"), la = sh.cab.indexOf("shape_pt_lat"), lo = sh.cab.indexOf("shape_pt_lon"), sq = sh.cab.indexOf("shape_pt_sequence");
+            Map<String, List<String[]>> porId = new LinkedHashMap<>();
+            for (int i = 0; i < sh.linhas.size(); i++) {
+                String[] f = sh.linhas.get(i); String id = g(f, a);
+                if (id.isEmpty()) { c.rej("shapes.txt", i, "sem shape_id", "(vazio)"); continue; }
+                Double lat = num(g(f, la)), lon = num(g(f, lo));
+                if (lat == null || lon == null) { c.rej("shapes.txt", i, "coordenadas em falta ou invalidas", id); continue; }
+                if (lat < 36 || lat > 43 || lon < -10 || lon > -6) { c.rej("shapes.txt", i, "coordenadas fora de Portugal", id); continue; }
+                String q = inteiro(g(f, sq));
+                if (q == null || q.startsWith("-")) { c.rej("shapes.txt", i, "shape_pt_sequence invalido", id); continue; }
+                f[sq] = q;
+                porId.computeIfAbsent(id, x -> new ArrayList<>()).add(f);
+            }
+            List<String[]> ok = new ArrayList<>();
+            for (Map.Entry<String, List<String[]>> e : porId.entrySet()) {
+                if (e.getValue().size() < 2) { c.rej("shapes.txt", 0, "tracado com menos de 2 pontos", e.getKey()); continue; }
+                shapeIds.add(e.getKey()); ok.addAll(e.getValue());
+            }
+            mantidas.put("shapes.txt", ok);
+        }
         // 4.6 · FIA-02: viagem tem de apontar para uma rota e um servico que existem (um dado so e valido se o que o liga tambem for).
         Tabela tr = t.get("trips.txt");
         if (tr != null) {
-            int r = tr.cab.indexOf("route_id"), s = tr.cab.indexOf("service_id"), a = tr.cab.indexOf("trip_id"), dr = tr.cab.indexOf("direction_id");
+            int r = tr.cab.indexOf("route_id"), s = tr.cab.indexOf("service_id"), a = tr.cab.indexOf("trip_id"), dr = tr.cab.indexOf("direction_id"), sp = tr.cab.indexOf("shape_id");
             List<String[]> ok = new ArrayList<>();
             for (int i = 0; i < tr.linhas.size(); i++) {
                 String[] f = tr.linhas.get(i); String id = g(f, a);
@@ -193,6 +217,8 @@ public class MapValidar {
                 if (dn != null) { dir = dn; f[dr] = dn; }   // normaliza 0.0 -> 0
                 if (!dir.isEmpty() && !dir.equals("0") && !dir.equals("1")) { c.rej("trips.txt", i, "direction_id invalido", id + " valor=[" + dir + "]"); continue; }
                 if (!tripIds.add(id)) { c.rej("trips.txt", i, "trip_id repetido", id); continue; }
+                // o tracado e opcional: se aponta para um que nao existe (ou foi rejeitado), a viagem fica valida mas sem tracado
+                if (sp >= 0 && sp < f.length && !f[sp].trim().isEmpty() && !shapeIds.contains(f[sp].trim())) { c.r.semTracado++; f[sp] = ""; }
                 ok.add(f);
             }
             mantidas.put("trips.txt", ok);
@@ -814,6 +840,7 @@ public class MapValidar {
                     System.out.printf("  regioes: paragens dentro %d, fora %d | rotas dentro %d, fora %d%n", rg.pDentro, rg.pFora, rg.rDentro, rg.rFora);
                     for (var e : r.lidasMantidas.entrySet())
                         System.out.printf("  %-20s lidas %7d   validas %7d%n", e.getKey(), e.getValue()[0], e.getValue()[1]);
+                    if (r.semTracado > 0) System.out.printf("  aviso: %d viagens apontam para um tracado que nao existe (ficam sem tracado)%n", r.semTracado);
                     for (var e : r.rejeitados.entrySet()) {
                         String[] fm = e.getKey().split("\\|", 2);
                         System.out.printf("  REJEITADO %-18s %-40s %d%n", fm[0], fm[1], e.getValue());

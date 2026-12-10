@@ -111,7 +111,7 @@ if ($jar.Name -ne "mysql-connector-j-26.10.0.jar") { Aviso "O correr.ps1 espera 
 Titulo "Passo 4: Criar a base de dados"
 $env:MYSQL_PWD = $env:DB_PASS
 $jaExiste = & $mysql --user=$env:DB_USER -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='geotransit' AND table_name='conjunto_versao'"
-foreach ($f in "01_esquema.sql", "02_servico_excecao.sql") {
+foreach ($f in "01_esquema.sql", "02_servico_excecao.sql", "04_tracados.sql") {
     if ($f -eq "01_esquema.sql" -and "$jaExiste".Trim() -eq "1") { Ok "db\$f ja tinha sido executado (a base ja tem as tabelas)"; continue }
     $caminho = (Join-Path $db $f) -replace "\\", "/"
     & $mysql --user=$env:DB_USER --default-character-set=utf8mb4 -e "source $caminho"

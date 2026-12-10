@@ -81,14 +81,14 @@ public class ServidorGeoTransit {
                                     "#5d7a1f", "#8d5524", "#0f6b3f", "#b8336a" };
 
     // ------------------------------------------------------------------ catálogo em memória
-    static class Rota { long id, versao; String ext, curto, nome, aut, cor; Set<String> regioes = new LinkedHashSet<>(); List<String> paragens = new ArrayList<>(); List<double[]> geo = new ArrayList<>(); }
+    static class Rota { long id, versao; boolean comTracado; String ext, curto, nome, aut, cor; Set<String> regioes = new LinkedHashSet<>(); List<String> paragens = new ArrayList<>(); List<double[]> geo = new ArrayList<>(); }
     static class Paragem { String id, nome; double lat, lng; List<Long> db = new ArrayList<>(); Set<Long> rotas = new LinkedHashSet<>(); Set<String> regioes = new LinkedHashSet<>(); }
-    static class Viagem { long id, rota, versao; String ext, servico, destino; int sentido; long[] paragens; int[] chegada, partida; }
+    static class Viagem { long id, rota, versao; String ext, servico, destino, tracado; int sentido; long[] paragens; int[] chegada, partida; }
     static class Ponto { String nome, tema, regiao; double lat, lng; }
     static class Versao { long id; String aut, importada, validade; }
 
     static class Catalogo {
-        String assinatura, carregadoEm;
+        String assinatura, carregadoEm; int comTracado;
         Map<Long, Versao> versoes = new HashMap<>();
         Map<Long, Rota> rotas = new LinkedHashMap<>();
         Map<String, Paragem> paragens = new LinkedHashMap<>();
@@ -165,9 +165,20 @@ public class ServidorGeoTransit {
                 if (g != null && pid != null && c.paragens.get(pid).regioes.add(g.id)) c.paragensRegiao.computeIfAbsent(g.id, k -> new ArrayList<>()).add(pid);
             }
             // viagens e horários (todas as paragens de todas as viagens ativas; ~0,5 milhões de linhas)
-            for (String[] l : q(db, "SELECT x.id, x.rota_id, x.versao_id, x.id_externo, x.servico_id, x.sentido, x.destino FROM viagem x" + ativas.formatted("x"))) {
+            // tracado das linhas (shapes.txt), se a base ja o tiver (dados/db/04_tracados.sql e ingestao atualizada)
+            boolean temTracado = !q(db, "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'viagem' AND column_name = 'tracado_id'").isEmpty();
+            Map<String, List<double[]>> tracados = new HashMap<>();
+            if (temTracado) {
+                for (String[] l : q(db, "SELECT t.versao_id, t.tracado_id, ST_AsText(t.percurso, 'axis-order=long-lat') FROM tracado t" + ativas.formatted("t"))) {
+                    List<double[]> pts = new ArrayList<>();
+                    String w = l[2].substring(l[2].indexOf('(') + 1, l[2].lastIndexOf(')'));
+                    for (String par : w.split(",")) { String[] xy = par.trim().split("\\s+"); pts.add(new double[] { Double.parseDouble(xy[1]), Double.parseDouble(xy[0]) }); }
+                    tracados.put(l[0] + "|" + l[1], simplificar(pts, 6));   // ~6 m chega para o mapa e o pedido fica mais leve
+                }
+            }
+            for (String[] l : q(db, "SELECT x.id, x.rota_id, x.versao_id, x.id_externo, x.servico_id, x.sentido, x.destino, " + (temTracado ? "x.tracado_id" : "NULL") + " FROM viagem x" + ativas.formatted("x"))) {
                 Viagem v = new Viagem(); v.id = Long.parseLong(l[0]); v.rota = Long.parseLong(l[1]); v.versao = Long.parseLong(l[2]);
-                v.ext = l[3]; v.servico = l[4]; v.sentido = l[5] == null ? 0 : Integer.parseInt(l[5]); v.destino = l[6];
+                v.ext = l[3]; v.servico = l[4]; v.sentido = l[5] == null ? 0 : Integer.parseInt(l[5]); v.destino = l[6]; v.tracado = l[7];
                 c.viagens.put(v.id, v);
             }
             try (Statement st = db.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
@@ -197,7 +208,10 @@ public class ServidorGeoTransit {
             for (Rota r : c.rotas.values()) {
                 Viagem v = representativa.get(r.id); if (v == null) continue;
                 for (long pdb : v.paragens) { Paragem p = c.paragens.get(c.paragemDb.get(pdb)); if (p == null) continue; r.paragens.add(p.id); r.geo.add(new double[] { p.lat, p.lng }); }
+                List<double[]> tr = v.tracado == null ? null : tracados.get(v.versao + "|" + v.tracado);
+                if (tr != null && tr.size() >= 2) { r.geo = tr; r.comTracado = true; }   // com tracado, a linha segue as estradas
             }
+            c.comTracado = (int) c.rotas.values().stream().filter(r -> r.comTracado).count();
             // calendários e exceções
             String[] dias = { "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" };
             for (String[] l : q(db, "SELECT s.versao_id, s.servico_id, s.segunda, s.terca, s.quarta, s.quinta, s.sexta, s.sabado, s.domingo, s.data_inicio, s.data_fim FROM servico_calendario s" + ativas.formatted("s"))) {
@@ -216,14 +230,31 @@ public class ServidorGeoTransit {
             }
         }
         c.carregadoEm = LocalDateTime.now(FUSO).format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm"));
-        System.out.printf("Cat\u00e1logo carregado em %.1f s: %d rotas, %d paragens, %d viagens.%n",
-            (System.currentTimeMillis() - t0) / 1000.0, c.rotas.size(), c.paragens.size(), c.viagens.size());
+        System.out.printf("Cat\u00e1logo carregado em %.1f s: %d rotas (%d com tra\u00e7ado), %d paragens, %d viagens.%n",
+            (System.currentTimeMillis() - t0) / 1000.0, c.rotas.size(), c.comTracado, c.paragens.size(), c.viagens.size());
         return c;
     }
     static void fecharViagem(Catalogo c, long id, List<long[]> buf) {
         Viagem v = c.viagens.get(id); if (v == null || buf.isEmpty()) return;
         int n = buf.size(); v.paragens = new long[n]; v.chegada = new int[n]; v.partida = new int[n];
         for (int i = 0; i < n; i++) { v.paragens[i] = buf.get(i)[0]; v.chegada[i] = (int) buf.get(i)[1]; v.partida[i] = (int) buf.get(i)[2]; }
+    }
+    // Douglas-Peucker em metros (aproximação local) sobre pontos [lat, lng]
+    static List<double[]> simplificar(List<double[]> p, double tolM) {
+        int n = p.size(); if (n <= 2) return p;
+        double kx = 111320 * Math.cos(Math.toRadians(p.get(0)[0])), ky = 110540;
+        boolean[] fica = new boolean[n]; fica[0] = fica[n - 1] = true;
+        Deque<int[]> pilha = new ArrayDeque<>(); pilha.push(new int[] { 0, n - 1 });
+        while (!pilha.isEmpty()) {
+            int[] s = pilha.pop(); double max = -1; int im = -1;
+            double ax = p.get(s[0])[1] * kx, ay = p.get(s[0])[0] * ky, bx = p.get(s[1])[1] * kx, by = p.get(s[1])[0] * ky, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+            for (int i = s[0] + 1; i < s[1]; i++) {
+                double px = p.get(i)[1] * kx, py = p.get(i)[0] * ky, t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+                double d = Math.hypot(px - (ax + t * dx), py - (ay + t * dy)); if (d > max) { max = d; im = i; }
+            }
+            if (im >= 0 && max > tolM) { fica[im] = true; pilha.push(new int[] { s[0], im }); pilha.push(new int[] { im, s[1] }); }
+        }
+        List<double[]> r = new ArrayList<>(); for (int i = 0; i < n; i++) if (fica[i]) r.add(p.get(i)); return r;
     }
     static String assinatura(Connection db) throws SQLException {
         return q(db, "SELECT IFNULL(GROUP_CONCAT(id ORDER BY id), '') FROM conjunto_versao WHERE ativa = 1").get(0)[0];
@@ -760,6 +791,7 @@ public class ServidorGeoTransit {
             corpo = html.getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().set("Cache-Control", "no-store");
         }
+        if (!ex.getResponseHeaders().containsKey("Cache-Control")) ex.getResponseHeaders().set("Cache-Control", "no-cache");   // o browser confirma se o ficheiro mudou
         responder(ex, 200, TIPOS.getOrDefault(ext, "application/octet-stream"), corpo);
     }
 
@@ -792,7 +824,7 @@ public class ServidorGeoTransit {
     static void testarTudo() throws Exception {
         StringBuilder sb = new StringBuilder("Teste do servidor GeoTransit - " + LocalDateTime.now(FUSO) + "\n");
         long t0 = System.currentTimeMillis(); cat = carregar();
-        sb.append(String.format("cat\u00e1logo: %d rotas, %d paragens, %d viagens, em %.1f s%n", cat.rotas.size(), cat.paragens.size(), cat.viagens.size(), (System.currentTimeMillis() - t0) / 1000.0));
+        sb.append(String.format("cat\u00e1logo: %d rotas (%d com tra\u00e7ado), %d paragens, %d viagens, em %.1f s%n", cat.rotas.size(), cat.comTracado, cat.paragens.size(), cat.viagens.size(), (System.currentTimeMillis() - t0) / 1000.0));
         java.util.function.BiConsumer<String, Object> log = (t, o) -> { String s = json(o); sb.append("\n== ").append(t).append(" (").append(s.length()).append(" bytes)\n").append(s.length() > 1500 ? s.substring(0, 1500) + " \u2026" : s).append('\n'); };
         log.accept("inicio", inicio());
         for (Regiao g : REGIOES) {

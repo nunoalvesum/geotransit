@@ -4,7 +4,7 @@
 // No 4SRS estes dados (parte "d") pertencem aos objetos de consulta; a ingestao so os alimenta (escreve neles). O unico "d" da ingestao e {0a.4.1.d}:
 //   map.regioes.validado -> regiao                                   ({0a.1.1.d}, regra 5.4)
 //   map.gtfs.validado    -> conjunto_versao, rota, paragem, viagem, horario_paragem, servico_calendario,
-//                           servico_excecao, paragem_regiao, rota_regiao
+//                           servico_excecao, paragem_regiao, rota_regiao, tracado (se a base ja tiver db/04_tracados.sql)
 //                           {0a.1.1.d} "dados de rotas e paragens" (rotas, paragens, horarios e regioes; FUN-03, FUN-11, regra 5.4)
 //                           ({0a.4.4.d} "dados da ultima versao importada" foi fundido em {0a.1.1.d} no 4SRS)
 //   map.temas.validado   -> conjunto_versao, ponto_tema               ({0a.1.4.d} "dados de temas do MAP", FUN-05)
@@ -225,7 +225,7 @@ public class MapGravar {
                 if (cmp == 0 && recs.contains(rec)) {
                     // a versao existe: confirma que esta completa (alguem pode ter apagado linhas); se faltar alguma coisa, refaz-se
                     long vv = Long.parseLong(ativa.get(0)[0]);
-                    if (recs.size() > 1 && VERIFICADOS.add("h|" + aut + "|" + rec)) {
+                    if (recs.size() > 1 && VERIFICADOS.add("h|" + aut + "|" + rec + "|" + zip.length)) {
                         // versao com varias redes juntas (ex.: Cavado L1 + L2): confirma que as viagens desta rede la estao; se faltarem, refaz-se a versao
                         // toda (as outras redes voltam a juntar-se a seguir, pelas suas mensagens)
                         Set<String> dbT = new HashSet<>();
@@ -235,13 +235,22 @@ public class MapGravar {
                         final boolean prefixada = dbT.stream().anyMatch(k -> k.startsWith(pre0));      // esta rede entrou com prefixo (ids repetidos)
                         percorre(zip, "trips.txt", f -> { String id = f.g("trip_id");
                             if (!id.isEmpty() && !dbT.contains(prefixada ? pre0 + id : id)) falta[0]++; });
+                        if (temTracado(c)) {   // tracados desta rede que ainda nao estao gravados (ex.: versao gravada antes de haver tracados)
+                            Set<String> dbS = new HashSet<>();
+                            for (String[] l : q(c, 1, "SELECT tracado_id FROM tracado WHERE versao_id = ?", vv)) dbS.add(l[0]);
+                            percorre(zip, "shapes.txt", f -> { String id = f.g("shape_id");
+                                if (!id.isEmpty() && !dbS.contains(prefixada ? pre0 + id : id)) { falta[0]++; dbS.add(prefixada ? pre0 + id : id); } });
+                        }
                         if (falta[0] > 0) {
                             log("horarios " + aut + " | " + rec + ": versao com varias redes incompleta (faltam " + falta[0] + " viagens): refaco");
                             x(c, "DELETE FROM conjunto_versao WHERE id = ?", vv);
                             refeita = true; vid = 0; junta = false; antiga = null; validadeAnt = null;
                         }
-                    } else if (recs.size() == 1 && VERIFICADOS.add("h|" + aut + "|" + rec)) {
+                    } else if (recs.size() == 1 && VERIFICADOS.add("h|" + aut + "|" + rec + "|" + zip.length)) {
                         long[] z = { 0, 0, 0, 0 };                      // viagens, horarios, paragens, rotas
+                        Set<String> shp = new HashSet<>();
+                        if (temTracado(c)) percorre(zip, "shapes.txt", f -> { if (!f.g("shape_id").isEmpty()) shp.add(f.g("shape_id")); });
+                        long dbS = temTracado(c) ? n1(c, "SELECT COUNT(*) FROM tracado WHERE versao_id = ?", vv) : 0;
                         Set<String> exc = new HashSet<>();
                         percorre(zip, "trips.txt", f -> { if (!f.g("trip_id").isEmpty()) z[0]++; });
                         percorre(zip, "stop_times.txt", f -> { if (!f.g("trip_id").isEmpty()) z[1]++; });
@@ -254,9 +263,9 @@ public class MapGravar {
                         long dbP = n1(c, "SELECT COUNT(*) FROM paragem WHERE versao_id = ?", vv);
                         long dbR = n1(c, "SELECT COUNT(*) FROM rota WHERE versao_id = ?", vv);
                         long dbE = n1(c, "SELECT COUNT(*) FROM servico_excecao WHERE versao_id = ?", vv);
-                        if (dbV < z[0] || dbH < z[1] || dbP < z[2] || dbR < z[3] || dbE < exc.size()) {
+                        if (dbV < z[0] || dbH < z[1] || dbP < z[2] || dbR < z[3] || dbE < exc.size() || dbS < shp.size()) {
                             log("horarios " + aut + " | " + rec + ": versao incompleta (viagens " + dbV + "/" + z[0] + ", horarios " + dbH + "/" + z[1] + ", paragens " + dbP + "/" + z[2]
-                                + ", rotas " + dbR + "/" + z[3] + ", excecoes " + dbE + "/" + exc.size() + "): refaco");
+                                + ", rotas " + dbR + "/" + z[3] + ", excecoes " + dbE + "/" + exc.size() + ", tracados " + dbS + "/" + shp.size() + "): refaco");
                             x(c, "DELETE FROM conjunto_versao WHERE id = ?", vv);
                             refeita = true; vid = 0; junta = false; antiga = null; validadeAnt = null;
                         }
@@ -296,6 +305,11 @@ public class MapGravar {
                 percorre(zip, "routes.txt", f -> { if (rotasEx.contains(f.g("route_id"))) colide[0] = true; });
                 percorre(zip, "trips.txt", f -> { if (viagEx.contains(f.g("trip_id"))) colide[0] = true; });
                 percorre(zip, "calendar.txt", f -> { if (servEx.contains(f.g("service_id"))) colide[0] = true; });
+                if (temTracado(c)) {
+                    Set<String> trEx = new HashSet<>();
+                    for (String[] l : q(c, 1, "SELECT tracado_id FROM tracado WHERE versao_id = ?", vid)) trEx.add(l[0]);
+                    percorre(zip, "shapes.txt", f -> { if (trEx.contains(f.g("shape_id"))) colide[0] = true; });
+                }
             }
             final String pre = colide[0] ? "n" + sha1(rec).substring(0, 6) + ":" : "";
             if (colide[0]) log("  aviso: ids repetidos entre redes da mesma autoridade; os desta rede levam o prefixo " + pre);
@@ -371,18 +385,40 @@ public class MapGravar {
                     l.add(vid, cut(pre + s, 64), ini, fim);
                 }
             }
+            // ---- tracados (desenho das linhas): pontos de cada shape_id pela ordem -> LINESTRING
+            final boolean tt = temTracado(c);
+            Set<String> tracados = new HashSet<>();
+            if (tt) {
+                Map<String, List<double[]>> pts = new LinkedHashMap<>();
+                percorre(zip, "shapes.txt", f -> { Double la = num(f.g("shape_pt_lat")), lo = num(f.g("shape_pt_lon")), sq = num(f.g("shape_pt_sequence"));
+                    if (!f.g("shape_id").isEmpty() && la != null && lo != null && sq != null) pts.computeIfAbsent(f.g("shape_id"), z -> new ArrayList<>()).add(new double[] { sq, la, lo }); });
+                try (Lote l = new Lote(c, "INSERT IGNORE INTO tracado(versao_id, tracado_id, percurso) VALUES (?, ?, " + GEO + ")")) {
+                    for (Map.Entry<String, List<double[]>> e : pts.entrySet()) {
+                        List<double[]> p = e.getValue(); if (p.size() < 2) continue;
+                        p.sort(Comparator.comparingDouble(x -> x[0]));
+                        StringBuilder w = new StringBuilder("LINESTRING(");
+                        for (int i = 0; i < p.size(); i++) { if (i > 0) w.append(','); w.append(p.get(i)[2]).append(' ').append(p.get(i)[1]); }
+                        l.add(vid, cut(pre + e.getKey(), 64), w.append(')').toString());
+                        tracados.add(e.getKey());
+                    }
+                }
+            }
             // ---- viagens
             Map<String, Long> rotaId = mapa(c, "SELECT id, id_externo FROM rota WHERE versao_id = ?", vid);
             int nVia = 0, viagSemRota = 0;
-            try (Lote l = new Lote(c, "INSERT INTO viagem(versao_id, id_externo, rota_id, servico_id, sentido, destino) VALUES (?,?,?,?,?,?)")) {
+            try (Lote l = new Lote(c, tt ? "INSERT INTO viagem(versao_id, id_externo, rota_id, servico_id, sentido, destino, tracado_id) VALUES (?,?,?,?,?,?,?)"
+                                         : "INSERT INTO viagem(versao_id, id_externo, rota_id, servico_id, sentido, destino) VALUES (?,?,?,?,?,?)")) {
                 List<Fx> todas = new ArrayList<>();
                 percorre(zip, "trips.txt", todas::add);
                 for (Fx f : todas) {
                     Long rid = rotaId.get(pre + f.g("route_id"));
                     if (rid == null || f.g("trip_id").isEmpty() || f.g("service_id").isEmpty()) { viagSemRota++; continue; }
                     String dir = f.g("direction_id");
-                    l.add(vid, cut(pre + f.g("trip_id"), 64), rid, cut(pre + f.g("service_id"), 64), dir.equals("0") || dir.equals("1") ? (Object) Integer.valueOf(dir) : null,
-                          f.g("trip_headsign").isEmpty() ? null : cut(f.g("trip_headsign"), 200));
+                    Object sentido = dir.equals("0") || dir.equals("1") ? (Object) Integer.valueOf(dir) : null;
+                    String destino = f.g("trip_headsign").isEmpty() ? null : cut(f.g("trip_headsign"), 200);
+                    if (tt) l.add(vid, cut(pre + f.g("trip_id"), 64), rid, cut(pre + f.g("service_id"), 64), sentido, destino,
+                                  tracados.contains(f.g("shape_id")) ? cut(pre + f.g("shape_id"), 64) : null);
+                    else l.add(vid, cut(pre + f.g("trip_id"), 64), rid, cut(pre + f.g("service_id"), 64), sentido, destino);
                     nVia++;
                 }
             }
@@ -441,6 +477,7 @@ public class MapGravar {
             }
             c.commit();
             log("horarios " + aut + " | " + rec + (junta ? " (juntei a versao " + vid + ")" : " (versao " + vid + ")") + ": " + nPar + " paragens, " + nRot + " rotas, "
+                + (tt ? tracados.size() + " tracados, " : "")
                 + nVia + " viagens, " + hs[0] + " horarios" + (hs[1] > 0 ? " (" + hs[1] + " saltados)" : "")
                 + ", regioes: " + nPR + " paragens e " + nRR + " rotas" + (semRegiao > 0 ? " (" + semRegiao + " com regiao desconhecida)" : "")
                 + (viagSemRota > 0 ? ", " + viagSemRota + " viagens sem rota" : "") + "  [" + (System.currentTimeMillis() - t0) / 1000 + " s]");
@@ -481,6 +518,13 @@ public class MapGravar {
         return " (juntei as regioes que faltavam: " + pp.size() + " paragens e " + rr.size() + " rotas)";
     }
     static long n1(Connection c, String sql, Object... a) throws SQLException { return Long.parseLong(q(c, 1, sql, a).get(0)[0]); }
+    // a base tem o tracado das linhas (db/04_tracados.sql)? Se nao tiver, grava-se tudo o resto como antes.
+    static Boolean temTracado = null;
+    static boolean temTracado(Connection c) throws SQLException {
+        if (temTracado == null) temTracado = n1(c, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'tracado'") > 0
+            && n1(c, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'viagem' AND column_name = 'tracado_id'") > 0;
+        return temTracado;
+    }
     static int b(String s) { return s.equals("1") ? 1 : 0; }
 
     // ------------------------------------------------------------------ temas  ({0a.1.4.d}; FUN-05)

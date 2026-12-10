@@ -132,6 +132,11 @@
     return ({ 'domingos,sabados': 'Só ao fim de semana', 'sabados': 'Só aos sábados', 'domingos': 'Só aos domingos', 'uteis': 'Só em dias úteis',
       'sabados,uteis': 'Só em dias úteis e sábados', 'domingos,uteis': 'Só em dias úteis e domingos' })[k] || 'Não circula neste dia';
   }
+  // a linha passa a ser desenhada no sentido da viagem escolhida (a entrada e a saída ficam em cima dela)
+  function usarSentido(opc) {
+    const rt = opc && opc.route, pa = opc && opc.path; if (!rt || !pa || !pa.geo || pa.geo.length < 2) return;
+    rt.geo = pa.geo; rt.stops = pa.stops.filter(id => stopsById[id]); rt.xy = rt.geo.map(g => toXY(g[0], g[1])); rt.pts = octilinear(rt.xy); rt.svg = caminho(rt.pts); rt.esq = {};
+  }
   const consulta = {
     async regiao(regionId) {             // UC01 passo 2
       const G = RG(regionId);
@@ -168,8 +173,12 @@
       const d = await get('consulta/perto', { lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region });
       if (d.notFound || d.none) return null;
       if (d.place.region) await loadRegion(d.place.region);
-      return { route: routesById[d.route], headsign: d.headsign, stop: addStop(d.stop, origem.region), destStop: addStop(d.destStop, d.place.region), meters: d.meters, next: d.next, arrive: d.arrive, destMeters: d.destMeters };
+      const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, arrive: o.arrive, destMeters: o.destMeters, path: o.path });
+      const melhor = opc(d); melhor.outras = (d.outras || []).map(o => { addRoute(o.info); return opc(o); });
+      usarSentido(melhor);
+      return melhor;
     },
+    usarSentido,
     async pertoDeMim(me, qq, region) {   // UC03 passo 4 (+A2)
       if (!me) return { notFound: true };
       const [lat, lng] = toLL(me[0], me[1]);

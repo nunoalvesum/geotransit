@@ -93,7 +93,10 @@
       animarVB({ x: cx - 500 * k, y: cy - 380 * k, w: 1000 * k, h: 760 * k });
     } else if (lmap) {
       const mob = innerWidth <= 760;
-      lmap.flyToBounds(pls.map(p => p.geo || xyToLL(p.xy[0], p.xy[1])), Object.assign(mob ? { paddingTopLeft: [16, 140], paddingBottomRight: [16, 70] } : { paddingTopLeft: [80, 150], paddingBottomRight: [90, 90] }, { duration: 1.2, easeLinearity: 0.2, maxZoom: 16 }));
+      const pad = mob ? { paddingTopLeft: [16, 140], paddingBottomRight: [16, 70] } : { paddingTopLeft: [80, 150], paddingBottomRight: [90, 90] }, b = L.latLngBounds(pls.map(p => p.geo || xyToLL(p.xy[0], p.xy[1]))), z = Math.min(16, lmap.getBoundsZoom(b, false, L.point(pad.paddingTopLeft).add(pad.paddingBottomRight)));
+      const perto = Math.abs(z - lmap.getZoom()) < 1.5 && lmap.latLngToContainerPoint(b.getCenter()).distanceTo(lmap.getSize().divideBy(2)) < lmap.getSize().x * 0.5;   // mudança pequena: desliza, sem afastar e voltar a aproximar (parecia que o mapa tremia)
+      if (perto) lmap.fitBounds(b, Object.assign({}, pad, { maxZoom: 16, animate: true, duration: 0.6 }));
+      else lmap.flyToBounds(b, Object.assign({}, pad, { duration: 1.2, easeLinearity: 0.2, maxZoom: 16 }));
     }
   }
   // ao escolher uma linha: o mapa voa até ela e mostra-a toda (geográfico: flyToBounds; esquema: viewBox animado)
@@ -146,7 +149,7 @@
       h += `<text x="${G.riverLabel[0]}" y="${G.riverLabel[1]}" text-anchor="middle" font-family="Barlow" font-style="italic" font-size="12" fill="#5d8fb0">Rio</text>`;
       G.pois.filter(p => p.name !== 'Hospital de Braga').forEach(p => h += `<g pointer-events="none"><rect x="${p.x - 5}" y="${p.y - 5}" width="10" height="10" fill="#fffefb" stroke="#8a4b2a" stroke-width="1.8"/><path d="M${p.x} ${p.y - 3}v6M${p.x - 3} ${p.y}h6" stroke="#8a4b2a" stroke-width="1.6"/><text x="${p.x + 9}" y="${p.y + 4}" font-family="Barlow" font-style="italic" font-size="11" fill="#6b3a1f">${esc(p.name)}</text></g>`);
     }
-    const rs = o.hideLines ? [] : D.routes.filter(r => on.has(r.id));   // «Esconder linhas»: ficam só paragens, temas e veículos
+    const keep = new Set(o.keepRoutes || []); const rs = D.routes.filter(r => on.has(r.id) && (!o.hideLines || keep.has(r.id)));   // «Esconder linhas»: ficam só paragens, temas e veículos
     if (hi) rs.sort((a, b) => hi.has(a.id) - hi.has(b.id));              // a linha escolhida fica por cima das outras
     if (real()) {
       // dados reais: linhas finas (2 px); onde várias partilham o mesmo troço ficam lado a lado, cada uma no seu carril
@@ -208,6 +211,7 @@
     for (const n of (o.near || [])) h += `<circle${sc(n.x, n.y)} cx="${n.x}" cy="${n.y}" r="22" fill="none" stroke="#0b6bcb" stroke-width="3" pointer-events="none"/>`;
     const m = o.markers || {};
     if (m.walk) h += `<path d="M${m.walk[0][0]} ${m.walk[0][1]} L${m.walk[1][0]} ${m.walk[1][1]}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" pointer-events="none"${nse()}/>`;
+    if (m.exit) h += `<g pointer-events="none"${sc(m.exit.x, m.exit.y)}><circle cx="${m.exit.x}" cy="${m.exit.y}" r="11" fill="#1b2026" stroke="#fffefb" stroke-width="3"/><text x="${m.exit.x + 16}" y="${m.exit.y + 5}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Saída: ${esc(m.exit.name)}</text></g>`;
     if (m.entry) h += `<g pointer-events="none"${sc(m.entry.x, m.entry.y)}><circle cx="${m.entry.x}" cy="${m.entry.y}" r="11" fill="#fffefb" stroke="#1b2026" stroke-width="3.5"/><text x="${m.entry.x}" y="${m.me && m.entry.y > m.me[1] ? m.entry.y + 28 : m.entry.y - 18}" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Entrada: ${esc(m.entry.name)}</text></g>`;
     if (m.dest) h += `<g${sc(m.dest.xy[0], m.dest.xy[1])}>` + pinSvg(m.dest.xy[0], m.dest.xy[1], m.dest.name) + '</g>';
     if (m.me) h += `<g pointer-events="none"${sc(m.me[0], m.me[1])}><circle cx="${m.me[0]}" cy="${m.me[1]}" r="10" fill="#0b6bcb" stroke="#fffefb" stroke-width="3"/><text x="${m.entry ? m.me[0] : m.me[0] + 15}" y="${m.entry ? (m.entry.y <= m.me[1] ? m.me[1] + 26 : m.me[1] - 16) : m.me[1] + 5}"${m.entry ? ' text-anchor="middle"' : ''} font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(m.meLabel || 'Está aqui')}</text></g>`;
@@ -322,7 +326,7 @@
   const latlngToXY = (lat, lng) => real() ? GT.toXY(lat, lng) : [500 + (lng - ctr()[1]) / (0.000096 * gk()), 380 - (lat - ctr()[0]) / (0.000072 * gk())];
   function drawContext() {             // rotas das outras regiões, só com o mapa afastado
     if (!ctxLyr) return; ctxLyr.clearLayers();
-    if (!opts.region || opts.hideLines) return;
+    if (!opts.region || opts.hideLines || opts.noContext) return;
     const on = new Set(opts.routes || []);
     for (const r of D.routes.filter(r => !on.has(r.id) && r.region !== opts.region.id)) {
       const real = window.GT && GT.real;   // com dados reais há centenas de rotas: as das outras regiões ficam mais leves
@@ -333,7 +337,7 @@
   function drawGeo() {
     ensureLeaflet(); lyr.clearLayers(); drawContext();
     const o = opts; const on = new Set(o.routes || []); const hi = o.highlight ? new Set(o.highlight) : null;
-    const rs = o.hideLines ? [] : D.routes.filter(r => on.has(r.id) && r.geo && r.geo.length);
+    const keep = new Set(o.keepRoutes || []); const rs = D.routes.filter(r => on.has(r.id) && r.geo && r.geo.length && (!o.hideLines || keep.has(r.id)));
     if (hi) rs.sort((a, b) => hi.has(a.id) - hi.has(b.id));              // a linha escolhida fica por cima das outras, sempre com a mesma cor
     linhasGeo = [];
     if (real()) {                        // dados reais: linhas finas, sem contorno, as que partilham a rua lado a lado
@@ -371,20 +375,26 @@
     const dirMe = m.entry ? (entCima ? 'bottom' : 'top') : 'right', dirEnt = entCima ? 'top' : 'bottom';
     if (m.me) L.circleMarker(xyToLL(...m.me), { radius: 9, color: '#fffefb', weight: 3, fillColor: '#0b6bcb', fillOpacity: 1 }).bindTooltip(m.meLabel || 'Está aqui', { permanent: true, direction: dirMe, offset: dirMe === 'bottom' ? [0, 6] : dirMe === 'top' ? [0, -6] : [0, 0] }).addTo(lyr);
     if (m.entry) L.circleMarker(m.entry.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#fffefb', fillOpacity: 1 }).bindTooltip('Entrada: ' + m.entry.name, { permanent: true, direction: dirEnt, offset: dirEnt === 'bottom' ? [0, 6] : [0, -6] }).addTo(lyr);
+    if (m.exit) L.circleMarker(m.exit.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#1b2026', fillOpacity: 1 }).bindTooltip('Saída: ' + m.exit.name, { permanent: true, direction: 'right', offset: [8, 0] }).addTo(lyr);
     if (m.walk) L.polyline([xyToLL(...m.walk[0]), xyToLL(...m.walk[1])], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);
     drawVehiclesGeo();
     setTimeout(() => lmap.invalidateSize(), 50);
   }
+  const vmk = new Map();   // marcadores dos veículos por id: só se movem (não se apagam e recriam todos os segundos, o que fazia o mapa tremer)
   function drawVehiclesGeo() {
-    if (!vlyr) return; vlyr.clearLayers();
+    if (!vlyr) return;
+    const vivos = new Set();
     for (const v of opts.vehicles || []) {
-      const r = routesById[v.route];
+      const r = routesById[v.route]; vivos.add(v.id);
       const st = v.type === 'observado' ? 'background:#1b2026;color:#fffefb' : v.type === 'planeado' ? 'background:#fffefb;color:#1b2026;border:2.5px dashed #1b2026' : 'background:repeating-linear-gradient(45deg,#0b6bcb 0 3px,#fffefb 3px 6px);color:#1b2026;border:2.5px solid #0b6bcb';
       const tag = v.type === 'simulado' ? '<div style="background:#0b6bcb;color:#fffefb;font:700 10px \'Barlow Condensed\';padding:1px 4px;margin-top:2px;text-align:center">SIMULADO</div>' : '';
       const sel = v.id === opts.selectedVehicle ? 'outline:3px solid #0b6bcb;outline-offset:3px;' : '';
-      const mk = L.marker(v.geo, { icon: L.divIcon({ className: '', html: `<div style="transform:translate(-50%,-50%);display:inline-block"><div style="${st};${sel}border-radius:5px;padding:2px 7px;font:700 15px 'Barlow Condensed';text-align:center">${r.short}</div>${tag}</div>` }) }).addTo(vlyr);
-      mk.on('click', () => opts.onVehicle && opts.onVehicle(v.id));
+      const html = `<div style="transform:translate(-50%,-50%);display:inline-block"><div style="${st};${sel}border-radius:5px;padding:2px 7px;font:700 15px 'Barlow Condensed';text-align:center">${r.short}</div>${tag}</div>`;
+      let mk = vmk.get(v.id);
+      if (mk && vlyr.hasLayer(mk)) { mk.setLatLng(v.geo); if (mk._html !== html) { mk.setIcon(L.divIcon({ className: '', html })); mk._html = html; } }
+      else { mk = L.marker(v.geo, { icon: L.divIcon({ className: '', html }) }).addTo(vlyr); mk._html = html; mk.on('click', () => opts.onVehicle && opts.onVehicle(v.id)); vmk.set(v.id, mk); }
     }
+    for (const [id, mk] of vmk) if (!vivos.has(id)) { vlyr.removeLayer(mk); vmk.delete(id); }
   }
 
   // ---------------- API ----------------

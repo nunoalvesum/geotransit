@@ -108,10 +108,7 @@ function sideDestino() {
     if (!(S.dest.origem && S.dest.melhor)) h += modelo('rotas/sideDestino-4', { r });
     else {   // com origem: as outras rotas ficam numa secção que abre e fecha, por ordem de distância à origem
       const og = S.dest.origem.geo, dm = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
-      const rs = r.routes.filter(x => x.id !== S.dest.melhor.route.id).map(x => {
-        const st = ((routesById[x.id] || x).stops || []).map(id => stopsById[id]).filter(p => p && p.geo);
-        return { x, m: st.length ? Math.round(Math.min(...st.map(p => dm(og, p.geo))) / 10) * 10 : null };
-      }).sort((a, b) => (a.m == null ? 1e9 : a.m) - (b.m == null ? 1e9 : b.m));
+      const rs = (S.dest.melhor.outras || []).map(o => ({ x: Object.assign({}, o.route, { stopName: o.destStop.name, timetable: true, next: o.next }), m: o.meters }));   // as melhores primeiro (o servidor ordena), só no sentido certo e com partida hoje
       h += modelo('rotas/sideDestino-9', { rs });
     }
     h += modelo('rotas/sideDestino-5', { r });

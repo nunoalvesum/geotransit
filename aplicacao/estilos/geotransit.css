@@ -463,3 +463,6 @@ body.sideclosed .floattop{max-width:calc((100vw - 80px) / .8)}
 /* temas do MAP: a caixa tem a cor do símbolo no mapa */
 label.chk input[data-theme=carregadores]{accent-color:#2e9a47}
 label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}
+
+/* ao clicar numa linha, o browser punha-lhe um contorno de foco (um retângulo preto à volta de toda a linha) */
+#geomap path.leaflet-interactive:focus,#geomap path.leaflet-interactive:focus-visible,#svgmap [data-route]:focus,#svgmap path:focus{outline:none}

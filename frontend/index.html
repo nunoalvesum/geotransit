@@ -2,8 +2,15 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GeoTransit · Pentágono Urbano (demonstração)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8f7f3">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GeoTransit">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="recursos/icones/apple-touch-icon.png">
+<title>GeoTransit · Pentágono Urbano</title>
 <meta name="claude:search" content="Protótipo navegável de uma aplicação de mapa de transportes públicos para a região do Minho, com dados fictícios. Começa num símbolo em pentágono com cinco cidades, anima para um mapa esquemático a 45 graus ao estilo metro, e deixa filtrar rotas por região ou destino, ver horários de paragens, veículos em movimento, a paragem mais próxima, ligar fontes de dados e acompanhar fornecimentos.">
 <link rel="icon" href="recursos/imagens/pentagono-urbano.png">
 <link rel="stylesheet" href="recursos/bibliotecas/leaflet/leaflet.css">
@@ -55,5 +62,6 @@
 <script src="separadores/fornecimentos/fornecimentos.js?v=40"></script>
 <script src="separadores/ajuda/ajuda.js?v=40"></script>
 <script src="comum/arranque.js?v=40"></script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

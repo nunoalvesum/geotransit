@@ -6,3 +6,9 @@
 *.png  binary
 *.woff2 binary
 *.pdf  binary
+# interface: fim de linha LF em todos os PCs (os modelos HTML sao lidos linha a linha)
+*.html text eol=lf
+*.js   text eol=lf
+*.css  text eol=lf
+*.webmanifest text eol=lf
+Dockerfile text eol=lf

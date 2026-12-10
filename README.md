@@ -54,6 +54,24 @@ Antes de cada corrida, o Kafka (`backend/arrancar-kafka.ps1`) e o MySQL têm de 
 
 **Quem já tinha a base instalada:** correr uma vez `backend/db/04_tracados.sql` (tabela do traçado das linhas) e depois a ingestão; a importação volta a descarregar os GTFS, agora com o traçado.
 
+## Atalho: MySQL e Kafka em Docker
+
+Com o Docker Desktop instalado não é preciso instalar o MySQL nem o Kafka no Windows:
+
+```powershell
+docker compose up -d
+```
+
+Fica igual ao guia: MySQL 8.0 em `localhost:3306` (root / geotransit), já com o esquema criado, e Kafka em `localhost:9092`. Depois corre-se a ingestão (`backend/ingestao/correr.ps1 uma-vez`) e o servidor (`backend/servidor/iniciar-servidor.bat`). O aviso `Kafka: retencao FALHOU` é normal neste modo: o Docker já arranca o Kafka com retenção infinita.
+
+## Online (Render) e app instalável (PWA)
+
+- O `Dockerfile` junta num só contentor o MySQL 8.0, com os dados de `deploy/geotransit.sql.gz`, e o servidor Java. O `render.yaml` cria o serviço gratuito no Render, que volta a publicar a cada push para o `main`.
+- **Atualizar os dados online:** correr a ingestão no PC, depois `deploy/exportar-dados.ps1`, commit de `deploy/geotransit.sql.gz` e push.
+- No plano gratuito o serviço adormece ao fim de 15 minutos sem visitas. A primeira visita a seguir mostra «A abrir o GeoTransit» durante cerca de 2 minutos e depois entra sozinha.
+- Os pedidos de suporte e as mudanças de fornecimentos feitos online perdem-se quando o serviço reinicia: a base online é sempre a do último `geotransit.sql.gz`.
+- PWA: `frontend/manifest.webmanifest`, `frontend/sw.js` (funciona sem rede com a última cópia) e os ícones em `frontend/recursos/icones/`. Ao mudar ficheiros da interface, subir `VERSAO` no `sw.js`.
+
 ## Regras para trabalhar em grupo
 
 - Cada um trabalha num ramo (`git checkout -b nome-da-tarefa`) e junta ao `main` por pull request.

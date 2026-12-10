@@ -1,0 +1,5 @@
+.vt{display:inline-block;width:22px;height:16px;border-radius:3px;flex:none}
+.vt.observado{background:var(--ink)}
+.vt.planeado{border:2px dashed var(--ink)}
+.vt.simulado{border:2px solid var(--focus);background:repeating-linear-gradient(45deg,var(--focus) 0 3px,#fffefb 3px 6px)}
+.veh{cursor:pointer;transition:transform 1s linear}

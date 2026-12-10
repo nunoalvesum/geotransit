@@ -10,8 +10,8 @@
         "-Dfile.encoding=UTF-8",
         "-Dstdout.encoding=UTF-8",
         "-cp",
-        "${workspaceFolder}/dados/ingestao/*",
-        "servidores/ServidorGeoTransit.java"
+        "${workspaceFolder}/backend/ingestao/*",
+        "backend/servidor/ServidorGeoTransit.java"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -21,15 +21,15 @@
     },
     {
       "label": "GeoTransit: testar servidor",
-      "detail": "Chama cada servico com os dados reais e escreve servidores/teste-servidor.txt",
+      "detail": "Chama cada servico com os dados reais e escreve backend/servidor/teste-servidor.txt",
       "type": "process",
       "command": "java",
       "args": [
         "-Dfile.encoding=UTF-8",
         "-Dstdout.encoding=UTF-8",
         "-cp",
-        "${workspaceFolder}/dados/ingestao/*",
-        "servidores/ServidorGeoTransit.java",
+        "${workspaceFolder}/backend/ingestao/*",
+        "backend/servidor/ServidorGeoTransit.java",
         "testar"
       ],
       "options": {
@@ -47,7 +47,7 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "${workspaceFolder}\\dados\\arrancar-kafka.ps1"
+        "${workspaceFolder}\\backend\\arrancar-kafka.ps1"
       ],
       "isBackground": true,
       "problemMatcher": []
@@ -62,11 +62,11 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "${workspaceFolder}\\dados\\ingestao\\correr.ps1",
+        "${workspaceFolder}\\backend\\ingestao\\correr.ps1",
         "uma-vez"
       ],
       "options": {
-        "cwd": "${workspaceFolder}\\dados\\ingestao"
+        "cwd": "${workspaceFolder}\\backend\\ingestao"
       },
       "problemMatcher": []
     }

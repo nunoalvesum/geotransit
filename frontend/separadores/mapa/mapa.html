@@ -1,0 +1,80 @@
+<!-- @@ mapa/pagina -->
+
+  <section class="stage pentagon" id="stage" aria-label="Mapa">
+    <div class="pentbg" id="pentbg" aria-hidden="true"></div>
+    <div class="pent" id="pent" role="img" aria-label="Símbolo do Pentágono Urbano, com uma cidade em cada vértice">
+      <img src="recursos/imagens/pentagono-urbano.png" alt="">
+    </div>
+    <div class="mapwrap" id="mapwrap">
+      <svg id="svgmap" style="display:none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa esquemático da rede"></svg>
+      <div id="geomap"></div>
+      <div class="seg styleseg" role="group" aria-label="Tipo de mapa" id="styleseg">
+        <button data-style="geo" aria-pressed="true">Geográfico</button>
+        <button data-style="esquema" aria-pressed="false">Esquema 45°</button>
+      </div>
+      <button class="linesbtn" id="linesbtn" aria-pressed="false">Esconder linhas</button>
+    </div>
+    <div class="mapchips" id="mapchips"></div>
+    <div class="mtabs" id="mtabs"></div>
+    <div class="mchips" id="mchips"></div>
+    <div class="ctrl" role="group" aria-label="Controlos do mapa">
+      <button id="zin" aria-label="Aproximar">+</button>
+      <button id="zout" aria-label="Afastar">−</button>
+      <button id="zfit" aria-label="Ver toda a região"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 15L15 3M9 3h6v6M3 9v6h6" fill="none" stroke="#1b2026" stroke-width="2.2"/></svg></button>
+      <button id="zme" aria-label="Centrar na minha localização"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="#1b2026" stroke-width="2.2"/><circle cx="10" cy="10" r="3.5" fill="#1b2026"/></svg></button>
+    </div>
+    <p class="attrib" id="attrib"></p>
+  </section>
+  <button class="sidetoggle" id="sidetoggle" aria-expanded="true" aria-controls="side" aria-label="Fechar a barra lateral">›</button>
+  <aside class="side" id="side" aria-live="polite"></aside>
+
+<!-- /@@ -->
+
+<!-- @@ mapa/buildPentagon-1 -->
+<button class="dot" data-pregion="${id}" aria-label="${esc(name)}" style="left:${x * PS - 9}px;top:${y * PS - 9}px"></button><button class="city" data-pregion="${id}" style="left:${x * PS}px;top:${y * PS}px;transform:${tr}">${esc(name)}</button>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-1 -->
+<span class="mchip dark">Toda a região</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-2 -->
+<span class="mchip dark">Região: ${esc(D.regions.find(r => r.id === S.region).name)}</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-3 -->
+<span class="mchip">Tema: Paragens</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-4 -->
+<span class="mchip">Paragem: ${esc(stopsById[S.stop].name)}</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-5 -->
+<span class="mchip dark">Destino${S.dest.res && S.dest.res.place ? ': ' + esc(S.dest.res.place.name) : ''}</span>${S.dest.res && S.dest.res.region ? `<span class="mchip">${esc(regName(S.dest.res.region))}</span>` : ''}<span class="mchip">Sem transbordos</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-6 -->
+<span class="mchip dark">Perto de mim</span><span class="mchip">${esc(regName(S.perto.region))}</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-7 -->
+<span class="maphint">Clique no mapa para marcar o ponto de partida</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-8 -->
+<span class="mchip dark">Veículos</span>
+<!-- /@@ -->
+
+<!-- @@ mapa/renderMapPage-9 -->
+<p class="live">Atualiza sozinho</p>
+<!-- /@@ -->
+
+<!-- @@ mapa/tabs-1 -->
+<div class="seg tabs3" role="tablist" aria-label="Modo de pesquisa">${t.map(([k, l]) => `<button role="tab" data-mode="${k}" aria-selected="${S.mode === k}">${l}</button>`).join('')}</div>
+<!-- /@@ -->
+
+<!-- @@ mapa/regionChips-1 -->
+<div class="chips">${D.regions.map(r => `<button class="chip" data-region="${r.id}" aria-pressed="${S.region === r.id && S.view === 'map'}">${esc(r.name)}</button>`).join('')}</div>
+<!-- /@@ -->
+

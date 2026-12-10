@@ -1,9 +1,9 @@
 {
   "java.project.referencedLibraries": [
-    "dados/ingestao/*.jar",
-    "C:/kafka/libs/*.jar"
+    "backend/ingestao/*.jar",
+    "backend/ingestao/lib/*.jar"
   ],
-  "liveServer.settings.root": "/aplicacao",
+  "liveServer.settings.root": "/frontend",
   "files.encoding": "utf8",
   "editor.tabSize": 4
 }

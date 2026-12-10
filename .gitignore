@@ -1,5 +1,5 @@
 # memoria da importacao de cada PC (o guia manda nao copiar entre PCs)
-dados/ingestao/importacao_estado.properties
+backend/ingestao/importacao_estado.properties
 # dados locais do Kafka e compilados
 kafka-dados/
 *.class
@@ -9,13 +9,13 @@ __pycache__/
 Thumbs.db
 .idea/
 
-# copia antiga do guia (o guia esta em dados/docs/)
+# copia antiga do guia (o guia esta em backend/docs/)
 _antigo/
 
 # verificacoes locais da base de dados (cada um corre no seu PC)
-dados/verificar-*.bat
-dados/verificar-*.ps1
-dados/verificacao_*.txt
+backend/verificar-*.bat
+backend/verificar-*.ps1
+backend/verificacao_*.txt
 
 # resultado do teste do servidor (cada um gera o seu)
-servidores/teste-servidor.txt
+backend/servidor/teste-servidor.txt

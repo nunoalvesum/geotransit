@@ -1,0 +1,147 @@
+.side{flex:1 1 380px;max-width:440px;min-width:0;border-left:2px solid var(--ink);background:var(--panel);display:flex;flex-direction:column}
+.tabs3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tabs3 button{padding:10px 4px}
+@media (max-width:760px){
+.side{max-width:none;border-left:0;border-top:2px solid var(--ink)}
+}
+.routerow{padding:0!important}
+.rowbtn{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;width:100%;padding:9px 8px;cursor:pointer}
+.rowbtn:focus-visible{outline:3px solid var(--focus)}
+.routerow.on{background:var(--zone)}
+.side{max-width:500px;flex-basis:440px}
+.side .chips{flex-wrap:nowrap;gap:6px}
+.side .chips .chip{flex:1 1 auto;padding:8px 5px;font-size:13.5px;white-space:nowrap;text-align:center}
+@media (min-width:761px){
+#mapapp .side{overflow-y:auto}
+}
+@media (min-width:761px){
+#mapapp .side{flex:0 0 440px;width:440px;max-width:none}
+}
+/* barra lateral mais compacta: cabem pelo menos 5 rotas */
+#mapapp .side .sec{padding:10px 14px;gap:8px}
+#mapapp .side .tabs3 button{padding:8px 4px;font-size:13px}
+#mapapp .side .chips .chip{padding:6px 3px;font-size:13px}
+#mapapp .side .lbl{font-size:12px}
+#mapapp .side .muted{font-size:12px}
+#mapapp .side .rowbtn{padding:5px 6px;gap:9px}
+#mapapp .side .rowbtn b{font-size:14.5px}
+#mapapp .side .badge{min-width:32px;font-size:14px;padding:2px 4px}
+#mapapp .side .time{font-size:14.5px}
+#mapapp .side .btn{padding:11px;font-size:14px}
+#mapapp .side .list li{padding:6px 0}
+#mapapp .side .routerow{line-height:1.2}
+.themerow{display:flex;gap:16px;flex-wrap:wrap}
+.themes label.chk{align-items:center;gap:6px}
+.themes label.chk input{margin:0;width:15px;height:15px}
+/* topo do painel lateral com mais espaço */
+#mapapp .side .sec:first-child{padding:16px 16px 14px;gap:12px}
+#mapapp .side .chips{gap:7px}
+#mapapp .side .chips .chip{padding:7px 3px}
+/* lista de regiões e transição para a lista de rotas */
+.regdot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--panel);border:3px solid var(--ink)}
+.chev{font-size:22px;line-height:1;color:var(--muted);margin-left:2px}
+.rowbtn:hover .regdot{background:var(--ink)}
+@keyframes gtin{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+.side.entering .sec{animation:gtin .45s cubic-bezier(.2,.7,.2,1) both}
+.side.entering .sec:nth-child(2){animation-delay:.06s}
+.side.entering .sec:nth-child(3){animation-delay:.12s}
+.side.entering .sec:nth-child(4){animation-delay:.18s}
+.side.entering .list li{animation:gtin .4s cubic-bezier(.2,.7,.2,1) both}
+.side.entering .list li:nth-child(1){animation-delay:.08s}
+.side.entering .list li:nth-child(2){animation-delay:.11s}
+.side.entering .list li:nth-child(3){animation-delay:.14s}
+.side.entering .list li:nth-child(4){animation-delay:.17s}
+.side.entering .list li:nth-child(5){animation-delay:.2s}
+.side.entering .list li:nth-child(6){animation-delay:.23s}
+.side.entering .list li:nth-child(7){animation-delay:.26s}
+.side.entering .list li:nth-child(n+8){animation-delay:.29s}
+@media (prefers-reduced-motion:reduce){
+.side.entering .sec,.side.entering .list li{animation:none}
+}
+/* regiões: caixas de cor e barras mais altas, que enchem o painel */
+#mapapp .side .reglist{display:flex;flex-direction:column;overflow:auto}
+#mapapp .side .reglist .regrow{flex:1 1 0;min-height:72px;max-height:130px;display:flex}
+#mapapp .side .reglist .rowbtn{padding:10px 8px;gap:14px}
+#mapapp .side .reglist .rowbtn b{font-size:19px;font-family:var(--display);font-weight:700}
+#mapapp .side .reglist .muted{font-size:13px}
+#mapapp .side .regbadge{min-width:58px;font-size:17px;padding:8px 6px;letter-spacing:.5px}
+#mapapp .side .reglist .chev{font-size:28px}
+/* lista de regiões: separadores maiores; ao entrar numa região encolhem até ao tamanho normal (e crescem ao voltar) */
+#mapapp .side.home .tabs3 button{padding:15px 4px;font-size:16px}
+#mapapp .side.tabshrink .tabs3 button{animation:tabshrink .5s cubic-bezier(.4,0,.2,1)}
+#mapapp .side.tabgrow .tabs3 button{animation:tabgrow .5s cubic-bezier(.4,0,.2,1)}
+@media (prefers-reduced-motion:reduce){
+#mapapp .side .tabs3 button{animation:none!important}
+}
+.side.entering .sec:first-child{animation:none}
+.side.entering .sec:first-child .chips{animation:gtin .45s cubic-bezier(.2,.7,.2,1) both}
+/* barras das regiões com a cor do vértice; a caixinha fica branca */
+#mapapp .side .reglist{gap:8px}
+#mapapp .side .reglist .regrow{background:var(--rc);color:var(--rt);border:0;border-radius:4px}
+#mapapp .side .reglist .regrow .muted,#mapapp .side .reglist .regrow .chev{color:var(--rt);opacity:.85}
+#mapapp .side .reglist .regbadge{background:#fffefb;color:var(--rc)}
+#mapapp .side .reglist .regrow[style*="f5ad00"] .regbadge{color:#1b2026}
+#mapapp .side .reglist .rowbtn{padding:10px 14px}
+#mapapp .side .reglist .regrow:hover{filter:brightness(1.08)}
+#mapapp .side .reglist .rowbtn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+/* barras das regiões mais esbatidas: cor do vértice misturada com o fundo, texto escuro */
+#mapapp .side .reglist .regrow{background:color-mix(in srgb,var(--rc) 63%,var(--panel));color:var(--ink)}
+#mapapp .side .reglist .regrow .muted,#mapapp .side .reglist .regrow .chev{color:var(--ink);opacity:.75}
+#mapapp .side .reglist .regbadge{background:#fffefb;color:var(--rc);box-shadow:inset 0 0 0 2px var(--rc)}
+#mapapp .side .reglist .regrow[style*="f5ad00"] .regbadge{color:#8a5f00}
+body.sideclosed #mapapp .side{margin-right:-440px;visibility:hidden}
+/* abrir/fechar a barra lateral com animação: desliza para a direita e o mapa cresce */
+@media (min-width:761px){
+#mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,1),visibility 0s}
+body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,1),visibility 0s .38s}
+}
+@media (max-width:760px){
+#mapapp .side{flex:1 1 auto;min-height:0;overflow-y:auto;width:auto;max-width:none;border-top:1.5px solid var(--ink);zoom:.9}
+/* pentágono: cabe no mapa */
+/* regiões: três numa linha e duas por baixo, todas à vista */
+#mapapp .side .reglist{display:grid!important;grid-auto-rows:auto;grid-template-columns:repeat(6,1fr);gap:8px;overflow:visible}
+#mapapp .side .reglist .regrow{grid-column:span 2;min-height:0;max-height:none}
+#mapapp .side .reglist .regrow:nth-child(n+4){grid-column:span 3}
+#mapapp .side .reglist .rowbtn{flex-direction:column;align-items:flex-start;gap:6px;padding:10px}
+#mapapp .side .reglist .rowbtn b{font-size:16px}
+#mapapp .side .reglist .regbadge{min-width:46px;font-size:14px;padding:5px}
+#mapapp .side .reglist .chev{display:none}
+#mapapp .side .reglist .muted{font-size:12px}
+#mapapp .side .sec.fill{flex:1 0 auto;min-height:170px}
+#mapapp .side .sec.fill .list{flex:1 1 0;min-height:130px;max-height:none}
+#mapapp .side .sec.fill .reglist{flex:none;min-height:0}
+}
+@media (max-width:760px){
+#mapapp .side{flex:0 1 auto;max-height:60%;padding-bottom:84px}
+#mapapp .side .sec.fill{flex:0 1 auto;min-height:0}
+#mapapp .side .sec.fill .list{flex:0 1 auto;min-height:0;max-height:34vh}
+/* temas do MAP: fechados por defeito, abrem com a seta */
+.themes .themetitle{display:none}
+.themes .themetoggle{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer}
+.themes .tchev{font-size:16px;transition:transform .25s}
+.themes.open .tchev{transform:rotate(180deg)}
+.themes:not(.open) > :not(.themehead){display:none}
+.themes:not(.open){padding-bottom:10px!important}
+#mapapp .side .btn{padding:10px}
+}
+@media (max-width:760px){
+.mtabs .tabs3{border:0;border-radius:999px;overflow:hidden;background:var(--panel);box-shadow:0 1px 3px rgba(27,32,38,.25),0 3px 10px rgba(27,32,38,.12)}
+.mtabs .tabs3 button{padding:8px 4px;font-size:12px;border:0}
+.mtabs .tabs3 button+button{border-left:1px solid var(--rule)}
+.mtabs .tabs3 button[aria-selected=true]{background:var(--ink);color:var(--panel)}
+/* no painel deixam de aparecer */
+#mapapp .side .tabs3,#mapapp .side .chips{display:none}
+#mapapp .side > .sec:has(> .tabs3):not(:has(> :not(.tabs3):not(.chips))){display:none}
+}
+@media (max-width:760px){
+/* painel mais baixo e com letra mais pequena */
+#mapapp .side{zoom:.8;max-height:56%}
+#mapapp .side .sec{padding:8px 14px;gap:6px}
+#mapapp .side .rowbtn{padding:4px 6px}
+#mapapp .side .list li{padding:4px 0}
+#mapapp .side .sec.fill .list{max-height:30vh}
+#mapapp .side .btn{padding:9px;font-size:13px}
+}
+@media (max-width:760px){
+#mapapp .side{padding-bottom:65px}
+}

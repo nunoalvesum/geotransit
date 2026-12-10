@@ -1,0 +1,5 @@
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tile{padding:16px;background:var(--panel);border:1.5px solid var(--ink);text-align:left;cursor:pointer}
+.tile b{display:block;font-family:var(--cond);font-size:17px}
+details.faq{padding:14px 18px;border-top:1px solid var(--rule)}
+details.faq summary{font-weight:600;cursor:pointer}

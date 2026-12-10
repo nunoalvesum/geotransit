@@ -1,41 +1,43 @@
 # GeoTransit · Pentágono Urbano
 
-Projeto do Grupo 3 (ACSI/MEGSI 2026/27). O repositório tem três partes:
+Projeto do Grupo 3 (ACSI/MEGSI 2026/27). O repositório tem duas partes, `frontend/` e `backend/`:
 
 ```
 geotransit/
-├─ aplicacao/   a interface que o utilizador vê (mapa, rotas, fontes de dados, fornecimentos, ajuda)
-├─ servidores/  servidores de consulta, gestão e suporte (Java): ligam a interface à base de dados
-└─ dados/       ingestão dos dados do MAP, Kafka e base de dados MySQL
+├─ frontend/        a interface que o utilizador vê (mapa, rotas, fontes de dados, fornecimentos, ajuda)
+└─ backend/
+   ├─ servidor/     servidor Java (consulta, gestão e suporte): liga a interface à base de dados
+   ├─ ingestao/     programas Java que importam os dados do MAP (Kafka) e os gravam no MySQL
+   ├─ db/           scripts SQL da base de dados
+   ├─ docs/         guia de instalação (PDF)
+   └─ instalar.bat/.ps1 · arrancar-kafka.ps1
 ```
 
 ## Pôr tudo a funcionar com dados reais
 
-1. A base tem de ter dados: ingestão em `dados/` (guia em `dados/docs/`).
-2. Arrancar o servidor: duplo clique em `servidores/iniciar-servidor.bat`, ou no VS Code *Terminal → Run Task… → GeoTransit: servidor*.
+1. A base tem de ter dados: ingestão em `backend/` (guia em `backend/docs/`).
+2. Arrancar o servidor: duplo clique em `backend/servidor/iniciar-servidor.bat`, ou no VS Code *Terminal → Run Task… → GeoTransit: servidor*.
 3. Abrir `http://localhost:8080`.
 
-Aberta pelo servidor, a interface usa os dados reais da base. Aberta diretamente (`aplicacao/index.html`), continua a ser a demonstração com dados fictícios. Detalhes e limites conhecidos em `servidores/LEIA-ME.md`.
+Aberta pelo servidor, a interface usa os dados reais da base. Pela demonstração (`frontend/demonstracao/iniciar.bat`), usa dados fictícios. Detalhes e limites conhecidos em `backend/servidor/LEIA-ME.md`.
 
-## `aplicacao/` · interface
+## `frontend/` · interface
 
 | Pasta | O que tem |
 |---|---|
-| `index.html` | A página. Carrega os scripts pela ordem certa. |
-| `scripts/casos-de-uso/` | Um ficheiro por caso de uso do M2: `uc01-rotas-por-regiao`, `uc01-procurar-destino`, `uc02-veiculos`, `uc03-perto-de-mim`, `uc04-ligar-fonte-de-dados`, `uc05-acompanhar-fornecimentos`, `uc06-ajuda-e-suporte`. |
-| `scripts/mapa/` | Pentágono inicial, página do mapa, painel lateral, controlos e desenho do mapa. |
-| `scripts/nucleo/` | Estado da aplicação, navegação e arranque. |
-| `scripts/servidores/` | `servidores-reais.js` liga a interface aos servidores Java; `servidores-simulados.js` é a demonstração com dados fictícios. |
-| `scripts/traducao/` | Tradução para inglês. |
-| `estilos/`, `imagens/`, `bibliotecas/` | Aspeto, símbolo do Pentágono Urbano, Leaflet e tipos de letra. |
-| `dados/dados-ficticios.js` | Dados fictícios da demonstração (gerados por `ferramentas/`). |
+| `index.html` | A página. Carrega os scripts e os estilos pela ordem certa. |
+| `separadores/` | Uma pasta por botão do topo, cada uma com o seu `.html`, `.js` e `.css`: `mapa` (com `rotas` e `veiculos`), `fontes-de-dados`, `fornecimentos`, `ajuda`. |
+| `comum/` | O que é de todos: `base.css`, estado e navegação, arranque, `modelos.js`, tradução para inglês. |
+| `ligacao-ao-servidor/` | `servidores-reais.js` liga a interface ao servidor Java. |
+| `recursos/` | Imagens, Leaflet e tipos de letra. |
+| `demonstracao/` | Só para a demonstração sem servidor: dados fictícios, `servidores-simulados.js`, `iniciar.*` e as ferramentas que geram os dados. |
 
-Detalhe de cada ficheiro em `aplicacao/LEIA-ME.md`.
+Detalhe de cada ficheiro em `frontend/LEIA-ME.md`.
 
-**Ver a interface:** abrir `aplicacao/index.html` no browser, ou correr `aplicacao/iniciar.bat` (abre em `http://localhost:8080`).
-No VS Code, com a extensão Live Server: botão direito em `aplicacao/index.html` → *Open with Live Server*.
+**Ver a interface:** correr `frontend/demonstracao/iniciar.bat` (abre em `http://localhost:8080`). Precisa de servidor: com duplo clique no `index.html` não abre.
+No VS Code, com a extensão Live Server: botão direito em `frontend/index.html` → *Open with Live Server*.
 
-## `dados/` · ingestão e base de dados
+## `backend/` · servidor, ingestão e base de dados
 
 | Pasta / ficheiro | O que tem |
 |---|---|
@@ -45,15 +47,15 @@ No VS Code, com a extensão Live Server: botão direito em `aplicacao/index.html
 | `instalar.bat` / `instalar.ps1` | Segue o guia automaticamente num PC Windows (Java 17, Kafka em `C:\kafka`, base de dados, primeira corrida). O MySQL instala-se à mão (guia, passo 3). |
 | `arrancar-kafka.ps1` | Arranca o Kafka numa janela própria. |
 
-As pastas `db/` e `ingestao/` mantêm os nomes do guia: dentro de `dados/`, os passos do guia são os mesmos.
+As pastas `db/` e `ingestao/` mantêm os nomes do guia: dentro de `backend/`, os passos do guia são os mesmos.
 
-**Pôr a ingestão a correr:** seguir `dados/docs/GeoTransit_Guia_instalacao.pdf`, ou duplo clique em `dados/instalar.bat`.
-Antes de cada corrida, o Kafka (`dados/arrancar-kafka.ps1`) e o MySQL têm de estar ligados. No VS Code também há as tarefas *GeoTransit: arrancar Kafka* e *GeoTransit: ingestao uma vez*.
+**Pôr a ingestão a correr:** seguir `backend/docs/GeoTransit_Guia_instalacao.pdf`, ou duplo clique em `backend/instalar.bat`.
+Antes de cada corrida, o Kafka (`backend/arrancar-kafka.ps1`) e o MySQL têm de estar ligados. No VS Code também há as tarefas *GeoTransit: arrancar Kafka* e *GeoTransit: ingestao uma vez*.
 
-**Quem já tinha a base instalada:** correr uma vez `dados/db/04_tracados.sql` (tabela do traçado das linhas) e depois a ingestão; a importação volta a descarregar os GTFS, agora com o traçado.
+**Quem já tinha a base instalada:** correr uma vez `backend/db/04_tracados.sql` (tabela do traçado das linhas) e depois a ingestão; a importação volta a descarregar os GTFS, agora com o traçado.
 
 ## Regras para trabalhar em grupo
 
 - Cada um trabalha num ramo (`git checkout -b nome-da-tarefa`) e junta ao `main` por pull request.
-- Não pôr no repositório: `dados/ingestao/importacao_estado.properties` (é a memória de cada PC), passwords, nem a pasta `C:\kafka`.
-- Não mudar o esquema da base (`dados/db/`) sem avisar o grupo: a ingestão depende dele.
+- Não pôr no repositório: `backend/ingestao/importacao_estado.properties` (é a memória de cada PC), passwords, nem a pasta `C:\kafka`.
+- Não mudar o esquema da base (`backend/db/`) sem avisar o grupo: a ingestão depende dele.

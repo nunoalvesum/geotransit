@@ -145,3 +145,7 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 @media (max-width:760px){
 #mapapp .side{padding-bottom:65px}
 }
+
+/* botões das autoridades (município, CIM do Ave, CIM do Cávado): sempre numa só linha */
+.authchips{display:flex;gap:6px;padding:6px 0 4px}
+.authchips .btn{flex:1 1 auto;min-width:0;margin:0;padding:7px 6px;font-size:11.5px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

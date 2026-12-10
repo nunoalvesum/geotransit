@@ -39,7 +39,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideRegion-5 -->
-<div class="sec fill routesec ${S.routesOpen === false ? 'closed' : ''}"><div class="row between"><h2 class="lbl">Rotas de ${esc(rd.region.name)} · próxima partida</h2><span class="muted">${shown.length} rotas<button class="routetoggle" data-act="routes-toggle" aria-expanded="${S.routesOpen !== false}" aria-label="Mostrar ou esconder as rotas"><span class="tchev" aria-hidden="true">▾</span></button></span></div>${chips ? `<div style="display:flex;flex-wrap:wrap;padding:6px 0 0">${chips}</div>` : ''}<ul class="list">${rows}${a3}</ul></div>
+<div class="sec fill routesec ${S.routesOpen === false ? 'closed' : ''}"><div class="row between"><h2 class="lbl">Rotas de ${esc(rd.region.name)} · próxima partida</h2><span class="muted">${shown.length} rotas<button class="routetoggle" data-act="routes-toggle" aria-expanded="${S.routesOpen !== false}" aria-label="Mostrar ou esconder as rotas"><span class="tchev" aria-hidden="true">▾</span></button></span></div>${chips ? `<div class="authchips">${chips}</div>` : ''}<ul class="list">${rows}${a3}</ul></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideRegion-6 -->

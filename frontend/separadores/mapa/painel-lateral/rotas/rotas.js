@@ -6,7 +6,10 @@
 function authOn(region) { S.authOn = S.authOn || {}; if (!(region in S.authOn)) { const m = regionAuth(region); S.authOn[region] = m ? [m.id] : null; } return S.authOn[region]; }
 // autoridades que a regiao oferece: a do proprio municipio e as CIM (rotas de outros municipios que so passam pela regiao nao entram)
 function regionAuths(rd) { const m = regionAuth(S.region); return rd.authorities.filter(a => (m && a.id === m.id) || a.id.startsWith('cim-')); }
-function regionRoutesShown() { const rd = S.regionData; if (!rd || !rd.routes) return []; if (!GT.real || !S.region) return rd.routes; const ofer = regionAuths(rd).map(a => a.id), on = authOn(S.region); return rd.routes.filter(r => ofer.includes(r.authority) && (!on || on.includes(r.authority))); }
+// ordem numérica crescente pelo número da linha (5, 12, 13 ... 101, 9304); as que não começam por número vão para o fim, por ordem alfabética
+const numLinha = r => { const m = String(r.short || '').match(/^\d+/); return m ? +m[0] : Infinity; };
+const porNumero = (a, b) => numLinha(a) - numLinha(b) || String(a.short).localeCompare(String(b.short), 'pt', { numeric: true });
+function regionRoutesShown() { const rd = S.regionData; if (!rd || !rd.routes) return []; if (!GT.real || !S.region) return rd.routes.slice().sort(porNumero); const ofer = regionAuths(rd).map(a => a.id), on = authOn(S.region); return rd.routes.filter(r => ofer.includes(r.authority) && (!on || on.includes(r.authority))).sort(porNumero); }
 // UC01 — passos 1 a 3 (+A3, A4)
 function sideRegion() {
   let h = modelo('rotas/h-1');
@@ -23,7 +26,7 @@ function sideRegion() {
   const rows = shown.map(r => modelo('rotas/rows-2', { r })).join('');
   const onA = GT.real ? authOn(S.region) : null;
   const chips = GT.real && regionAuths(rd).length > 1 ? regionAuths(rd).map(a => { const on = !onA || onA.includes(a.id), n = rd.routes.filter(r => r.authority === a.id).length;
-    return `<button class="btn light small" data-auth="${a.id}" aria-pressed="${on}" style="${on ? 'background:#1b2026;color:#fffefb;' : ''}margin:0 6px 6px 0">${esc(a.name)} · ${n}</button>`; }).join('') : '';
+    return `<button class="btn light small" data-auth="${a.id}" aria-pressed="${on}" title="${esc(a.name)}" style="${on ? 'background:#1b2026;color:#fffefb;' : ''}">${esc(a.id.startsWith('cm-') ? 'Município' : a.name.replace(/^CIM d[oa] /, 'CIM '))} · ${n}</button>`; }).join('') : '';   // nome curto para caberem os três numa linha; o completo fica no title
   const a3 = rd.authorities.filter(a => !a.published).map(a => modelo('rotas/a3-1', { a })).join('');
   const G = RG(S.region), au = regionAuth(S.region);
   const TH = { paragens: 'Paragens', carregadores: 'Carregadores', estacionamento: 'Estacionamento' };

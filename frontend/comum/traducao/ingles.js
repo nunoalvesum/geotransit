@@ -5,6 +5,7 @@
 (function () {
   const X = {
     // dados reais (servidor)
+    'Município': 'Municipality', 'CIM Ave': 'Ave IC', 'CIM Cávado': 'Cávado IC',
     'Hoje não há partidas.': 'No departures today.', 'Sem serviço hoje': 'No service today', 'Não circula neste dia': 'Does not run on this day',
     'Nome de uma paragem ou parque': 'Name of a stop or car park', 'A sua localização, dada pelo dispositivo.': 'Your location, from the device.',
     'Escreva o nome de uma paragem ou de um parque de estacionamento. Pode procurar em Braga, Barcelos, Famalicão e Guimarães.': 'Type the name of a stop or a car park. You can search in Braga, Barcelos, Famalicão and Guimarães.',

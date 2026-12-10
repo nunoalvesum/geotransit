@@ -14,7 +14,7 @@ const S = {
   page: 'mapa', lang: 'pt', view: 'pentagon', region: null, regionData: null, mode: 'regiao',
   themes: { paragens: false, carregadores: false, estacionamento: false }, stop: null, stopData: null, day: dayType(),
   vehOn: false, veh: null, vehicles: [], selRoute: null,
-  dest: { q: '', res: null },
+  dest: { q: '', res: null, temas: { carregadores: false, estacionamento: false }, origem: null, oq: '', marcar: false, melhor: null },
   perto: { phase: 'ask', me: null, meLabel: null, q: '', res: null, region: 'braga' },
   wiz: { step: 1, kind: 'Gateway', authorityId: 'braga', url: '', secret: '', format: 'GTFS-Realtime (a confirmar)', simulated: false, datasets: true, test: null, testing: false, active: null },
   sup: { filter: 'todas', sel: null, retest: null, list: [] },

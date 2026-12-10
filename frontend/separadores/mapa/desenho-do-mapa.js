@@ -9,13 +9,35 @@
   let opts = {}, mode = 'geo';   // o mapa geográfico é o predefinido; o esquema 45° é a segunda opção
   let vb = { x: 0, y: 0, w: 1000, h: 760 };
   const real = () => !!(window.GT && GT.real);
+  // paragens de uma linha que ficam em cima do traçado desenhado (até 45 m): as de variantes que passam noutras ruas não aparecem soltas no mapa
+  const cacheLinha = {};
+  function naLinha(rid, s) {
+    if (!s.routes.includes(rid)) return false;
+    const r = (window.GT && GT.routesById || {})[rid]; if (!r || !r.geo || r.geo.length < 2 || !s.geo) return true;
+    const c = cacheLinha[rid] || (cacheLinha[rid] = {});
+    if (s.id in c) return c[s.id];
+    const kx = 111320 * Math.cos(s.geo[0] * Math.PI / 180), ky = 110540, px = s.geo[1] * kx, py = s.geo[0] * ky; let best = Infinity;
+    for (let i = 1; i < r.geo.length && best > 45; i++) {
+      const ax = r.geo[i - 1][1] * kx, ay = r.geo[i - 1][0] * ky, dx = r.geo[i][1] * kx - ax, dy = r.geo[i][0] * ky - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0; best = Math.min(best, Math.hypot(px - ax - t * dx, py - ay - t * dy));
+    }
+    return (c[s.id] = best <= 45);
+  }
   // com dados reais, números, paragens e espessuras ficam do mesmo tamanho no ecrã em qualquer zoom (f = unidades por píxel)
   let f = 1, redesenho = 0;
   const escala = () => real() ? vb.w / Math.max(1, svg.clientWidth || 1000) : 1;
   const sc = (x, y) => f === 1 ? '' : ` transform="translate(${x} ${y}) scale(${f.toFixed(4)}) translate(${-x} ${-y})"`;
   const nse = () => real() ? ' vector-effect="non-scaling-stroke"' : '';
+  // fundo do esquema: grelha de pontos discreta que acompanha o arrastar e o zoom (o espaçamento fica sempre entre ~18 e ~36 px no ecrã)
+  const fundo = () => {
+    const cw = svg.clientWidth, ch = svg.clientHeight; if (!cw || !ch) return;
+    const s = Math.min(cw / vb.w, ch / vb.h), g = Math.pow(2, Math.round(Math.log2(26 / s))) * s;
+    const x0 = (cw - vb.w * s) / 2 - vb.x * s, y0 = (ch - vb.h * s) / 2 - vb.y * s, m = (a) => ((a % g) + g) % g;
+    svg.style.backgroundSize = `${g}px ${g}px`; svg.style.backgroundPosition = `${m(x0) - g / 2}px ${m(y0) - g / 2}px`;
+  };
+  addEventListener('resize', fundo);
   const setVB = () => {
-    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); fundo();
     if (real() && mode === 'esquema' && Math.abs(escala() - f) / f > 0.02) { cancelAnimationFrame(redesenho); redesenho = requestAnimationFrame(() => drawSchema()); }
   };
   setVB();
@@ -32,6 +54,65 @@
       const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; vb = { x: cx - 500 * k, y: cy - 380 * k, w: 1000 * k, h: 760 * k };
     } else vb = { x: 0, y: 0, w: 1000, h: 760 };
     setVB();
+  }
+  // esquema: anima o viewBox até "fim" (zoom em escala logarítmica, o centro acompanha)
+  function animarVB(fim, dur = 850) {
+    const ini = { ...vb }, t0 = performance.now(), cx = fim.x + fim.w / 2, cy = fim.y + fim.h / 2;
+    const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    cancelAnimationFrame(voo);
+    (function passo() {
+      const t = Math.min(1, (performance.now() - t0) / dur), e = ease(t);
+      const lw = Math.exp(Math.log(ini.w) + (Math.log(fim.w) - Math.log(ini.w)) * e), lh = lw * fim.h / fim.w;
+      const icx = ini.x + ini.w / 2 + (cx - ini.x - ini.w / 2) * e, icy = ini.y + ini.h / 2 + (cy - ini.y - ini.h / 2) * e;
+      vb = { x: icx - lw / 2, y: icy - lh / 2, w: lw, h: lh }; setVB();
+      if (t < 1) voo = requestAnimationFrame(passo);
+    })();
+  }
+  // guardar a vista antes de procurar um destino, e voltar a ela (com animação) quando se fecha o destino
+  let vistaGuardada = null;
+  function guardarVista() { vistaGuardada = mode === 'esquema' ? { mode, vb: { ...vb } } : lmap ? { mode, c: lmap.getCenter(), z: lmap.getZoom() } : null; }
+  function voltarVista() {
+    const v = vistaGuardada; vistaGuardada = null;
+    if (!v || v.mode !== mode) return window.GTMap.fit();
+    if (mode === 'esquema') animarVB(v.vb); else lmap.flyTo(v.c, v.z, { duration: 1.1, easeLinearity: 0.2 });
+  }
+  // voar até um ponto (ex.: o destino encontrado)
+  function focusPonto(pl) {   // pl: lugar com xy (e geo, nos dados reais)
+    const xy = pl.xy;
+    if (mode === 'esquema') { const w = real() ? 220 : 500, h = w * 0.76; animarVB({ x: xy[0] - w / 2, y: xy[1] - h / 2, w, h }); }
+    else if (lmap) lmap.flyTo(pl.geo || xyToLL(xy[0], xy[1]), 15.5, { duration: 1.2, easeLinearity: 0.2 });
+  }
+  // voar até mostrar vários lugares (ex.: origem e destino)
+  function focusPontos(pls) {
+    pls = pls.filter(p => p && p.xy); if (!pls.length) return;
+    if (pls.length === 1) return focusPonto(pls[0]);
+    if (mode === 'esquema') {
+      const xs = pls.map(p => p.xy[0]), ys = pls.map(p => p.xy[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys), m = Math.max(bw, bh) * 0.2 + 20;
+      const w = Math.max(bw + 2 * m, 120), h = Math.max(bh + 2 * m, 91), k = Math.max(w / 1000, h / 760), cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+      animarVB({ x: cx - 500 * k, y: cy - 380 * k, w: 1000 * k, h: 760 * k });
+    } else if (lmap) {
+      const mob = innerWidth <= 760;
+      lmap.flyToBounds(pls.map(p => p.geo || xyToLL(p.xy[0], p.xy[1])), Object.assign(mob ? { paddingTopLeft: [16, 140], paddingBottomRight: [16, 70] } : { paddingTopLeft: [80, 150], paddingBottomRight: [90, 90] }, { duration: 1.2, easeLinearity: 0.2, maxZoom: 16 }));
+    }
+  }
+  // ao escolher uma linha: o mapa voa até ela e mostra-a toda (geográfico: flyToBounds; esquema: viewBox animado)
+  let voo = 0;
+  function focusRoute(id) {
+    const r = (window.GT && GT.routesById || {})[id] || D.routes.find(x => x.id === id); if (!r) return;
+    if (mode === 'esquema') {
+      const b = window.GT && GT.real && GT.limites ? GT.limites([id]) : null; if (!b) return;
+      const bw = b[2] - b[0], bh = b[3] - b[1], m = Math.max(bw, bh) * 0.12 + 10, w = Math.max(bw + 2 * m, 60), h = Math.max(bh + 2 * m, 46), k = Math.max(w / 1000, h / 760);
+      const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+      animarVB({ x: cx - 500 * k, y: cy - 380 * k, w: 1000 * k, h: 760 * k });
+    } else if (lmap && r.geo && r.geo.length) {
+      const mob = innerWidth <= 760, pad = mob ? { paddingTopLeft: [16, 140], paddingBottomRight: [16, 70] } : { paddingTopLeft: [70, 140], paddingBottomRight: [90, 90] };
+      // se a linha nova fica quase no mesmo sítio (ex.: trocar entre a 101 e a 9304), o mapa desliza em vez de "voar"
+      // (o voo afasta e volta a aproximar, e para mudanças pequenas parece que o mapa treme)
+      const b = L.latLngBounds(r.geo), z = Math.min(16, lmap.getBoundsZoom(b, false, L.point(pad.paddingTopLeft).add(pad.paddingBottomRight)));
+      const perto = Math.abs(z - lmap.getZoom()) < 1.5 && lmap.latLngToContainerPoint(b.getCenter()).distanceTo(lmap.getSize().divideBy(2)) < lmap.getSize().x * 0.5;
+      if (perto) lmap.fitBounds(b, Object.assign({}, pad, { maxZoom: 16, animate: true, duration: 0.6 }));
+      else lmap.flyToBounds(b, Object.assign({}, pad, { duration: 1.1, easeLinearity: 0.2, maxZoom: 16 }));
+    }
   }
   function toSvg(ev) { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const m = svg.getScreenCTM().inverse(); const r = p.matrixTransform(m); return [r.x, r.y]; }
   svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = toSvg(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, x, y); }, { passive: false });
@@ -51,13 +132,13 @@
     drag = null; svg.classList.remove('dragging');
   });
 
-  const pinSvg = (x, y, label, col = '#0b6bcb') => `<g pointer-events="none"><path d="M${x} ${y} l-11 -18 a13 13 0 1 1 22 0 z" fill="${col}" stroke="#fffefb" stroke-width="2"/><circle cx="${x}" cy="${y - 27}" r="4.5" fill="#fffefb"/><text x="${x + 16}" y="${y - 22}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(label)}</text></g>`;
+  const pinSvg = (x, y, label, col = '#0b6bcb') => `<g pointer-events="none"><path d="M${x} ${y} l-11 -18 a13 13 0 1 1 22 0 z" fill="${col}" stroke="#fffefb" stroke-width="2"/><circle cx="${x}" cy="${y - 27}" r="4.5" fill="#fffefb"/><text x="${x}" y="${y + 18}" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(String(label).split(',')[0])}</text></g>`;   // nome por baixo do alfinete
 
   function drawSchema() {
     f = escala();
     const o = opts; const on = new Set(o.routes || []); const hi = o.highlight ? new Set(o.highlight) : null;
     const op = id => (hi && !hi.has(id)) ? 0.16 : 1;
-    let h = '<rect x="-2000" y="-2000" width="5000" height="5000" fill="#f8f7f3"/>';
+    let h = '<rect x="-2000" y="-2000" width="5000" height="5000" fill="transparent"/>';   // transparente: o fundo (papel com pontos) vem do CSS do #svgmap
     const G = o.region;
     if (G && G.river) {   // fundo desenhado à mão (só na demonstração)
       h += `<g transform="${G.transform}">${G.parks.map(p => `<path d="${p}" fill="#dfeccf"/>`).join('')}<path d="${G.river}" fill="none" stroke="#a9d3ee" stroke-width="5"/></g>`;
@@ -87,11 +168,11 @@
       };
       for (const r of rs) {
         const sel = hi && hi.has(r.id);
-        h += `<g data-route="${r.id}" style="cursor:pointer"><path d="${desenho(r)}" fill="none" stroke="transparent" stroke-width="9"${nse()}/><path class="gt-route" d="${desenho(r)}" fill="none" stroke="${r.color}" stroke-width="${sel ? 3.5 : 2}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/></g>`;
+        h += `<g data-route="${r.id}" style="cursor:pointer"><path d="${desenho(r)}" fill="none" stroke="transparent" stroke-width="9"${nse()}/><path class="gt-route gt-a-${r.authority}" d="${desenho(r)}" fill="none" stroke="${r.color}" stroke-width="${sel ? 3.5 : 2}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/></g>`;
       }
       rs.forEach(r => { r._esq = geom.get(r.id); });
     } else
-    for (const r of rs) h += `<g data-route="${r.id}" style="cursor:pointer"><path class="gt-route" d="${r.svg}" fill="none" stroke="#f8f7f3" stroke-width="${hi && hi.has(r.id) ? 11 : 9}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/><path class="gt-route" d="${r.svg}" fill="none" stroke="${r.color}" stroke-width="${hi && hi.has(r.id) ? 7 : 6}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/></g>`;
+    for (const r of rs) h += `<g data-route="${r.id}" style="cursor:pointer"><path class="gt-route gt-a-${r.authority}" d="${r.svg}" fill="none" stroke="#f8f7f3" stroke-width="${hi && hi.has(r.id) ? 11 : 9}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/><path class="gt-route gt-a-${r.authority}" d="${r.svg}" fill="none" stroke="${r.color}" stroke-width="${hi && hi.has(r.id) ? 7 : 6}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/></g>`;
     // números no traço
     for (const r of rs) {
       if (hi && !hi.has(r.id)) continue;
@@ -107,7 +188,7 @@
     for (const [sid, r] of ends) { const s = stopsById[sid]; h += `<circle class="gt-deco" cx="${s.x}" cy="${s.y}" r="6.5" fill="#fffefb" stroke="${r.color}" stroke-width="3.2" opacity="${op(r.id)}" pointer-events="none"/>`; }
     // paragens (tema Paragens)
     if (o.showStops) {
-      const shown = D.stops.filter(s => o.stopRoute ? s.routes.includes(o.stopRoute) : s.routes.some(id => on.has(id)));   // linha escolhida: só as paragens dela
+      const shown = D.stops.filter(s => o.onlyStops ? o.onlyStops.includes(s.id) : o.stopRoute ? naLinha(o.stopRoute, s) : s.routes.some(id => on.has(id)));   // linha escolhida: só as paragens dela
       for (const s of shown) {
         const hub = s.id.includes(':H_'); const sel = o.selectedStop === s.id;
         const dim = hi && !s.routes.some(id => hi.has(id));
@@ -126,9 +207,9 @@
     for (const n of (o.near || [])) h += `<circle${sc(n.x, n.y)} cx="${n.x}" cy="${n.y}" r="22" fill="none" stroke="#0b6bcb" stroke-width="3" pointer-events="none"/>`;
     const m = o.markers || {};
     if (m.walk) h += `<path d="M${m.walk[0][0]} ${m.walk[0][1]} L${m.walk[1][0]} ${m.walk[1][1]}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" pointer-events="none"${nse()}/>`;
-    if (m.entry) h += `<g pointer-events="none"${sc(m.entry.x, m.entry.y)}><circle cx="${m.entry.x}" cy="${m.entry.y}" r="11" fill="#fffefb" stroke="#1b2026" stroke-width="3.5"/><text x="${m.entry.x + 16}" y="${m.entry.y - 10}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Entrada: ${esc(m.entry.name)}</text></g>`;
+    if (m.entry) h += `<g pointer-events="none"${sc(m.entry.x, m.entry.y)}><circle cx="${m.entry.x}" cy="${m.entry.y}" r="11" fill="#fffefb" stroke="#1b2026" stroke-width="3.5"/><text x="${m.entry.x}" y="${m.me && m.entry.y > m.me[1] ? m.entry.y + 28 : m.entry.y - 18}" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Entrada: ${esc(m.entry.name)}</text></g>`;
     if (m.dest) h += `<g${sc(m.dest.xy[0], m.dest.xy[1])}>` + pinSvg(m.dest.xy[0], m.dest.xy[1], m.dest.name) + '</g>';
-    if (m.me) h += `<g pointer-events="none"${sc(m.me[0], m.me[1])}><circle cx="${m.me[0]}" cy="${m.me[1]}" r="10" fill="#0b6bcb" stroke="#fffefb" stroke-width="3"/><text x="${m.me[0] + 15}" y="${m.me[1] + 5}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(m.meLabel || 'Está aqui')}</text></g>`;
+    if (m.me) h += `<g pointer-events="none"${sc(m.me[0], m.me[1])}><circle cx="${m.me[0]}" cy="${m.me[1]}" r="10" fill="#0b6bcb" stroke="#fffefb" stroke-width="3"/><text x="${m.entry ? m.me[0] : m.me[0] + 15}" y="${m.entry ? (m.entry.y <= m.me[1] ? m.me[1] + 26 : m.me[1] - 16) : m.me[1] + 5}"${m.entry ? ' text-anchor="middle"' : ''} font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(m.meLabel || 'Está aqui')}</text></g>`;
     h += '<g id="vehlayer"></g>';
     svg.innerHTML = h;
     svg.querySelectorAll('[data-stop]').forEach(g => g.addEventListener('click', e => { e.stopPropagation(); if (o.onStop) o.onStop(g.dataset.stop); }));
@@ -218,6 +299,7 @@
 
   // ---------------- geográfico (Leaflet + OpenStreetMap) ----------------
   let lmap = null, lyr = null, vlyr = null, ctxLyr = null;
+  let ultimoPin = null;   // último destino desenhado (para não repetir a animação do alfinete)
   // as rotas das outras regiões aparecem sempre, mais finas, por baixo das da região escolhida
   function ensureLeaflet() {
     if (lmap) return;
@@ -233,8 +315,10 @@
   }
   const ctr = () => (opts.region && opts.region.center) || [41.5505, -8.42];
   const gk = () => (opts.region && opts.region.geoScale) || 1;   // escala geográfica da região (Viana é mais compacta)
-  const xyToLL = (x, y) => [ctr()[0] - (y - 380) * 0.000072 * gk(), ctr()[1] + (x - 500) * 0.000096 * gk()];
-  const latlngToXY = (lat, lng) => [500 + (lng - ctr()[1]) / (0.000096 * gk()), 380 - (lat - ctr()[0]) / (0.000072 * gk())];
+  // com dados reais usa-se sempre a mesma projeção do servidor (GT.toXY/toLL); a da demonstração depende da região aberta
+  // (sem região aberta, ex.: no Destino antes de procurar, um clique no mapa ia parar a outro sítio: Dume aparecia como Barcelos)
+  const xyToLL = (x, y) => real() ? GT.toLL(x, y) : [ctr()[0] - (y - 380) * 0.000072 * gk(), ctr()[1] + (x - 500) * 0.000096 * gk()];
+  const latlngToXY = (lat, lng) => real() ? GT.toXY(lat, lng) : [500 + (lng - ctr()[1]) / (0.000096 * gk()), 380 - (lat - ctr()[0]) / (0.000072 * gk())];
   function drawContext() {             // rotas das outras regiões, só com o mapa afastado
     if (!ctxLyr) return; ctxLyr.clearLayers();
     if (!opts.region || opts.hideLines) return;
@@ -242,7 +326,7 @@
     for (const r of D.routes.filter(r => !on.has(r.id) && r.region !== opts.region.id)) {
       const real = window.GT && GT.real;   // com dados reais há centenas de rotas: as das outras regiões ficam mais leves
       if (!r.geo.length) continue;
-      L.polyline(r.geo, { color: r.color, weight: real ? 1.5 : 4, opacity: real ? (opts.highlight ? .1 : .3) : .8, className: 'gt-route' }).bindTooltip(`${regName(r.region)} · ${r.short} · ${r.name}`).addTo(ctxLyr);
+      L.polyline(r.geo, { color: r.color, weight: real ? 1.5 : 4, opacity: real ? (opts.highlight ? .1 : .3) : .8, className: 'gt-route gt-a-' + r.authority }).bindTooltip(`${regName(r.region)} · ${r.short} · ${r.name}`, { className: 'gt-tip-lenta' }).addTo(ctxLyr);
     }
   }
   function drawGeo() {
@@ -257,18 +341,20 @@
       for (const r of rs) {
         const dim = hi && !hi.has(r.id), sel = !!(hi && hi.has(r.id));
         const ir = e => { L.DomEvent.stopPropagation(e); o.onRoute && o.onRoute(r.id); };   // clicar numa linha = escolhê-la na lista
-        const pl = L.polyline(deslocar(r, c[r.id]), { color: r.color, weight: sel ? st.w + 1.5 : st.w, opacity: dim ? .18 : 1, className: 'gt-route', lineJoin: 'round' })
-          .bindTooltip(`${r.short} · ${r.name}`, { sticky: true }).on('click', ir).addTo(lyr);
+        const pl = L.polyline(deslocar(r, c[r.id]), { color: r.color, weight: sel ? st.w + 1.5 : st.w, opacity: dim ? .18 : 1, className: 'gt-route gt-a-' + r.authority, lineJoin: 'round' })
+          .bindTooltip(`${r.short} · ${r.name}`, { sticky: true, className: 'gt-tip-lenta' }).on('click', ir).addTo(lyr);
         linhasGeo.push([pl, r, c[r.id], sel]);
       }
     } else for (const r of rs) {
       const dim = hi && !hi.has(r.id);
       const ir = e => { L.DomEvent.stopPropagation(e); o.onRoute && o.onRoute(r.id); };
-      L.polyline(r.geo, { color: '#fffefb', weight: 8, opacity: dim ? .2 : .9, className: 'gt-route' }).on('click', ir).addTo(lyr);
-      L.polyline(r.geo, { color: r.color, weight: 5, opacity: dim ? .2 : 1, className: 'gt-route' }).bindTooltip(`${r.short} · ${r.name}`).on('click', ir).addTo(lyr);
+      L.polyline(r.geo, { color: '#fffefb', weight: 8, opacity: dim ? .2 : .9, className: 'gt-route gt-a-' + r.authority }).on('click', ir).addTo(lyr);
+      L.polyline(r.geo, { color: r.color, weight: 5, opacity: dim ? .2 : 1, className: 'gt-route gt-a-' + r.authority }).bindTooltip(`${r.short} · ${r.name}`, { className: 'gt-tip-lenta' }).on('click', ir).addTo(lyr);
     }
-    if (o.showStops) for (const s of D.stops.filter(s => o.stopRoute ? s.routes.includes(o.stopRoute) : s.routes.some(id => on.has(id)))) {   // linha escolhida: só as paragens dela
-      const c = L.circleMarker(s.geo, { radius: s.id.includes(':H_') ? 7 : 4.5, color: '#1b2026', weight: 2, fillColor: '#fffefb', fillOpacity: 1, className: 'gt-paragens' }).bindTooltip(s.name).addTo(lyr);
+    if (o.showStops) for (const s of D.stops.filter(s => o.onlyStops ? o.onlyStops.includes(s.id) : o.stopRoute ? naLinha(o.stopRoute, s) : s.routes.some(id => on.has(id)))) {   // linha escolhida: só as paragens dela
+      L.circleMarker(s.geo, { radius: s.id.includes(':H_') ? 7 : 4.5, color: '#1b2026', weight: 2, fillColor: '#fffefb', fillOpacity: 1, className: 'gt-paragens', interactive: false }).addTo(lyr);
+      // área de clique maior que a bolinha (invisível, por cima das linhas): clicar perto de uma paragem abre a paragem e não a linha que passa por baixo
+      const c = L.circleMarker(s.geo, { radius: 13, stroke: false, fillColor: '#000', fillOpacity: 0, className: 'gt-stop-hit' }).bindTooltip(s.name).addTo(lyr);
       c.on('click', e => { L.DomEvent.stopPropagation(e); o.onStop && o.onStop(s.id); });
       if (o.selectedStop === s.id) L.circleMarker(s.geo, { radius: 16, color: '#0b6bcb', weight: 3, fill: false }).addTo(lyr);
     }
@@ -276,9 +362,14 @@
     (o.parking || []).forEach(c => L.circleMarker(c.geo, { radius: 8, color: '#fffefb', weight: 2, fillColor: '#1f6fb8', fillOpacity: 1, className: 'gt-estacionamento' }).bindTooltip(c.name).addTo(lyr));
     (o.near || []).forEach(n => L.circleMarker(n.geo, { radius: 16, color: '#0b6bcb', weight: 3, fill: false }).addTo(lyr));
     const m = o.markers || {};
-    if (m.dest) L.marker(xyToLL(...m.dest.xy), { icon: L.divIcon({ className: '', html: `<div style="transform:translate(-11px,-30px);font:700 14px 'Barlow Semi Condensed';white-space:nowrap;color:#1b2026"><span style="display:inline-block;width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0b6bcb;border:2px solid #fffefb;vertical-align:middle"></span> ${esc(m.dest.name)}</div>` }) }).addTo(lyr);
-    if (m.me) L.circleMarker(xyToLL(...m.me), { radius: 9, color: '#fffefb', weight: 3, fillColor: '#0b6bcb', fillOpacity: 1 }).bindTooltip(m.meLabel || 'Está aqui', { permanent: true, direction: 'right' }).addTo(lyr);
-    if (m.entry) L.circleMarker(m.entry.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#fffefb', fillOpacity: 1 }).bindTooltip('Entrada: ' + m.entry.name, { permanent: true, direction: 'top' }).addTo(lyr);
+    // o alfinete só cai (animação) quando o destino é novo; ao redesenhar o mapa (ex.: esconder/mostrar linhas) fica quieto
+    const chavePin = m.dest ? m.dest.name + '|' + m.dest.xy.join(',') : null, pinNovo = chavePin !== ultimoPin; ultimoPin = chavePin;
+    if (m.dest) L.marker(xyToLL(...m.dest.xy), { interactive: false, icon: L.divIcon({ className: '', iconSize: null, html: `<div class="gt-pin${pinNovo ? '' : ' fixo'}"><span class="gt-pin-i"></span><span class="gt-pin-t" title="${esc(m.dest.name)}">${esc(String(m.dest.name).split(',')[0])}</span></div>` }) }).addTo(lyr);   // alfinete com o nome por baixo
+    // nomes da origem e da entrada: um por cima e o outro por baixo, conforme qual fica mais acima no mapa, para não se taparem
+    const entCima = m.me && m.entry ? m.entry.y <= m.me[1] : true;
+    const dirMe = m.entry ? (entCima ? 'bottom' : 'top') : 'right', dirEnt = entCima ? 'top' : 'bottom';
+    if (m.me) L.circleMarker(xyToLL(...m.me), { radius: 9, color: '#fffefb', weight: 3, fillColor: '#0b6bcb', fillOpacity: 1 }).bindTooltip(m.meLabel || 'Está aqui', { permanent: true, direction: dirMe, offset: dirMe === 'bottom' ? [0, 6] : dirMe === 'top' ? [0, -6] : [0, 0] }).addTo(lyr);
+    if (m.entry) L.circleMarker(m.entry.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#fffefb', fillOpacity: 1 }).bindTooltip('Entrada: ' + m.entry.name, { permanent: true, direction: dirEnt, offset: dirEnt === 'bottom' ? [0, 6] : [0, -6] }).addTo(lyr);
     if (m.walk) L.polyline([xyToLL(...m.walk[0]), xyToLL(...m.walk[1])], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);
     drawVehiclesGeo();
     setTimeout(() => lmap.invalidateSize(), 50);
@@ -300,15 +391,17 @@
     render(o) { opts = o; mode === 'esquema' ? drawSchema() : drawGeo(); },
     vehicles(vs, sel) { opts.vehicles = vs; opts.selectedVehicle = sel; mode === 'esquema' ? drawVehiclesSchema() : drawVehiclesGeo(); },
     setMode(m) {
+      const at = document.getElementById('attrib'); if (at) at.classList.toggle('esquema', m === 'esquema');   // no esquema não há mapa do OSM por baixo, por isso o crédito sai
       mode = m;
       document.getElementById('svgmap').style.display = m === 'esquema' ? '' : 'none';
       document.getElementById('geomap').style.display = m === 'geo' ? '' : 'none';
       this.render(opts);
     },
     mode: () => mode,
-    resize() { if (lmap) lmap.invalidateSize(); if (mode === 'esquema' && real()) setVB(); },
+    resize(suave) { if (lmap) lmap.invalidateSize(suave ? { pan: false, debounceMoveend: true } : undefined); if (mode === 'esquema' && real()) setVB(); },   // suave: o mapa não se recentra (não salta) e só se redesenha no fim
     zoomIn() { mode === 'esquema' ? zoom(1 / 1.3) : lmap.zoomIn(); },
     zoomOut() { mode === 'esquema' ? zoom(1.3) : lmap.zoomOut(); },
+    focusRoute, guardarVista, voltarVista, focusPonto, focusPontos,
     fit() { if (mode === 'esquema') fit(); else { const reg = opts.region && opts.region.id, own = (window.GT && GT.real && reg) ? D.stops.filter(s => s.region === reg && s.geo).map(s => s.geo) : [];   // dados reais: vai para a propria regiao (as linhas do CIM atravessam varios concelhos)
       const all = own.length > 20 ? own : D.routes.filter(r => (opts.routes || []).includes(r.id)).flatMap(r => r.geo); if (all.length) { const mob = innerWidth <= 760; lmap.fitBounds(all, mob ? { paddingTopLeft: [8, 128], paddingBottomRight: [8, 56] } : { padding: [30, 30] }); if (own.length > 20) lmap.setZoom(lmap.getZoom() + 0.5, { animate: false }); } } },   // no telemóvel desconta os botões a flutuar
     focus(x, y) { if (mode === 'esquema') { vb = { x: x - 300, y: y - 228, w: 600, h: 456 }; setVB(); } else lmap.setView(xyToLL(x, y), 15); },

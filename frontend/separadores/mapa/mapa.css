@@ -114,3 +114,6 @@ body.sideclosed .sidetoggle{right:0}
 @media (max-width:760px){
 .pent .city{font-size:24px}
 }
+
+/* ao clicar numa linha, o browser punha-lhe um contorno de foco (um retângulo preto à volta de toda a linha) */
+#geomap path.leaflet-interactive:focus,#geomap path.leaflet-interactive:focus-visible,#svgmap [data-route]:focus,#svgmap path:focus{outline:none}

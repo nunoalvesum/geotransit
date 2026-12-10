@@ -17,7 +17,7 @@
     for (const f of FICHEIROS) {
       const x = new XMLHttpRequest(); x.open('GET', f + '?v=42', false); x.send();
       if (x.status !== 200) throw new Error(f + ' (' + x.status + ')');
-      x.responseText.replace(/<!-- @@ (\S+) -->\n([\s\S]*?)\n<!-- \/@@ -->/g, (_, nome, texto) => { textos[nome] = texto; return ''; });
+      x.responseText.replace(/\r\n/g, '\n').replace(/<!-- @@ (\S+) -->\n([\s\S]*?)\n<!-- \/@@ -->/g, (_, nome, texto) => { textos[nome] = texto; return ''; });
     }
   } catch (e) {
     document.body.innerHTML = '<p style="font:16px sans-serif;padding:24px">Não foi possível carregar os ficheiros .html da aplicação. Abra a aplicação pelo servidor (frontend/demonstracao/iniciar.bat, ou backend/servidor/iniciar-servidor.bat), não com duplo clique no index.html.<br><small>' + e.message + '</small></p>';

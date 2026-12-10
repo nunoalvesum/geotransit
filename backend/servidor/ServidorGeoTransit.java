@@ -978,8 +978,9 @@ public class ServidorGeoTransit {
         }
     }
 
-    static final Map<String, String> TIPOS = Map.of("html", "text/html; charset=utf-8", "js", "text/javascript; charset=utf-8", "css", "text/css; charset=utf-8",
-        "png", "image/png", "svg", "image/svg+xml", "woff2", "font/woff2", "json", "application/json", "md", "text/plain; charset=utf-8", "map", "application/json");
+    static final Map<String, String> TIPOS = Map.ofEntries(Map.entry("html", "text/html; charset=utf-8"), Map.entry("js", "text/javascript; charset=utf-8"), Map.entry("css", "text/css; charset=utf-8"),
+        Map.entry("png", "image/png"), Map.entry("svg", "image/svg+xml"), Map.entry("woff2", "font/woff2"), Map.entry("json", "application/json"), Map.entry("md", "text/plain; charset=utf-8"),
+        Map.entry("map", "application/json"), Map.entry("webmanifest", "application/manifest+json"), Map.entry("ico", "image/x-icon"));
 
     // a interface: ficheiros da pasta frontend/. No index.html troca os dados fictícios pelos dados reais.
     static void ficheiros(HttpExchange ex) throws IOException {
@@ -988,7 +989,9 @@ public class ServidorGeoTransit {
         Path f = pastaApp.resolve(caminho.substring(1)).normalize();
         if (!f.startsWith(pastaApp) || !Files.isRegularFile(f)) { responder(ex, 404, "text/plain; charset=utf-8", "N\u00e3o encontrado".getBytes(StandardCharsets.UTF_8)); return; }
         String nome = f.getFileName().toString(), ext = nome.substring(nome.lastIndexOf('.') + 1);
+        if (nome.equals("index.html") && cat == null) f = pastaApp.resolve("a-carregar.html");   // sem dados reais ainda: nunca mostrar os fictícios
         byte[] corpo = Files.readAllBytes(f);
+        if (nome.equals("index.html") && cat == null) ex.getResponseHeaders().set("Cache-Control", "no-store");
         if (nome.equals("index.html") && cat != null) {
             String html = new String(corpo, StandardCharsets.UTF_8);
             String reais = "<script>window.GT_INICIO = " + json(inicio()) + ";</script>\n<script src=\"ligacao-ao-servidor/servidores-reais.js?v=" + ex.hashCode() % 1000 + "\"></script>";

@@ -647,7 +647,7 @@ public class ServidorGeoTransit {
         return m;
     }
 
-    static final double PERTO_DESTINO_M = 350;   // até onde uma paragem "serve" o destino (a pé, ~4 min)
+    static final double PERTO_DESTINO_M = 400;   // até onde uma paragem "serve" o destino (regra de negócio 5.4 e FUN-04: 400 m)
 
     // UC01 A1 / A2: rotas diretas que passam no destino; se nenhuma, as paragens mais próximas com rotas
     static Map<String, Object> destino(Map<String, String> p) {
@@ -713,6 +713,44 @@ public class ServidorGeoTransit {
         return res;
     }
 
+    // percurso a pé pelas ruas (OpenStreetMap, perfil a pé); null se o serviço não responder (então usa-se a estimativa em linha reta x 1,3)
+    static Map<String, Object> andarReal(double la1, double ln1, double la2, double ln2) {
+        try {
+            String u = String.format(Locale.ROOT, "https://routing.openstreetmap.de/routed-foot/route/v1/foot/%.6f,%.6f;%.6f,%.6f?overview=simplified&geometries=geojson", ln1, la1, ln2, la2);
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(4))
+                .header("User-Agent", "GeoTransit/1.0 (projeto academico, Universidade do Minho)").GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 200) return null;
+            List<Object> rs = lista(lerJson(r.body()).get("routes")); if (rs.isEmpty()) return null;
+            Map<String, Object> r0 = mapa(rs.get(0)); List<double[]> pts = new ArrayList<>();
+            for (Object cobj : lista(mapa(r0.get("geometry")).get("coordinates"))) { List<Object> cc = lista(cobj); if (cc.size() >= 2) pts.add(new double[] { Double.parseDouble(String.valueOf(cc.get(1))), Double.parseDouble(String.valueOf(cc.get(0))) }); }
+            return obj("m", Double.parseDouble(str(r0, "distance")), "s", Double.parseDouble(str(r0, "duration")), "geo", pts);
+        } catch (Exception e) { return null; }
+    }
+    static double[] geoDe(Object paragemJson) { return (double[]) mapa(paragemJson).get("geo"); }
+    // mede a pé (pelas ruas) as melhores candidatas, em paralelo, e descarta as que não compensam face a ir a pé até ao destino
+    static List<Map<String, Object>> refinarAPe(List<Map<String, Object>> ops, double[] og, double[] dest, double diretoEst) {
+        List<Map<String, Object>> top = new ArrayList<>(ops.subList(0, Math.min(6, ops.size())));
+        var fd = java.util.concurrent.CompletableFuture.supplyAsync(() -> andarReal(og[0], og[1], dest[0], dest[1]));
+        List<java.util.concurrent.CompletableFuture<Map<String, Object>>> f1 = new ArrayList<>(), f2 = new ArrayList<>();
+        for (Map<String, Object> o : top) {
+            double[] e = geoDe(o.get("stop")), s = geoDe(o.get("destStop"));
+            f1.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> andarReal(og[0], og[1], e[0], e[1])));
+            f2.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> andarReal(s[0], s[1], dest[0], dest[1])));
+        }
+        Map<String, Object> dir = fd.join(); double direto = dir != null ? (Double) dir.get("m") : diretoEst;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (int i = 0; i < top.size(); i++) {
+            Map<String, Object> o = top.get(i), a = f1.get(i).join(), b = f2.get(i).join();
+            double am = a != null ? (Double) a.get("m") : ((Number) o.get("meters")).doubleValue(), bm = b != null ? (Double) b.get("m") : ((Number) o.get("destMeters")).doubleValue();
+            double as = a != null ? (Double) a.get("s") : am / 1.3, bs = b != null ? (Double) b.get("s") : bm / 1.3;
+            if (am + bm >= direto) continue;
+            o.put("meters", Math.round(am / 10) * 10); o.put("destMeters", Math.round(bm / 10) * 10);
+            if (a != null) o.put("walkIn", a.get("geo")); if (b != null) o.put("walkOut", b.get("geo"));
+            o.put("_c", as + ((Number) o.get("espera")).doubleValue() + bs); out.add(o);
+        }
+        out.sort(Comparator.comparingDouble(o -> (Double) o.get("_c"))); for (Map<String, Object> o : out) o.remove("_c");
+        return out;
+    }
     static final double RODEIO_A_PE = 1.3;   // a pé não se vai em linha reta: a distância real pelas ruas é, em média, ~30 % maior do que a reta
     // UC03: a partir da posição, a paragem onde entrar numa rota direta para o destino (entrada antes do destino, no sentido da viagem)
     static Map<String, Object> perto(Map<String, String> p) {
@@ -731,6 +769,7 @@ public class ServidorGeoTransit {
             entradas.sort(Comparator.comparingDouble(pg -> metros(lat, lng, pg.lat, pg.lng)));
             if (entradas.size() > 200) entradas = entradas.subList(0, 200);   // no centro das cidades ha muitas paragens perto: 40 deixava de fora a central de camionagem
             double melhor = Double.MAX_VALUE; Map<String, Object> res = null; Viagem vMelhor = null;
+            double direto = metros(lat, lng, g[0], g[1]) * RODEIO_A_PE;   // a pé da origem ao destino, com o mesmo rodeio
             Map<Long, Double> custoRota = new HashMap<>(); Map<Long, Map<String, Object>> opcaoRota = new HashMap<>(); Map<Long, Viagem> viagemRota = new HashMap<>();   // a melhor opção direta de cada rota
             for (Paragem e : entradas) {
                 double andar = metros(lat, lng, e.lat, e.lng) * RODEIO_A_PE;   // a pé não se vai em linha reta
@@ -739,16 +778,18 @@ public class ServidorGeoTransit {
                     for (int k = i + 1; k < v.paragens.length; k++) if (destinos.contains(v.paragens[k])) { j = k; break; }
                     if (j < 0) continue;
                     boolean hoje = c.ativo(v, d) && v.partida[i] >= s;
+                    if (!hoje && p.get("hoje") != null) continue;   // a melhor opção do Destino só tem viagens que ainda partem hoje
                     double espera = hoje ? (v.partida[i] - s) : 4 * 3600;   // sem partida hoje: fica atras das que tem
                     Paragem pd = c.paragens.get(c.paragemDb.get(v.paragens[j]));
                     double depois = pd == null ? 0 : metros(g[0], g[1], pd.lat, pd.lng) * RODEIO_A_PE;
+                    if (p.get("hoje") != null && andar + depois >= direto) continue;   // se a pé até ao destino é menos do que andar até à paragem e da saída ao destino, o autocarro não compensa
                     double custo = andar / 1.3 + espera + depois / 1.3;      // segundos: a pe a ~1,3 m/s (ate a paragem e da paragem ao destino)
                     Double ant = custoRota.get(v.rota);
                     if (ant == null || custo < ant) {
                         custoRota.put(v.rota, custo); viagemRota.put(v.rota, v);
                         opcaoRota.put(v.rota, obj("route", "r" + v.rota, "headsign", c.destino(v), "stop", paragemJson(e), "destStop", paragemJson(pd),
                             "meters", Math.round(andar / 10) * 10, "next", hoje ? hhmm(v.partida[i]) : null, "arrive", hoje ? hhmm(v.chegada[j]) : null,
-                            "destMeters", Math.round(depois / 10) * 10));
+                            "destMeters", Math.round(depois / 10) * 10, "espera", espera, "_rid", v.rota));
                     }
                     if (custo < melhor) {
                         melhor = custo; vMelhor = v;
@@ -757,6 +798,23 @@ public class ServidorGeoTransit {
                             "destMeters", Math.round(depois / 10) * 10);
                     }
                 }
+            }
+            if (res != null && p.get("hoje") != null) {
+                // Destino com origem: as melhores candidatas são medidas a pé pelas ruas (serviço de rotas do OpenStreetMap); se não responder, fica a estimativa
+                List<Map<String, Object>> ops = new ArrayList<>(opcaoRota.values()); ops.sort(Comparator.comparingDouble(o -> custoRota.get(((Number) o.get("_rid")).longValue())));
+                ops = refinarAPe(ops, new double[] { lat, lng }, g, direto);
+                if (ops.isEmpty()) continue;   // com os percursos reais nenhuma compensa: alarga a procura
+                Map<String, Object> mb = ops.get(0); long rm = ((Number) mb.get("_rid")).longValue();
+                Map<String, Object> out = obj("place", lugar); out.putAll(mb); out.remove("_rid"); out.remove("espera");
+                out.put("path", caminhoViagem(c, viagemRota.get(rm)));
+                List<Object> outras = new ArrayList<>();
+                for (Map<String, Object> o : ops.subList(1, ops.size())) {
+                    long rid = ((Number) o.get("_rid")).longValue(); o.remove("_rid"); o.remove("espera");
+                    if (o.get("next") == null || outras.size() >= 15) continue;
+                    o.put("path", caminhoViagem(c, viagemRota.get(rid)));
+                    Rota r = c.rotas.get(rid); o.put("info", rotaJson(c, r, r.regioes.isEmpty() ? "" : r.regioes.iterator().next())); outras.add(o);
+                }
+                out.put("outras", outras); return out;
             }
             if (res != null) {
                 res.put("path", caminhoViagem(c, vMelhor));   // com o sentido usado, para a interface o desenhar
@@ -780,13 +838,12 @@ public class ServidorGeoTransit {
         return l == null ? obj("notFound", true) : obj("place", l);
     }
     // morada de um ponto clicado no mapa (OpenStreetMap, Nominatim reverse); sem internet, a paragem mais perto
-    static final Map<String, String> MORADA_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     static Map<String, Object> morada(Map<String, String> p) {
         Catalogo c = cat; double lat = Double.parseDouble(p.get("lat")), lng = Double.parseDouble(p.get("lng"));
         Paragem pm = null; double dm = Double.MAX_VALUE;
         for (Paragem pg : c.paragens.values()) { if (pg.regioes.isEmpty()) continue; double m = metros(lat, lng, pg.lat, pg.lng); if (m < dm) { dm = m; pm = pg; } }
         String reg = pm == null ? null : pm.regioes.iterator().next();
-        String chave = String.format(Locale.ROOT, "%.4f,%.4f", lat, lng), nome = MORADA_CACHE.get(chave);
+        String nome = null;   // CON-06: a localização não fica guardada, por isso não há cache de moradas
         if (nome == null) {
             try {
                 synchronized (OSM_CACHE) { long espera = osmUltimo + 1100 - System.currentTimeMillis(); if (espera > 0) Thread.sleep(espera); osmUltimo = System.currentTimeMillis(); }
@@ -798,7 +855,6 @@ public class ServidorGeoTransit {
                     String rua = str(a, "road"), num = str(a, "house_number"), loc = !str(a, "city").isEmpty() ? str(a, "city") : !str(a, "town").isEmpty() ? str(a, "town") : !str(a, "village").isEmpty() ? str(a, "village") : str(a, "suburb");
                     if (!rua.isEmpty()) nome = rua + (num.isEmpty() ? "" : " " + num) + (loc.isEmpty() ? "" : ", " + loc);
                     else if (!str(m, "name").isEmpty()) nome = str(m, "name");
-                    if (nome != null) MORADA_CACHE.put(chave, nome);
                 }
             } catch (Exception e) { System.out.println("morada OSM: " + e.getMessage()); }
         }

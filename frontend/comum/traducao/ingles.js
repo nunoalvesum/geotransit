@@ -4,6 +4,7 @@
    Nomes próprios (paragens, rotas, localidades, pontos de interesse) ficam como estão. */
 (function () {
   const X = {
+    'Usar a sua localização?': 'Use your location?', 'O GeoTransit quer usar a localização do seu dispositivo só para esta consulta. Não é guardada nem enviada a mais ninguém.': 'GeoTransit wants to use your device location for this query only. It is not stored or sent to anyone else.', 'Agora não': 'Not now', 'Permitir': 'Allow',
     // dados reais (servidor)
     'Município': 'Municipality', 'CIM Ave': 'Ave IC', 'CIM Cávado': 'Cávado IC',
     'Hoje não há partidas.': 'No departures today.', 'Sem serviço hoje': 'No service today', 'Só ao fim de semana': 'Weekends only', 'Só aos sábados': 'Saturdays only', 'Só aos domingos': 'Sundays only', 'Só em dias úteis': 'Weekdays only', 'Só em dias úteis e sábados': 'Weekdays and Saturdays only', 'Só em dias úteis e domingos': 'Weekdays and Sundays only', 'Sem serviço esta semana': 'No service this week', 'Não circula neste dia': 'Does not run on this day',
@@ -134,8 +135,18 @@
     'Tipo de mapa': 'Map type', 'Controlos do mapa': 'Map controls', 'Aproximar': 'Zoom in', 'Afastar': 'Zoom out', 'Ver toda a região': 'Fit the whole region',
     'Centrar na minha localização': 'Centre on my location', 'Modo de pesquisa': 'Search mode', 'Dia': 'Day', 'Passos do assistente': 'Wizard steps',
     'Outra autoridade': 'Other authority', 'Esconder linhas': 'Hide lines', 'Mostrar linhas': 'Show lines', 'Fechar a barra lateral': 'Close the side panel', 'Abrir a barra lateral': 'Open the side panel', 'Regiões': 'Regions', 'próxima partida': 'next departure',
+    // Destino com origem: melhor opção, entrada e saída, sugestões e escolher no mapa
+    'até à paragem': 'to the stop', 'Apanhar a': 'Take', 'Sair em': 'Get off at', 'até ao destino': 'to the destination', 'próxima às': 'next at', 'sem mais partidas hoje': 'no more departures today',
+    'Clique no mapa no sítio para onde quer ir.': 'Click the map where you want to go.', 'Clique no mapa para marcar o destino…': 'Click the map to mark the destination…', 'Selecionar o destino no mapa': 'Pick the destination on the map',
+    'Não foi possível obter a morada desse ponto.': 'Could not get the address of that point.',
+    'Monumento': 'Monument', 'Cultura': 'Culture', 'Saúde': 'Health', 'Ensino': 'Education', 'Centro da cidade': 'City centre', 'Parque': 'Park',
   };
   const R = [   // padrões com valores
+    [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + a], [/^Ver outras rotas que passam no destino · (\d+)$/, (m, a) => 'See other routes that stop at the destination · ' + a],
+    [/^(\d+) m a pé$/, (m, a) => a + ' m on foot'], [/^(\d+,?\d*) km a pé$/, (m, a) => a + ' km on foot'], [/^\(chega às (.+)\)$/, (m, a) => `(arrives at ${a})`],
+    [/^a (.+) da origem$/, (m, a) => a + ' from the origin'], [/^sair em (.+)$/, (m, a) => 'get off at ' + a],
+    [/^Entrada: (.+)$/, (m, a) => 'Boarding: ' + a], [/^Saída: (.+)$/, (m, a) => 'Get off: ' + a],
+    [/^Dados do MAP importados em (.+?)(?: · válidos até (.+))?$/, (m, a, b) => 'MAP data imported on ' + a + (b ? ' · valid until ' + b : '')],
     [/^Os horários publicados no MAP são válidos até (.+)\.$/, (m, a) => `The timetables published in the MAP are valid until ${a}.`],
     [/^Nenhuma linha desta paragem tem horários válidos para (\S+)\.(?: Os horários publicados no MAP são válidos até (.+)\.)?$/, (m, a, b) => `No line at this stop has valid timetables for ${a}.` + (b ? ` The timetables published in the MAP are valid until ${b}.` : '')],
     [/^Linha (.+) escolhida: só as paragens dela e os carregadores e o estacionamento a menos de 300 m\.$/, (m, a) => `Line ${a} selected: only its stops, and chargers and parking within 300 m.`],

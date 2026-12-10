@@ -160,7 +160,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sidePerto-3 -->
-<div class="sec"><label class="f">${GT.real ? 'Região' : 'Região da demonstração'}<select data-pregsel>${D.regions.filter(g => !GT.real || g.hasData).map(g => `<option value="${g.id}" ${g.id === P.region ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><p class="muted">${P.meLabel === 'Ponto de partida' ? 'Ponto de partida marcado no mapa.' : GT.real ? 'A sua localização, dada pelo dispositivo.' : `Posição de demonstração (centro de ${esc(regName(P.region))}).`}</p><form class="row" data-form="perto" style="align-items:flex-end"><label class="f" style="flex:1">Para onde vai?<input type="text" name="q" value="${esc(P.q)}" placeholder="${GT.real ? 'Ex.: Sé de Braga, Guimarães, Hospital…' : 'Ex.: Hospital de Braga'}" autocomplete="off"></label><button class="btn" style="width:auto">Procurar</button></form></div>
+<div class="sec"><label class="f">${GT.real ? 'Região' : 'Região da demonstração'}<select data-pregsel>${D.regions.filter(g => !GT.real || g.hasData).map(g => `<option value="${g.id}" ${g.id === P.region ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><p class="muted">${P.meLabel === 'Ponto de partida' ? 'Ponto de partida marcado no mapa.' : GT.real ? 'A sua localização, dada pelo dispositivo.' : `Posição de demonstração (centro de ${esc(regName(P.region))}).`}</p><form class="row" data-form="perto" style="align-items:flex-end"><label class="f" style="flex:1;position:relative">Para onde vai?<input type="text" name="q" value="${esc(P.q)}" placeholder="${GT.real ? 'Ex.: Sé de Braga, Guimarães, Hospital…' : 'Ex.: Hospital de Braga'}" autocomplete="off"></label><button class="btn" style="width:auto">Procurar</button></form></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sidePerto-4 -->
@@ -182,7 +182,7 @@
 
 <!-- @@ rotas/sideDestino-8 -->
 <div class="sec dsec melhor ${S.dest.melhorFechada ? '' : 'open'}"><button type="button" class="dtoggle" data-act="dest-melhor-toggle" aria-expanded="${!S.dest.melhorFechada}"><span class="lbl">Melhor opção a partir de ${esc(String(S.dest.origem.name).split(',')[0])}</span><span class="tchev" aria-hidden="true">▾</span></button>
-  <div class="dcorpo"><div class="dcin"><button type="button" class="dlinha" tabindex="-1" style="cursor:default">${badge(b.route)}<b style="font-weight:600">${esc(b.route.name)}</b></button>
+  <div class="dcorpo"><div class="dcin"><button type="button" class="dlinha" data-route="${b.route.id}" title="Ver esta linha no mapa" aria-pressed="${S.selRoute === b.route.id}">${badge(b.route)}<b style="font-weight:600">${esc(b.route.name)}</b></button>
   <ol class="passos">
     <li><b>${b.meters} m a pé</b> até à paragem <b>${esc(b.stop.name)}</b></li>
     <li>Apanhar a <b>${esc(b.route.short)}</b> sentido ${esc(b.headsign)}${b.next ? ` · próxima às <b>${b.next}</b>` : ' · <span class="muted">sem mais partidas hoje</span>'}</li>

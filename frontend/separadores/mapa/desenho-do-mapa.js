@@ -78,10 +78,10 @@
     if (mode === 'esquema') animarVB(v.vb); else lmap.flyTo(v.c, v.z, { duration: 1.1, easeLinearity: 0.2 });
   }
   // voar até um ponto (ex.: o destino encontrado)
-  function focusPonto(pl) {   // pl: lugar com xy (e geo, nos dados reais)
+  function focusPonto(pl, zoom) {   // pl: lugar com xy (e geo, nos dados reais)
     const xy = pl.xy;
     if (mode === 'esquema') { const w = real() ? 220 : 500, h = w * 0.76; animarVB({ x: xy[0] - w / 2, y: xy[1] - h / 2, w, h }); }
-    else if (lmap) lmap.flyTo(pl.geo || xyToLL(xy[0], xy[1]), 15.5, { duration: 1.2, easeLinearity: 0.2 });
+    else if (lmap) lmap.flyTo(pl.geo || xyToLL(xy[0], xy[1]), zoom || 15.5, { duration: 1.2, easeLinearity: 0.2 });
   }
   // voar até mostrar vários lugares (ex.: origem e destino)
   function focusPontos(pls) {
@@ -210,7 +210,11 @@
     (o.parking || []).forEach(c => h += `<g class="gt-estacionamento" pointer-events="none"${sc(c.x, c.y)}><rect x="${c.x - 9}" y="${c.y - 9}" width="18" height="18" rx="3" fill="#1f6fb8" stroke="#fffefb" stroke-width="2"/><text x="${c.x}" y="${c.y + 5}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="14" fill="#fffefb">P</text></g>`);
     for (const n of (o.near || [])) h += `<circle${sc(n.x, n.y)} cx="${n.x}" cy="${n.y}" r="22" fill="none" stroke="#0b6bcb" stroke-width="3" pointer-events="none"/>`;
     const m = o.markers || {};
-    if (m.walk) h += `<path d="M${m.walk[0][0]} ${m.walk[0][1]} L${m.walk[1][0]} ${m.walk[1][1]}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" pointer-events="none"${nse()}/>`;
+    const cam = pts => 'M' + pts.map(q => q.join(' ')).join(' L');
+    const aPe = (g) => g && g.length > 1 && window.GT && GT.toXY ? g.map(q => GT.toXY(q[0], q[1])) : null;
+    const wi = aPe(m.walkGeo), wo = aPe(m.walkOutGeo);
+    if (m.walk) h += `<path d="${wi ? cam(wi) : `M${m.walk[0][0]} ${m.walk[0][1]} L${m.walk[1][0]} ${m.walk[1][1]}`}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" fill="none" pointer-events="none"${nse()}/>`;
+    if (wo) h += `<path d="${cam(wo)}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" fill="none" pointer-events="none"${nse()}/>`;
     if (m.exit) h += `<g pointer-events="none"${sc(m.exit.x, m.exit.y)}><circle cx="${m.exit.x}" cy="${m.exit.y}" r="11" fill="#1b2026" stroke="#fffefb" stroke-width="3"/><text x="${m.exit.x + 16}" y="${m.exit.y + 5}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Saída: ${esc(m.exit.name)}</text></g>`;
     if (m.entry) h += `<g pointer-events="none"${sc(m.entry.x, m.entry.y)}><circle cx="${m.entry.x}" cy="${m.entry.y}" r="11" fill="#fffefb" stroke="#1b2026" stroke-width="3.5"/><text x="${m.entry.x}" y="${m.me && m.entry.y > m.me[1] ? m.entry.y + 28 : m.entry.y - 18}" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Entrada: ${esc(m.entry.name)}</text></g>`;
     if (m.dest) h += `<g${sc(m.dest.xy[0], m.dest.xy[1])}>` + pinSvg(m.dest.xy[0], m.dest.xy[1], m.dest.name) + '</g>';
@@ -303,20 +307,38 @@
   let linhasGeo = [];                  // [polyline, rota, carril, escolhida] para refazer os carris e a espessura quando o zoom muda
 
   // ---------------- geográfico (Leaflet + OpenStreetMap) ----------------
-  let lmap = null, lyr = null, vlyr = null, ctxLyr = null;
+  let lmap = null, lyr = null, vlyr = null, ctxLyr = null, plyr = null, estac = [];
   let ultimoPin = null;   // último destino desenhado (para não repetir a animação do alfinete)
   // as rotas das outras regiões aparecem sempre, mais finas, por baixo das da região escolhida
   function ensureLeaflet() {
     if (lmap) return;
-    lmap = L.map('geomap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5 }).setView([41.5505, -8.42], 13);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(lmap);
-    ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);
+    lmap = L.map('geomap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 22 }).setView([41.5505, -8.42], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 22, maxNativeZoom: 19 }).addTo(lmap);
+    ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); plyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);
     
     lmap.on('click', e => { if (opts.onMapClick) { const ll = e.latlng; opts.onMapClick(latlngToXY(ll.lat, ll.lng)); } });
     lmap.on('zoomend', () => {           // os carris e a espessura são em píxeis: refazem-se a cada zoom
+      desenharEstacionamento();           // primeiro o estacionamento, para um erro nas linhas não o deixar por refazer
       const st = estilo(lmap.getZoom());
       for (const [pl, r, c, sel] of linhasGeo) { pl.setLatLngs(deslocar(r, c)); pl.setStyle({ weight: sel ? st.w + 1.5 : st.w }); }
     });
+  }
+  // Estacionamento: ao afastar, os lugares próximos juntam-se em bolhas com o nº de lugares (célula de 56 px);
+  // a partir do zoom 15 aparecem todos os lugares, um a um. Clicar numa bolha aproxima o mapa para essa zona.
+  function desenharEstacionamento() {
+    if (!plyr) return; plyr.clearLayers();
+    const z = lmap.getZoom(), cel = 56, g = new Map();
+    for (const c of estac) {
+      const pt = lmap.project(c.geo, z), k = Math.floor(pt.x / cel) + '|' + Math.floor(pt.y / cel);
+      (g.get(k) || g.set(k, []).get(k)).push(c);
+    }
+    for (const zona of g.values()) {
+      if (zona.length === 1 || z >= 15) { zona.forEach(c => L.circleMarker(c.geo, { radius: 8, color: '#fffefb', weight: 2, fillColor: '#1f6fb8', fillOpacity: 1, className: 'gt-estacionamento' }).bindTooltip(c.name).addTo(plyr)); continue; }
+      const la = zona.reduce((s, c) => s + c.geo[0], 0) / zona.length, lo = zona.reduce((s, c) => s + c.geo[1], 0) / zona.length, n = zona.length;
+      const d = n > 99 ? 38 : n > 9 ? 32 : 26;
+      L.marker([la, lo], { icon: L.divIcon({ className: '', iconSize: [d, d], html: `<div class="gt-estacionamento" style="width:${d}px;height:${d}px;border-radius:50%;background:#1f6fb8;border:2px solid #fffefb;color:#fffefb;font:700 12px Barlow,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.35)">${n}</div>` }) })
+        .bindTooltip(n + ' lugares de estacionamento').on('click', e => { L.DomEvent.stopPropagation(e); lmap.fitBounds(L.latLngBounds(zona.map(c => c.geo)), { padding: [60, 60], maxZoom: 20 }); }).addTo(plyr);
+    }
   }
   const ctr = () => (opts.region && opts.region.center) || [41.5505, -8.42];
   const gk = () => (opts.region && opts.region.geoScale) || 1;   // escala geográfica da região (Viana é mais compacta)
@@ -364,7 +386,7 @@
       if (o.selectedStop === s.id) L.circleMarker(s.geo, { radius: 16, color: '#0b6bcb', weight: 3, fill: false }).addTo(lyr);
     }
     (o.chargers || []).forEach(c => L.circleMarker(c.geo, { radius: 8, color: '#fffefb', weight: 2, fillColor: '#2e9a47', fillOpacity: 1, className: 'gt-carregadores' }).bindTooltip(c.name).addTo(lyr));
-    (o.parking || []).forEach(c => L.circleMarker(c.geo, { radius: 8, color: '#fffefb', weight: 2, fillColor: '#1f6fb8', fillOpacity: 1, className: 'gt-estacionamento' }).bindTooltip(c.name).addTo(lyr));
+    estac = o.parking || []; desenharEstacionamento();
     (o.near || []).forEach(n => L.circleMarker(n.geo, { radius: 16, color: '#0b6bcb', weight: 3, fill: false }).addTo(lyr));
     const m = o.markers || {};
     // o alfinete só cai (animação) quando o destino é novo; ao redesenhar o mapa (ex.: esconder/mostrar linhas) fica quieto
@@ -376,7 +398,8 @@
     if (m.me) L.circleMarker(xyToLL(...m.me), { radius: 9, color: '#fffefb', weight: 3, fillColor: '#0b6bcb', fillOpacity: 1 }).bindTooltip(m.meLabel || 'Está aqui', { permanent: true, direction: dirMe, offset: dirMe === 'bottom' ? [0, 6] : dirMe === 'top' ? [0, -6] : [0, 0] }).addTo(lyr);
     if (m.entry) L.circleMarker(m.entry.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#fffefb', fillOpacity: 1 }).bindTooltip('Entrada: ' + m.entry.name, { permanent: true, direction: dirEnt, offset: dirEnt === 'bottom' ? [0, 6] : [0, -6] }).addTo(lyr);
     if (m.exit) L.circleMarker(m.exit.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#1b2026', fillOpacity: 1 }).bindTooltip('Saída: ' + m.exit.name, { permanent: true, direction: 'right', offset: [8, 0] }).addTo(lyr);
-    if (m.walk) L.polyline([xyToLL(...m.walk[0]), xyToLL(...m.walk[1])], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);
+    if (m.walk) L.polyline(m.walkGeo && m.walkGeo.length > 1 ? m.walkGeo : [xyToLL(...m.walk[0]), xyToLL(...m.walk[1])], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // a pé: pelas ruas, se o servidor as mediu
+    if (m.walkOutGeo && m.walkOutGeo.length > 1) L.polyline(m.walkOutGeo, { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // da saída ao destino
     drawVehiclesGeo();
     setTimeout(() => lmap.invalidateSize(), 50);
   }

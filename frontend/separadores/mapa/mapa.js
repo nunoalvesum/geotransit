@@ -114,6 +114,7 @@ function renderMapPage() {
       const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(S.vehicles, S.veh); } };
   if (S.selRoute) o.highlight = [S.selRoute];
+  if (S.mode === 'regiao' && S.minhaPos) { o.markers.me = S.minhaPos.xy; o.markers.meLabel = 'Está aqui'; }   // ◎: onde estou
   if (S.mode === 'regiao' && S.selRoute) {   // linha escolhida: os temas mostram só o que é dessa linha (também com uma paragem aberta)
     o.stopRoute = S.selRoute; if (!S.hideLines) o.showStops = true;   // e as paragens dessa linha aparecem logo, mesmo sem o tema Paragens (se as linhas estiverem escondidas, também se escondem)
     o.chargers = pertoDaLinha(S.selRoute, o.chargers); o.parking = pertoDaLinha(S.selRoute, o.parking);
@@ -124,7 +125,8 @@ function renderMapPage() {
     if (og && og.xy) { o.markers.me = og.xy; o.markers.meLabel = String(og.name).split(',')[0]; }
     const idOp = S.selRoute && opcaoDaLinha(S.selRoute) ? S.selRoute : mb && mb.route ? mb.route.id : null, op = idOp && opcaoDaLinha(idOp);
     if (op && consulta.usarSentido) consulta.usarSentido(op);   // a linha é desenhada no sentido em que se viaja
-    const pr = og && idOp ? paragensDaLinha(idOp) : null;   // entrada e saída da linha escolhida (ou da melhor)
+    const pr = og && idOp ? paragensDaLinha(idOp) : null;
+    if (op) { o.markers.walkGeo = op.walkIn; o.markers.walkOutGeo = op.walkOut; }   // a pé pelas ruas (quando o serviço de rotas respondeu)   // entrada e saída da linha escolhida (ou da melhor)
     if (og && og.xy && pr && pr.entry) { o.markers.entry = pr.entry; o.markers.walk = [og.xy, [pr.entry.x, pr.entry.y]]; if (pr.exit) o.markers.exit = pr.exit; if (S.selRoute) o.keepRoutes = [S.selRoute]; }   // «Ver esta linha no mapa» ou escolher uma linha: aparecem a linha e a paragem de saída, mesmo com as linhas escondidas
     if (S.dest.marcar) { o.marking = true; o.onMapClick = xy => escolherOrigemNoMapa(xy); }
     if (S.dest.marcarDest) { o.marking = true; o.onMapClick = xy => escolherDestinoNoMapa(xy); }   // o destino também se escolhe clicando no mapa
@@ -145,6 +147,7 @@ function renderMapPage() {
     if (r && r.route) { o.highlight = [r.route.id]; o.markers.entry = r.stop; o.markers.walk = [S.perto.me, [r.stop.x, r.stop.y]]; }
     else if (r && r.none) o.highlight = r.routes.map(x => x.id);
     else o.highlight = [];
+    o.routes = o.highlight.length ? o.routes.filter(id => o.highlight.includes(id)) : []; o.noContext = true;   // Perto de mim: só a linha do resultado; antes de procurar não se vê nenhuma
   }
   GTMap.render(o);
   renderSide();
@@ -199,7 +202,9 @@ function bindSide() {
         .map(({ e, b }) => ({ e, d: Math.hypot(b.left + b.width / 2 - cx, b.top + b.height / 2 - cy) })).sort((a, b) => a.d - b.d);
     };
     if (c.checked) {
-      S.themes[k] = true; renderMapPage();
+      S.themes[k] = true;
+      if (!S.hideLines) { S.hideLines = true; linesBtn(); }   // ao ligar um tema, as linhas escondem-se (o botão «Mostrar linhas» volta a pô-las)
+      renderMapPage();
       const v = visiveis(), n = Math.max(1, v.length - 1), dur = Math.min(1000, 25 * v.length);
       v.forEach(({ e }, i) => { e.classList.add('gt-pop'); e.style.animationDelay = Math.round(i / n * dur) + 'ms'; });
       setTimeout(() => v.forEach(({ e }) => { e.classList.remove('gt-pop'); e.style.animationDelay = ''; }), dur + 500);
@@ -260,29 +265,8 @@ function bindSide() {
   side.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act[b.dataset.act]());
   const fd = side.querySelector('[data-form=dest]');
   if (fd) side.querySelectorAll('[data-sugestao]').forEach(b => b.onclick = () => { fd.q.value = b.dataset.sugestao; fd.requestSubmit(); });   // sugestões: procura logo
-  if (fd) ['o', 'q'].forEach(nome => {   // ao escrever na origem ou no destino, sugere locais de referência (e preenche o campo ao escolher)
-    const inp = fd[nome]; if (!inp) return;
-    const sem = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const lista = document.createElement('ul'); lista.className = 'sugdd'; lista.hidden = true; inp.parentNode.appendChild(lista);
-    const todos = SUGESTOES_DESTINO.slice().sort((a, b) => (b[0] === destCidade()) - (a[0] === destCidade())).flatMap(g => g[1].map(s => ({ nome: s[0], q: s[1], tipo: (TIPO_SUGESTAO[s[2]] || ['', ''])[1], cid: (D.regions.find(r => r.id === g[0]) || {}).name || '' })));
-    let ativo = -1;
-    const mostrar = () => {
-      const q = sem(inp.value.trim()), r = (q ? todos.filter(s => sem(s.nome).includes(q) || sem(s.q).includes(q)) : todos.slice(0, 5)).slice(0, 6);
-      lista.innerHTML = r.map((s, i) => `<li><button type="button" data-i="${i}"><b>${esc(s.nome)}</b><span>${esc(s.tipo)}${s.tipo && s.cid ? ' · ' : ''}${esc(s.cid)}</span></button></li>`).join(''); ativo = -1;
-      lista.hidden = !r.length; lista._r = r;
-    };
-    const escolher = s => { inp.value = s.q; lista.hidden = true; inp.focus(); };
-    inp.addEventListener('input', mostrar); inp.addEventListener('focus', mostrar);
-    inp.addEventListener('blur', () => setTimeout(() => { lista.hidden = true; }, 150));
-    inp.addEventListener('keydown', e => {
-      if (lista.hidden || !lista._r || !lista._r.length) return;
-      const bs = [...lista.querySelectorAll('button')];
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ativo = (ativo + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs.forEach((b, i) => b.classList.toggle('on', i === ativo)); }
-      else if (e.key === 'Enter' && ativo >= 0) { e.preventDefault(); escolher(lista._r[ativo]); }
-      else if (e.key === 'Escape') lista.hidden = true;
-    });
-    lista.addEventListener('mousedown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); escolher(lista._r[+b.dataset.i]); } });
-  });
+  if (fd) ['o', 'q'].forEach(nome => { if (fd[nome]) autocompletarLocais(fd[nome], destCidade()); });
+  if (S.mode === 'perto') { const fq = side.querySelector('[data-form=perto] [name=q]'); if (fq) autocompletarLocais(fq, S.perto.region); }
   side.querySelectorAll('[data-desttema]').forEach(c => c.onchange = () => { S.dest.temas[c.dataset.desttema] = c.checked; renderMapPage(); });   // carregadores/estacionamento perto do destino
   side.querySelectorAll('[data-destcid]').forEach(b => b.onclick = () => { S.dest.cidade = b.dataset.destcid; renderSide(); });   // sugestões de outra cidade
   if (fd) fd.onsubmit = e => { e.preventDefault(); procurarDestino(fd.o.value, fd.q.value); };
@@ -351,7 +335,14 @@ $('#sidetoggle').onclick = () => { const c = document.body.classList.toggle('sid
     if (performance.now() - t0 < 450) requestAnimationFrame(step); else window.dispatchEvent(new Event('resize')); })(); };
 $('#zin').onclick = () => GTMap.zoomIn(); $('#zout').onclick = () => GTMap.zoomOut();
 $('#zfit').onclick = () => GTMap.fit();
-$('#zme').onclick = () => { S.mode = 'perto'; S.vehOn = false; S.perto.region = S.region || S.perto.region; $('#stage').classList.remove('pentagon'); renderMapPage(); GTMap.fit(); };
+$('#zme').onclick = async () => {   // «a minha localização»: com uma região aberta mostra onde estou, bem de perto; senão usa-a como origem do Destino
+  if (S.mode === 'regiao' && S.region && S.view !== 'pentagon') {
+    const p = await GT.localizar();
+    if (!p) { toast('Sem localização.'); return; }
+    S.minhaPos = { xy: p.xy, geo: GT.toLL(p.xy[0], p.xy[1]) };
+    S.stop = null; renderMapPage(); GTMap.focusPonto(S.minhaPos, 18); return;   // aproxima bastante; os temas e as linhas ficam como o utilizador os tem
+  }
+  S.mode = 'destino'; S.vehOn = false; $('#stage').classList.remove('pentagon'); renderMapPage(); const g = document.querySelector('#side [data-act=orig-gps]'); if (g) g.click(); };
 $('#styleseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#styleseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); GTMap.setMode(b.dataset.style); setTimeout(() => GTMap.fit(), 120); });
 
 // fechar o destino (botão X): limpa a pesquisa e o mapa volta, com animação, para onde estava antes
@@ -362,6 +353,29 @@ async function escolherOrigemNoMapa(xy) {
   const geo = GT.toLL(xy[0], xy[1]); S.dest.marcar = false; S.dest.origem = { name: 'A obter a morada…', geo, xy }; renderMapPage();
   S.dest.origem = await consulta.morada(geo);
   if (S.dest.q) procurarDestino(S.dest.origem.name, S.dest.q); else renderMapPage();
+}
+// sugestões de locais de referência ao escrever (Destino: origem e destino; Perto de mim: o destino); a cidade escolhida aparece primeiro
+function autocompletarLocais(inp, cidade) {
+  const sem = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const lista = document.createElement('ul'); lista.className = 'sugdd'; lista.hidden = true; inp.parentNode.appendChild(lista);
+  const todos = SUGESTOES_DESTINO.slice().sort((a, b) => (b[0] === cidade) - (a[0] === cidade)).flatMap(g => g[1].map(s => ({ nome: s[0], q: s[1], tipo: (TIPO_SUGESTAO[s[2]] || ['', ''])[1], cid: (D.regions.find(r => r.id === g[0]) || {}).name || '' })));
+  let ativo = -1;
+  const mostrar = () => {
+    const q = sem(inp.value.trim()), r = (q ? todos.filter(s => sem(s.nome).includes(q) || sem(s.q).includes(q)) : todos.slice(0, 5)).slice(0, 6);
+    lista.innerHTML = r.map((s, i) => `<li><button type="button" data-i="${i}"><b>${esc(s.nome)}</b><span>${esc(s.tipo)}${s.tipo && s.cid ? ' · ' : ''}${esc(s.cid)}</span></button></li>`).join(''); ativo = -1;
+    lista.hidden = !r.length; lista._r = r;
+  };
+  const escolher = s => { inp.value = s.q; lista.hidden = true; inp.focus(); };
+  inp.addEventListener('input', mostrar); inp.addEventListener('focus', mostrar);
+  inp.addEventListener('blur', () => setTimeout(() => { lista.hidden = true; }, 150));
+  inp.addEventListener('keydown', e => {
+    if (lista.hidden || !lista._r || !lista._r.length) return;
+    const bs = [...lista.querySelectorAll('button')];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ativo = (ativo + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs.forEach((b, i) => b.classList.toggle('on', i === ativo)); }
+    else if (e.key === 'Enter' && ativo >= 0) { e.preventDefault(); escolher(lista._r[ativo]); }
+    else if (e.key === 'Escape') lista.hidden = true;
+  });
+  lista.addEventListener('mousedown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); escolher(lista._r[+b.dataset.i]); } });
 }
 async function escolherDestinoNoMapa(xy) {   // como a origem: o ponto clicado dá a morada, e procura-se por ela
   const geo = GT.toLL(xy[0], xy[1]); S.dest.marcarDest = false; renderMapPage();

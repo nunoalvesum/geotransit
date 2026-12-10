@@ -66,12 +66,37 @@
     }
     const rs = o.hideLines ? [] : D.routes.filter(r => on.has(r.id));   // «Esconder linhas»: ficam só paragens, temas e veículos
     if (hi) rs.sort((a, b) => hi.has(a.id) - hi.has(b.id));              // a linha escolhida fica por cima das outras
+    if (real()) {
+      // dados reais: linhas finas (2 px); onde várias partilham o mesmo troço ficam lado a lado, cada uma no seu carril
+      const geom = new Map(rs.map(r => [r.id, GT.esquema(r, f)]));
+      const chave = (a, b) => { const k1 = a[0].toFixed(1) + ',' + a[1].toFixed(1), k2 = b[0].toFixed(1) + ',' + b[1].toFixed(1); return k1 < k2 ? k1 + '|' + k2 : k2 + '|' + k1; };
+      const troco = new Map(), ordem = (o.routes || []);
+      for (const r of rs) { const p = geom.get(r.id); for (let i = 0; i < p.length - 1; i++) { const k = chave(p[i], p[i + 1]); if (!troco.has(k)) troco.set(k, []); const l = troco.get(k); if (!l.includes(r.id)) l.push(r.id); } }
+      for (const l of troco.values()) l.sort((x, y) => ordem.indexOf(x) - ordem.indexOf(y));
+      const ESP = 2.4 * f;                                  // 2,4 px entre linhas vizinhas
+      const desenho = r => {
+        const p = geom.get(r.id); if (p.length < 2) return '';
+        const off = i => {
+          const a = p[i], b = p[i + 1], l = troco.get(chave(a, b)), n = l.length; if (n < 2) return [0, 0];
+          const inv = a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]); const [u, v] = inv ? [b, a] : [a, b];   // normal pela ordem canónica
+          const dx = v[0] - u[0], dy = v[1] - u[1], L = Math.hypot(dx, dy) || 1, e = Math.min(ESP, 4 * ESP / (n - 1)), d = (l.indexOf(r.id) - (n - 1) / 2) * e;
+          return [-dy / L * d, dx / L * d];
+        };
+        const q = p.map((pt, i) => { const o1 = i > 0 ? off(i - 1) : null, o2 = i < p.length - 1 ? off(i) : null; const oo = o1 && o2 ? [(o1[0] + o2[0]) / 2, (o1[1] + o2[1]) / 2] : (o1 || o2); return [pt[0] + oo[0], pt[1] + oo[1]]; });
+        return 'M' + q.map(v => v[0].toFixed(2) + ' ' + v[1].toFixed(2)).join(' L');
+      };
+      for (const r of rs) {
+        const sel = hi && hi.has(r.id);
+        h += `<g data-route="${r.id}" style="cursor:pointer"><path d="${desenho(r)}" fill="none" stroke="transparent" stroke-width="9"${nse()}/><path class="gt-route" d="${desenho(r)}" fill="none" stroke="${r.color}" stroke-width="${sel ? 3.5 : 2}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/></g>`;
+      }
+      rs.forEach(r => { r._esq = geom.get(r.id); });
+    } else
     for (const r of rs) h += `<g data-route="${r.id}" style="cursor:pointer"><path class="gt-route" d="${r.svg}" fill="none" stroke="#f8f7f3" stroke-width="${hi && hi.has(r.id) ? 11 : 9}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/><path class="gt-route" d="${r.svg}" fill="none" stroke="${r.color}" stroke-width="${hi && hi.has(r.id) ? 7 : 6}" stroke-linecap="round" stroke-linejoin="round" opacity="${op(r.id)}"${nse()}/></g>`;
     // números no traço
     for (const r of rs) {
       if (hi && !hi.has(r.id)) continue;
-      if (real() && !hi && f > 1.5) continue;   // dados reais, mapa afastado: sem números (eram mais de cem uns por cima dos outros)
-      const p = r.pts; let bi = 0, bl = 0; if (!p || p.length < 2) continue;
+      if (real() && !hi && f > 0.8) continue;   // dados reais, mapa afastado: sem números (eram mais de cem uns por cima dos outros)
+      const p = real() ? (r._esq || r.pts) : r.pts; let bi = 0, bl = 0; if (!p || p.length < 2) continue;
       for (let i = 0; i < p.length - 1; i++) { const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (L > bl && p[i][1] !== 330 && !(p[i][0] === p[i + 1][0] && p[i][0] > 690 && p[i][0] < 712)) { bl = L; bi = i; } }
       const x = (p[bi][0] + p[bi + 1][0]) / 2, y = (p[bi][1] + p[bi + 1][1]) / 2, w = 10 + 7 * r.short.length;
       h += `<g class="gt-deco" pointer-events="none"${sc(x, y)}><rect x="${x - w / 2}" y="${y - 8}" width="${w}" height="16" rx="2" fill="${r.color}" stroke="#fffefb" stroke-width="1.5"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="13" fill="#fffefb">${esc(r.short)}</text></g>`;

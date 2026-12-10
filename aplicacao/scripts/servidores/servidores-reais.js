@@ -66,9 +66,10 @@
     const e = simplificar(p.slice(0, im + 1), tol), d = simplificar(p.slice(im), tol);
     return e.slice(0, -1).concat(d);
   }
-  const grelha = v => Math.round(v / 2) * 2;   // pontos numa grelha de 2 unidades (~80 m) para os troços partilhados coincidirem
-  function octilinear(pts) {
-    const p = simplificar(pts, 4).map(([x, y]) => [grelha(x), grelha(y)]);
+  // tol: quanto se simplifica; passo: grelha onde os pontos ficam presos (assim os troços partilhados coincidem)
+  function octilinear(pts, tol = 4, passo = 2) {
+    const grelha = v => Math.round(v / passo) * passo;
+    const p = simplificar(pts, tol).map(([x, y]) => [grelha(x), grelha(y)]);
     const out = [p[0]];
     for (let i = 1; i < p.length; i++) {
       let [a, b] = [p[i - 1], p[i]]; if (a[0] === b[0] && a[1] === b[1]) continue;
@@ -92,7 +93,7 @@
     let o = routesById[r.id];
     if (!o) { o = { id: r.id, short: r.short, name: r.name, color: r.color, authority: r.authority, region: r.region || (r.regions || [])[0] || null, timetable: true, stops: [], geo: [], pts: [], svg: '', length: 1, offsets: [] }; routesById[o.id] = o; D.routes.push(o); }
     if (r.regions) o.regions = r.regions;
-    if (r.geo && r.geo.length && !o.geo.length) { o.geo = r.geo; o.stops = r.stops || []; o.pts = octilinear(r.geo.map(g => toXY(g[0], g[1]))); o.svg = caminho(o.pts); }
+    if (r.geo && r.geo.length && !o.geo.length) { o.geo = r.geo; o.stops = r.stops || []; o.xy = r.geo.map(g => toXY(g[0], g[1])); o.pts = octilinear(o.xy); o.svg = caminho(o.pts); o.esq = {}; }
     return o;
   }
   function addStop(s, region) {
@@ -213,6 +214,13 @@
 
   window.GT = { D, routesById, stopsById, consulta, gestao, suporte, clock, minutesNow, dayType, hhmm, meters: px => Math.round(px * D.pxToMeters / 10) * 10, dist, authName, forced, regName,
     real: true, toXY, toLL, localizar, loadRegion,
+    // esquema 45° ao zoom atual (f = unidades por píxel): afastado, mais simplificado e numa grelha mais larga; perto, com mais detalhe
+    esquema(r, f) {
+      if (!r.xy) return r.pts || [];
+      const n = Math.round(Math.log(Math.max(f, 0.05)) / Math.log(1.5)), F = Math.pow(1.5, n);
+      if (!r.esq[n]) r.esq[n] = octilinear(r.xy, 7 * F, 3 * F);
+      return r.esq[n];
+    },
     limites(ids) {   // retângulo das rotas, em xy (para ajustar o esquema)
       const ps = ids.flatMap(id => (routesById[id] || {}).pts || []); if (!ps.length) return null;
       const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];

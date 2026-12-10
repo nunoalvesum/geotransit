@@ -1,12 +1,12 @@
-@font-face{font-family:Barlow;font-weight:400;src:url(../vendor/fonts/barlow-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:Barlow;font-weight:500;src:url(../vendor/fonts/barlow-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:Barlow;font-weight:600;src:url(../vendor/fonts/barlow-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:Barlow;font-weight:700;src:url(../vendor/fonts/barlow-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Semi Condensed";font-weight:500;src:url(../vendor/fonts/barlow-semi-condensed-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Semi Condensed";font-weight:600;src:url(../vendor/fonts/barlow-semi-condensed-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Semi Condensed";font-weight:700;src:url(../vendor/fonts/barlow-semi-condensed-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-weight:600;src:url(../vendor/fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(../vendor/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:400;src:url(../bibliotecas/fontes/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:500;src:url(../bibliotecas/fontes/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;src:url(../bibliotecas/fontes/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:700;src:url(../bibliotecas/fontes/barlow-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:500;src:url(../bibliotecas/fontes/barlow-semi-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:600;src:url(../bibliotecas/fontes/barlow-semi-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:700;src:url(../bibliotecas/fontes/barlow-semi-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;src:url(../bibliotecas/fontes/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(../bibliotecas/fontes/barlow-condensed-latin-700-normal.woff2) format("woff2")}
 
 :root{--paper:#f8f7f3;--panel:#fffefb;--ink:#1b2026;--muted:#5b646e;--rule:#dcd8ce;--zone:#ebecef;--focus:#0b6bcb;
   --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--cond:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;--body:Barlow,"Helvetica Neue",Arial,sans-serif;

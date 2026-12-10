@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GeoTransit · Pentágono Urbano (demonstração)</title>
 <meta name="claude:search" content="Protótipo navegável de uma aplicação de mapa de transportes públicos para a região do Minho, com dados fictícios. Começa num símbolo em pentágono com cinco cidades, anima para um mapa esquemático a 45 graus ao estilo metro, e deixa filtrar rotas por região ou destino, ver horários de paragens, veículos em movimento, a paragem mais próxima, ligar fontes de dados e acompanhar fornecimentos.">
-<link rel="icon" href="img/pentagono-urbano.png">
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/app.css?v=39">
+<link rel="icon" href="imagens/pentagono-urbano.png">
+<link rel="stylesheet" href="bibliotecas/leaflet/leaflet.css">
+<link rel="stylesheet" href="estilos/geotransit.css?v=40">
 </head>
 <body>
 <header class="floattop" aria-label="GeoTransit">
   <button class="brand fcard" id="home" aria-label="GeoTransit, início">
-    <img src="img/pentagono-urbano.png" alt="">
+    <img src="imagens/pentagono-urbano.png" alt="">
     <span><b>GEOTRANSIT</b><small>Pentágono Urbano</small></span>
   </button>
   <nav class="seg fseg" aria-label="Secções" id="nav">
@@ -31,7 +31,7 @@
   <section class="stage pentagon" id="stage" aria-label="Mapa">
     <div class="pentbg" id="pentbg" aria-hidden="true"></div>
     <div class="pent" id="pent" role="img" aria-label="Símbolo do Pentágono Urbano, com uma cidade em cada vértice">
-      <img src="img/pentagono-urbano.png" alt="">
+      <img src="imagens/pentagono-urbano.png" alt="">
     </div>
     <div class="mapwrap" id="mapwrap">
       <svg id="svgmap" style="display:none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa esquemático da rede"></svg>
@@ -59,11 +59,27 @@
 
 <div class="app" id="pageapp" style="display:none"></div>
 
-<script src="vendor/leaflet/leaflet.js"></script>
-<script src="data/dados.js?v=39"></script>
-<script src="js/api.js?v=39"></script>
-<script src="js/mapa.js?v=39"></script>
-<script src="js/i18n.js?v=39"></script>
-<script src="js/app.js?v=39"></script>
+<script src="bibliotecas/leaflet/leaflet.js"></script>
+<!-- dados fictícios e servidores simulados (a trocar pelos servidores reais do M2) -->
+<script src="dados/dados-ficticios.js?v=40"></script>
+<script src="scripts/servidores/servidores-simulados.js?v=40"></script>
+<!-- desenho do mapa (Geográfico e Esquema 45°) e tradução para inglês -->
+<script src="scripts/mapa/desenho-do-mapa.js?v=40"></script>
+<script src="scripts/traducao/ingles.js?v=40"></script>
+<!-- interface: núcleo, mapa e casos de uso (a ordem importa) -->
+<script src="scripts/nucleo/estado-e-navegacao.js?v=40"></script>
+<script src="scripts/mapa/pentagono.js?v=40"></script>
+<script src="scripts/mapa/pagina-do-mapa.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc01-rotas-por-regiao.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc01-procurar-destino.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc03-perto-de-mim.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc02-veiculos.js?v=40"></script>
+<script src="scripts/mapa/painel-lateral-eventos.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc02-veiculos-atualizacao.js?v=40"></script>
+<script src="scripts/mapa/controlos-do-mapa.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc04-ligar-fonte-de-dados.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc05-acompanhar-fornecimentos.js?v=40"></script>
+<script src="scripts/casos-de-uso/uc06-ajuda-e-suporte.js?v=40"></script>
+<script src="scripts/nucleo/arranque.js?v=40"></script>
 </body>
 </html>

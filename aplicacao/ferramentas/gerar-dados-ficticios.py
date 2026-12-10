@@ -1,4 +1,4 @@
-"""Gera data/dados.js com dados FICTÍCIOS para a demonstração do GeoTransit (as 5 regiões do Pentágono Urbano).
+"""Gera dados/dados-ficticios.js com dados FICTÍCIOS para a demonstração do GeoTransit (as 5 regiões do Pentágono Urbano).
 Base: o desenho esquemático dos mockups (metro.py). Nada disto vem do MAP."""
 import sys, math, json, random, pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -174,7 +174,7 @@ data = {
                    + [{"id": "outra", "name": "Outra autoridade", "region": "braga", "published": False}],
     "routes": routes, "stops": stops,
 }
-out = ROOT / "data" / "dados.js"
+out = ROOT / "dados" / "dados-ficticios.js"
 out.write_text("// " + data["aviso"] + "\nwindow.GT_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n")
 print("bytes", out.stat().st_size)
 for g in regions:

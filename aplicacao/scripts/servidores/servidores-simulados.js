@@ -1,6 +1,6 @@
 /* GeoTransit · demonstração
    Simula os dois servidores do M2 (consulta e gestão) e a ingestão, no próprio browser.
-   Todos os dados são FICTÍCIOS (data/dados.js). Na versão final, estas funções passam a ser
+   Todos os dados são FICTÍCIOS (dados/dados-ficticios.js). Na versão final, estas funções passam a ser
    pedidos HTTP aos servidores Java (DC9), que leem a base de dados MySQL (DC13). */
 (function () {
   const D = window.GT_DATA;

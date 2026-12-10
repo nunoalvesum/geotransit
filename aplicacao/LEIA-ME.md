@@ -34,11 +34,31 @@ O modo «Geográfico» usa os mosaicos do OpenStreetMap e precisa de internet. O
 | UC05 · fornecimentos | **Fornecimentos**: filtrar por autoridade, escolher um fornecimento, ver o último erro e pedir novo teste. No gateway simulado: «Parar envio» → ao fim de 60 s fica «desatualizado» e os veículos simulados passam a planeados. |
 | UC06 · ajuda | **Ajuda**: guia por temas, perguntas frequentes, abrir pedido (campos em falta: A2) e número do pedido. Botão EN para a ajuda em inglês. |
 
-## Estrutura
+## Estrutura (uma pasta por função)
 
-- `index.html`, `css/app.css` — interface
-- `js/api.js` — simula os servidores de consulta e de gestão e a ingestão (na versão final: Java com Apache Camel, Kafka e MySQL 8, DC9 e DC13)
-- `js/mapa.js` — mapa esquemático a 45° (SVG) e geográfico (Leaflet + OpenStreetMap)
-- `js/app.js` — ecrãs e painel direito por caso de uso
-- `data/dados.js` — dados fictícios, gerados por `tools/gen_data.py`
-- `vendor/` — Leaflet 1.9.4 (BSD-2) e tipos de letra Barlow (SIL OFL)
+| Pasta / ficheiro | O que tem |
+|---|---|
+| `index.html` | A página: cabeçalho, mapa e painel lateral. Carrega os scripts pela ordem certa. |
+| `estilos/geotransit.css` | Aspeto da aplicação (computador e telemóvel). |
+| `scripts/nucleo/estado-e-navegacao.js` | Estado da aplicação, utilitários, navegação entre páginas, PT/EN. |
+| `scripts/nucleo/arranque.js` | Arranque (no telemóvel começa em «Perto de mim»). |
+| `scripts/mapa/pentagono.js` | Ecrã inicial com o símbolo do Pentágono Urbano e a animação para a região. |
+| `scripts/mapa/pagina-do-mapa.js` | O que se desenha no mapa e o painel lateral (separadores). |
+| `scripts/mapa/painel-lateral-eventos.js` | Cliques e formulários do painel lateral. |
+| `scripts/mapa/controlos-do-mapa.js` | Zoom, esconder linhas, fechar a barra lateral, Geográfico / Esquema 45°. |
+| `scripts/mapa/desenho-do-mapa.js` | Desenho do mapa geográfico (Leaflet + OpenStreetMap) e do esquema a 45° (SVG). |
+| `scripts/casos-de-uso/uc01-rotas-por-regiao.js` | UC01 · rotas da região, temas do MAP e horários da paragem. |
+| `scripts/casos-de-uso/uc01-procurar-destino.js` | UC01 (A1/A2) · procurar por destino. |
+| `scripts/casos-de-uso/uc02-veiculos.js` e `uc02-veiculos-atualizacao.js` | UC02 · veículos no mapa e atualização das posições. |
+| `scripts/casos-de-uso/uc03-perto-de-mim.js` | UC03 · paragem mais perto de mim. |
+| `scripts/casos-de-uso/uc04-ligar-fonte-de-dados.js` | UC04 · ligar uma fonte de dados. |
+| `scripts/casos-de-uso/uc05-acompanhar-fornecimentos.js` | UC05 · acompanhar os fornecimentos. |
+| `scripts/casos-de-uso/uc06-ajuda-e-suporte.js` | UC06 · ajuda e pedido de suporte. |
+| `scripts/servidores/servidores-simulados.js` | Simula os servidores de consulta, gestão e suporte do M2. **É este ficheiro que se troca pelas chamadas aos servidores reais em Java.** |
+| `scripts/traducao/ingles.js` | Tradução da interface para inglês. |
+| `dados/dados-ficticios.js` | Dados fictícios das 5 regiões, gerados por `ferramentas/gerar-dados-ficticios.py`. |
+| `imagens/` | Símbolo do Pentágono Urbano. |
+| `bibliotecas/` | Leaflet 1.9.4 (BSD-2) e tipos de letra Barlow (SIL OFL). |
+| `iniciar.bat` / `.sh` / `.command` | Abrem a aplicação em `http://localhost:8080`. |
+
+Os scripts são ficheiros JavaScript simples (sem módulos): partilham o mesmo âmbito global e têm de carregar pela ordem do `index.html`.

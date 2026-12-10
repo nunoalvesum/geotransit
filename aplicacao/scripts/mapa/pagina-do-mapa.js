@@ -41,7 +41,12 @@ function renderMapPage() {
     chargers: (S.mode === 'regiao' && S.themes.carregadores && G) ? G.chargers : (S.mode === 'destino' && S.dest.res && S.dest.res.chargers ? S.dest.res.chargers : []),
     parking: (S.mode === 'regiao' && S.themes.estacionamento && G) ? G.parking : (S.mode === 'destino' && S.dest.res && S.dest.res.parking ? S.dest.res.parking : []),
     vehicles: S.vehOn ? S.vehicles : [], selectedVehicle: S.veh, hideLines: S.hideLines, markers: {}, near: [],
-    onStop: id => { if (S.vehOn) return; openStop(id); }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(S.vehicles, S.veh); } };
+    onStop: id => { if (S.vehOn) return; openStop(id); },
+    onRoute: id => {                     // clicar numa linha no mapa faz o mesmo que escolhê-la na lista ao lado
+      if (S.vehOn || S.mode !== 'regiao' || !regionRouteIds().includes(id)) return;
+      S.stop = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage();
+      const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(S.vehicles, S.veh); } };
   if (S.selRoute) o.highlight = [S.selRoute];
   if (S.stop) o.highlight = stopsById[S.stop].routes;
   if (S.mode === 'destino' && S.dest.res && S.dest.res.place) {

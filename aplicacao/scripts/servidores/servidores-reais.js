@@ -7,7 +7,7 @@
 (function () {
   const INI = window.GT_INICIO;
   const API = 'api/';
-  document.documentElement.classList.add('dados-reais');   // esconde o Esquema 45° (não há esquema para os dados reais)
+  document.documentElement.classList.add('dados-reais');
   document.title = 'GeoTransit · Pentágono Urbano';
 
   // ---------- relógio (com ?hora=HH:MM para testar, como na demonstração; a hora também vai para o servidor) ----------
@@ -44,20 +44,55 @@
   }
 
   // ---------- coordenadas: a interface trabalha em "xy" (herdado do esquema); aqui xy é só uma projeção da latitude/longitude ----------
-  const PROJ = [41.55, -8.5];   // o mesmo centro para todas as regiões, para que xy seja igual em todo o lado
-  const toXY = (lat, lng) => [500 + (lng - PROJ[1]) / 0.000096, 380 - (lat - PROJ[0]) / 0.000072];
-  const toLL = (x, y) => [PROJ[0] - (y - 380) * 0.000072, PROJ[1] + (x - 500) * 0.000096];
+  // O mesmo centro e a mesma escala para todas as regiões, para que xy seja igual em todo o lado.
+  // K = 5: uma unidade ~ 40 m, assim as quatro cidades cabem no quadro de 1000 x 760 do esquema.
+  const PROJ = [41.49, -8.46], K = 5;
+  const toXY = (lat, lng) => [500 + (lng - PROJ[1]) / (0.000096 * K), 380 - (lat - PROJ[0]) / (0.000072 * K)];
+  const toLL = (x, y) => [PROJ[0] - (y - 380) * 0.000072 * K, PROJ[1] + (x - 500) * 0.000096 * K];
+
+  // ---------- Esquema 45° automático ----------
+  // Não há um esquema desenhado à mão para os dados reais. Cada rota é simplificada (Douglas-Peucker) e cada troço
+  // passa a ter só ângulos de 0°, 45° e 90°. O mesmo troço entre dois pontos dá sempre o mesmo desenho, por isso as
+  // rotas que partilham paragens ficam lado a lado como num mapa de metro. As posições continuam geográficas.
+  function simplificar(p, tol) {
+    if (p.length < 3) return p.slice();
+    const [a, b] = [p[0], p[p.length - 1]]; let dm = 0, im = 0;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let i = 1; i < p.length - 1; i++) {   // distância à reta a-b (ou ao ponto a, nas rotas circulares)
+      const d = L < 1e-6 ? Math.hypot(p[i][0] - a[0], p[i][1] - a[1]) : Math.abs((b[0] - a[0]) * (a[1] - p[i][1]) - (a[0] - p[i][0]) * (b[1] - a[1])) / L;
+      if (d > dm) { dm = d; im = i; }
+    }
+    if (dm <= tol) return [a, b];
+    const e = simplificar(p.slice(0, im + 1), tol), d = simplificar(p.slice(im), tol);
+    return e.slice(0, -1).concat(d);
+  }
+  const grelha = v => Math.round(v / 2) * 2;   // pontos numa grelha de 2 unidades (~80 m) para os troços partilhados coincidirem
+  function octilinear(pts) {
+    const p = simplificar(pts, 4).map(([x, y]) => [grelha(x), grelha(y)]);
+    const out = [p[0]];
+    for (let i = 1; i < p.length; i++) {
+      let [a, b] = [p[i - 1], p[i]]; if (a[0] === b[0] && a[1] === b[1]) continue;
+      const inv = a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]); const [u, v] = inv ? [b, a] : [a, b];   // ordem canónica
+      const dx = v[0] - u[0], dy = v[1] - u[1], ax = Math.abs(dx), ay = Math.abs(dy);
+      const c = ax > ay ? [u[0] + Math.sign(dx) * (ax - ay), u[1]] : [u[0], u[1] + Math.sign(dy) * (ay - ax)];   // reto primeiro, depois 45°
+      if (!(c[0] === u[0] && c[1] === u[1]) && !(c[0] === v[0] && c[1] === v[1])) out.push(c);
+      out.push(b);
+    }
+    return out;
+  }
+  const caminho = p => 'M' + p.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L');
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
   // ---------- dados da interface (o mesmo formato dos dados fictícios) ----------
   const D = { regions: [], authorities: INI.autoridades, routes: [], stops: [], pxToMeters: 7.7 };
-  for (const g of INI.regioes) D.regions.push(Object.assign({}, g, { center: PROJ, geoScale: 1, chargers: [], parking: [], pois: [], loaded: false, parks: [], river: '', riverLabel: [0, 0], transform: '' }));
+  for (const g of INI.regioes) D.regions.push(Object.assign({}, g, { center: PROJ, geoScale: K, chargers: [], parking: [], pois: [], loaded: false, parks: [], river: '', riverLabel: [0, 0], transform: '' }));
   const routesById = {}, stopsById = {};
   for (const r of INI.rotas || []) addRoute(r);
   function addRoute(r) {
     let o = routesById[r.id];
     if (!o) { o = { id: r.id, short: r.short, name: r.name, color: r.color, authority: r.authority, region: r.region || (r.regions || [])[0] || null, timetable: true, stops: [], geo: [], pts: [], svg: '', length: 1, offsets: [] }; routesById[o.id] = o; D.routes.push(o); }
-    if (r.geo && r.geo.length && !o.geo.length) { o.geo = r.geo; o.stops = r.stops || []; o.pts = r.geo.map(g => toXY(g[0], g[1])); }
+    if (r.regions) o.regions = r.regions;
+    if (r.geo && r.geo.length && !o.geo.length) { o.geo = r.geo; o.stops = r.stops || []; o.pts = octilinear(r.geo.map(g => toXY(g[0], g[1]))); o.svg = caminho(o.pts); }
     return o;
   }
   function addStop(s, region) {
@@ -177,5 +212,9 @@
   }
 
   window.GT = { D, routesById, stopsById, consulta, gestao, suporte, clock, minutesNow, dayType, hhmm, meters: px => Math.round(px * D.pxToMeters / 10) * 10, dist, authName, forced, regName,
-    real: true, toXY, toLL, localizar, loadRegion };
+    real: true, toXY, toLL, localizar, loadRegion,
+    limites(ids) {   // retângulo das rotas, em xy (para ajustar o esquema)
+      const ps = ids.flatMap(id => (routesById[id] || {}).pts || []); if (!ps.length) return null;
+      const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    } };
 })();

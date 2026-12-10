@@ -12,10 +12,18 @@
   let opts = {}, mode = 'geo';   // o mapa geográfico é o predefinido; o esquema 45° é a segunda opção
 
   function zoom(f, cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2) {
-    const nw = Math.min(1400, Math.max(180, vb.w * f)); const k = nw / vb.w;
+    const real = window.GT && GT.real;   // com dados reais as regiões são maiores: deixa afastar e aproximar mais
+    const nw = Math.min(real ? 5000 : 1400, Math.max(real ? 40 : 180, vb.w * f)); const k = nw / vb.w;
     vb = { x: cx - (cx - vb.x) * k, y: cy - (cy - vb.y) * k, w: nw, h: vb.h * k }; setVB();
   }
-  function fit() { vb = { x: 0, y: 0, w: 1000, h: 760 }; setVB(); }
+  function fit() {
+    const b = window.GT && GT.real && GT.limites ? GT.limites(opts.routes || []) : null;
+    if (b) {   // dados reais: ajusta às rotas mostradas, com margem, mantendo a proporção 1000 x 760
+      const m = 30, w = Math.max(b[2] - b[0] + 2 * m, 200), h = Math.max(b[3] - b[1] + 2 * m, 152), k = Math.max(w / 1000, h / 760);
+      const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; vb = { x: cx - 500 * k, y: cy - 380 * k, w: 1000 * k, h: 760 * k };
+    } else vb = { x: 0, y: 0, w: 1000, h: 760 };
+    setVB();
+  }
   function toSvg(ev) { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const m = svg.getScreenCTM().inverse(); const r = p.matrixTransform(m); return [r.x, r.y]; }
   svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = toSvg(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, x, y); }, { passive: false });
   let drag = null, moved = false;
@@ -37,7 +45,7 @@
     const op = id => (hi && !hi.has(id)) ? 0.16 : 1;
     let h = '<rect x="-2000" y="-2000" width="5000" height="5000" fill="#f8f7f3"/>';
     const G = o.region;
-    if (G) {
+    if (G && G.river) {   // fundo desenhado à mão (só na demonstração)
       h += `<g transform="${G.transform}">${G.parks.map(p => `<path d="${p}" fill="#dfeccf"/>`).join('')}<path d="${G.river}" fill="none" stroke="#a9d3ee" stroke-width="5"/></g>`;
       h += `<text x="${G.riverLabel[0]}" y="${G.riverLabel[1]}" text-anchor="middle" font-family="Barlow" font-style="italic" font-size="12" fill="#5d8fb0">Rio</text>`;
       G.pois.filter(p => p.name !== 'Hospital de Braga').forEach(p => h += `<g pointer-events="none"><rect x="${p.x - 5}" y="${p.y - 5}" width="10" height="10" fill="#fffefb" stroke="#8a4b2a" stroke-width="1.8"/><path d="M${p.x} ${p.y - 3}v6M${p.x - 3} ${p.y}h6" stroke="#8a4b2a" stroke-width="1.6"/><text x="${p.x + 9}" y="${p.y + 4}" font-family="Barlow" font-style="italic" font-size="11" fill="#6b3a1f">${esc(p.name)}</text></g>`);
@@ -47,14 +55,14 @@
     // números no traço
     for (const r of rs) {
       if (hi && !hi.has(r.id)) continue;
-      const p = r.pts; let bi = 0, bl = 0;
+      const p = r.pts; let bi = 0, bl = 0; if (!p || p.length < 2) continue;
       for (let i = 0; i < p.length - 1; i++) { const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (L > bl && p[i][1] !== 330 && !(p[i][0] === p[i + 1][0] && p[i][0] > 690 && p[i][0] < 712)) { bl = L; bi = i; } }
       const x = (p[bi][0] + p[bi + 1][0]) / 2, y = (p[bi][1] + p[bi + 1][1]) / 2, w = 10 + 7 * r.short.length;
       h += `<g class="gt-deco" pointer-events="none"><rect x="${x - w / 2}" y="${y - 8}" width="${w}" height="16" rx="2" fill="${r.color}" stroke="#fffefb" stroke-width="1.5"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="13" fill="#fffefb">${esc(r.short)}</text></g>`;
     }
     // terminais
     const ends = new Map();
-    for (const r of rs) for (const sid of [r.stops[0], r.stops[r.stops.length - 1]]) if (sid.includes(':T_')) ends.set(sid, r);
+    for (const r of rs) for (const sid of [r.stops[0], r.stops[r.stops.length - 1]]) if (sid && sid.includes(':T_')) ends.set(sid, r);
     for (const [sid, r] of ends) { const s = stopsById[sid]; h += `<circle class="gt-deco" cx="${s.x}" cy="${s.y}" r="6.5" fill="#fffefb" stroke="${r.color}" stroke-width="3.2" opacity="${op(r.id)}" pointer-events="none"/>`; }
     // paragens (tema Paragens)
     if (o.showStops) {

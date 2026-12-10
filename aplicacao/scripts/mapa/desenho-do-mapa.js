@@ -124,6 +124,59 @@
     L.querySelectorAll('[data-veh]').forEach(g => g.addEventListener('click', e => { e.stopPropagation(); opts.onVehicle && opts.onVehicle(g.dataset.veh); }));
   }
 
+  // ---------------- linhas lado a lado ----------------
+  // Quando várias linhas passam na mesma estrada, cada uma é afastada alguns píxeis para se verem todas as cores
+  // (como num mapa de metro). Para cada troço vê-se que outras linhas passam a menos de 12 m e na mesma direção;
+  // a ordem é sempre a mesma (a da lista), por isso cada linha fica no seu "carril" ao longo do caminho.
+  const ESP = 5;                       // píxeis entre linhas vizinhas
+  const carris = new Map();            // conjunto de rotas -> deslocamentos de cada troço de cada rota
+  function calcularCarris(rs) {
+    const chave = rs.map(r => r.id).join(','); if (carris.has(chave)) return carris.get(chave);
+    const kx = 111320 * Math.cos(41.5 * Math.PI / 180), ky = 110540, TOL = 12, CEL = 40, ANG = 0.35;
+    const segs = [], grelha = new Map();
+    rs.forEach((r, ri) => {
+      const P = (r.geo || []).map(([la, lo]) => [lo * kx, la * ky]);
+      for (let i = 0; i < P.length - 1; i++) {
+        const [a, b] = [P[i], P[i + 1]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy); if (len < 0.5) continue;
+        const s = { ri, i, a, b, dx, dy, len, ang: ((Math.atan2(dy, dx) % Math.PI) + Math.PI) % Math.PI, canon: dx > 0 || (dx === 0 && dy > 0) ? 1 : -1 };
+        segs.push(s);
+        for (let gx = Math.floor((Math.min(a[0], b[0]) - TOL) / CEL); gx <= Math.floor((Math.max(a[0], b[0]) + TOL) / CEL); gx++)
+          for (let gy = Math.floor((Math.min(a[1], b[1]) - TOL) / CEL); gy <= Math.floor((Math.max(a[1], b[1]) + TOL) / CEL); gy++) {
+            const k = gx + ',' + gy; if (!grelha.has(k)) grelha.set(k, []); grelha.get(k).push(s);
+          }
+      }
+    });
+    const distSeg = (p, s) => { const t = Math.max(0, Math.min(1, ((p[0] - s.a[0]) * s.dx + (p[1] - s.a[1]) * s.dy) / (s.len * s.len))); return Math.hypot(p[0] - s.a[0] - t * s.dx, p[1] - s.a[1] - t * s.dy); };
+    const res = rs.map(r => new Array(Math.max(0, (r.geo || []).length - 1)).fill(0));
+    for (const s of segs) {
+      const m = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], juntas = new Set([s.ri]);
+      const k = Math.floor(m[0] / CEL) + ',' + Math.floor(m[1] / CEL);
+      for (const t of grelha.get(k) || []) {
+        if (t.ri === s.ri || juntas.has(t.ri)) continue;
+        let da = Math.abs(t.ang - s.ang); da = Math.min(da, Math.PI - da);
+        if (da < ANG && distSeg(m, t) <= TOL) juntas.add(t.ri);
+      }
+      if (juntas.size < 2) continue;
+      const ord = [...juntas].sort((x, y) => x - y), pos = ord.indexOf(s.ri);
+      res[s.ri][s.i] = (pos - (ord.length - 1) / 2) * s.canon;
+    }
+    const out = Object.fromEntries(rs.map((r, ri) => [r.id, res[ri]]));
+    carris.set(chave, out); return out;
+  }
+  // traçado da rota deslocado para o seu carril, ao zoom atual
+  function deslocar(r, desl) {
+    if (!desl || !desl.some(v => v)) return r.geo;
+    const z = lmap.getZoom(), P = r.geo.map(ll => lmap.project(ll, z)), n = P.length, out = [];
+    const off = i => { const a = P[i], b = P[i + 1], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, d = desl[i] * ESP; return [-dy / l * d, dx / l * d]; };
+    for (let i = 0; i < n; i++) {
+      const o1 = i > 0 ? off(i - 1) : null, o2 = i < n - 1 ? off(i) : null;
+      const o = o1 && o2 ? [(o1[0] + o2[0]) / 2, (o1[1] + o2[1]) / 2] : (o1 || o2);
+      out.push(lmap.unproject(L.point(P[i].x + o[0], P[i].y + o[1]), z));
+    }
+    return out;
+  }
+  let linhasGeo = [];                  // [polyline, rota, deslocamentos] para refazer os carris quando o zoom muda
+
   // ---------------- geográfico (Leaflet + OpenStreetMap) ----------------
   let lmap = null, lyr = null, vlyr = null, ctxLyr = null;
   // as rotas das outras regiões aparecem sempre, mais finas, por baixo das da região escolhida
@@ -134,6 +187,7 @@
     ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);
     
     lmap.on('click', e => { if (opts.onMapClick) { const ll = e.latlng; opts.onMapClick(latlngToXY(ll.lat, ll.lng)); } });
+    lmap.on('zoomend', () => { for (const [pl, r, d] of linhasGeo) pl.setLatLngs(deslocar(r, d)); });   // os carris são em píxeis: refazem-se a cada zoom
   }
   const ctr = () => (opts.region && opts.region.center) || [41.5505, -8.42];
   const gk = () => (opts.region && opts.region.geoScale) || 1;   // escala geográfica da região (Viana é mais compacta)
@@ -152,13 +206,23 @@
   function drawGeo() {
     ensureLeaflet(); lyr.clearLayers(); drawContext();
     const o = opts; const on = new Set(o.routes || []); const hi = o.highlight ? new Set(o.highlight) : null;
-    const rs = o.hideLines ? [] : D.routes.filter(r => on.has(r.id));
+    const rs = o.hideLines ? [] : D.routes.filter(r => on.has(r.id) && r.geo && r.geo.length);
+    const desl = real() && rs.length > 1 ? calcularCarris(rs.slice().sort((a, b) => (o.routes || []).indexOf(a.id) - (o.routes || []).indexOf(b.id))) : {};
     if (hi) rs.sort((a, b) => hi.has(a.id) - hi.has(b.id));              // a linha escolhida fica por cima das outras, sempre com a mesma cor
+    linhasGeo = [];
+    const geoDe = r => deslocar(r, desl[r.id]);
+    // primeiro todos os contornos brancos, depois as cores: assim as linhas lado a lado não se tapam umas às outras
     for (const r of rs) {
       const dim = hi && !hi.has(r.id), sel = hi && hi.has(r.id);
       const ir = e => { L.DomEvent.stopPropagation(e); o.onRoute && o.onRoute(r.id); };   // clicar numa linha = escolhê-la na lista
-      L.polyline(r.geo, { color: '#fffefb', weight: sel ? 10 : 8, opacity: dim ? .2 : .9, className: 'gt-route' }).on('click', ir).addTo(lyr);
-      L.polyline(r.geo, { color: r.color, weight: sel ? 6 : 5, opacity: dim ? .2 : 1, className: 'gt-route' }).bindTooltip(`${r.short} · ${r.name}`, { sticky: true }).on('click', ir).addTo(lyr);
+      const pl = L.polyline(geoDe(r), { color: '#fffefb', weight: sel ? 10 : (real() ? 7 : 8), opacity: dim ? .2 : .9, className: 'gt-route' }).on('click', ir).addTo(lyr);
+      linhasGeo.push([pl, r, desl[r.id]]);
+    }
+    for (const r of rs) {
+      const dim = hi && !hi.has(r.id), sel = hi && hi.has(r.id);
+      const ir = e => { L.DomEvent.stopPropagation(e); o.onRoute && o.onRoute(r.id); };
+      const pl = L.polyline(geoDe(r), { color: r.color, weight: sel ? 6 : (real() ? 4 : 5), opacity: dim ? .2 : 1, className: 'gt-route' }).bindTooltip(`${r.short} · ${r.name}`, { sticky: true }).on('click', ir).addTo(lyr);
+      linhasGeo.push([pl, r, desl[r.id]]);
     }
     if (o.showStops) for (const s of D.stops.filter(s => s.routes.some(id => on.has(id)))) {
       const c = L.circleMarker(s.geo, { radius: s.id.includes(':H_') ? 7 : 4.5, color: '#1b2026', weight: 2, fillColor: '#fffefb', fillOpacity: 1, className: 'gt-paragens' }).bindTooltip(s.name).addTo(lyr);

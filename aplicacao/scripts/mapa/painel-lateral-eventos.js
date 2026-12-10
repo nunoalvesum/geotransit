@@ -12,8 +12,23 @@ function bindSide() {
   document.querySelectorAll('#side [data-region], #mchips [data-region]').forEach(b => b.onclick = () => chooseRegion(b.dataset.region));
   side.querySelectorAll('[data-theme]').forEach(c => c.onchange = () => {   // os símbolos do tema entram a crescer e saem a encolher
     const k = c.dataset.theme, sel = '#mapwrap .gt-' + k;
-    if (c.checked) { S.themes[k] = true; renderMapPage(); const els = [...document.querySelectorAll(sel)]; els.forEach((e, i) => { e.classList.add('gt-pop'); e.style.animationDelay = Math.min(i * 6, 450) + 'ms'; }); setTimeout(() => els.forEach(e => { e.classList.remove('gt-pop'); e.style.animationDelay = ''; }), 1000); }
-    else { document.querySelectorAll(sel).forEach(e => e.classList.add('gt-unpop')); setTimeout(() => { S.themes[k] = false; if (!S.themes.paragens) S.stop = null; renderMapPage(); }, 260); }
+    // só se animam os que estão à vista, numa onda a partir do centro do mapa (com milhares de pontos, animar todos encravava)
+    const visiveis = () => {
+      const r = $('#mapwrap').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      return [...document.querySelectorAll(sel)].map(e => ({ e, b: e.getBoundingClientRect() }))
+        .filter(({ b }) => b.width > 0 && b.height > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom)   // o Leaflet põe os de fora do ecrã com tamanho 0
+        .map(({ e, b }) => ({ e, d: Math.hypot(b.left + b.width / 2 - cx, b.top + b.height / 2 - cy) })).sort((a, b) => a.d - b.d);
+    };
+    if (c.checked) {
+      S.themes[k] = true; renderMapPage();
+      const v = visiveis(), n = Math.max(1, v.length - 1), dur = Math.min(1000, 25 * v.length);
+      v.forEach(({ e }, i) => { e.classList.add('gt-pop'); e.style.animationDelay = Math.round(i / n * dur) + 'ms'; });
+      setTimeout(() => v.forEach(({ e }) => { e.classList.remove('gt-pop'); e.style.animationDelay = ''; }), dur + 500);
+    } else {
+      const v = visiveis().reverse(), n = Math.max(1, v.length - 1), dur = Math.min(500, 15 * v.length);
+      v.forEach(({ e }, i) => { e.style.animationDelay = Math.round(i / n * dur) + 'ms'; e.classList.add('gt-unpop'); });
+      setTimeout(() => { S.themes[k] = false; if (!S.themes.paragens) S.stop = null; renderMapPage(); }, dur + 260);
+    }
   });
   side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); });
   side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); });

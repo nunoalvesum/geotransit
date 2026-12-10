@@ -459,3 +459,7 @@ body.sideclosed .floattop{max-width:calc((100vw - 80px) / .8)}
   .routesec .tchev{font-size:16px}
 }
 
+
+/* temas do MAP: a caixa tem a cor do símbolo no mapa */
+label.chk input[data-theme=carregadores]{accent-color:#2e9a47}
+label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}

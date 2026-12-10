@@ -726,8 +726,10 @@ public class ServidorGeoTransit {
             try (GZIPOutputStream gz = new GZIPOutputStream(bo)) { gz.write(corpo); }
             corpo = bo.toByteArray(); ex.getResponseHeaders().set("Content-Encoding", "gzip");
         }
-        ex.sendResponseHeaders(codigo, corpo.length == 0 ? -1 : corpo.length);
-        try (OutputStream os = ex.getResponseBody()) { os.write(corpo); }
+        try {
+            ex.sendResponseHeaders(codigo, corpo.length == 0 ? -1 : corpo.length);
+            try (OutputStream os = ex.getResponseBody()) { os.write(corpo); }
+        } catch (IOException e) { /* o browser desistiu do pedido a meio (ex.: mudou de página): nao ha a quem responder */ }
     }
     static void responderJson(HttpExchange ex, int codigo, Object o) throws IOException {
         ex.getResponseHeaders().set("Cache-Control", "no-store");

@@ -149,3 +149,70 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 /* botões das autoridades (município, CIM do Ave, CIM do Cávado): sempre numa só linha */
 .authchips{display:flex;gap:6px;padding:6px 0 4px}
 .authchips .btn{flex:1 1 auto;min-width:0;margin:0;padding:7px 6px;font-size:11.5px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* sugestões do Destino, por cidade */
+.sugcid{margin-top:10px}.sugcid b{display:block;font-size:13px;margin-bottom:5px}
+.chip.sug{padding:5px 10px;font-size:13px;border-width:1px;border-radius:999px}
+.chip.sug:hover{background:var(--ink);color:var(--panel)}
+.sugcid .chips{flex-wrap:wrap!important;overflow:visible!important;max-width:100%}
+.sugcid .chip.sug{white-space:nowrap;flex:0 0 auto;padding:5px 11px!important;line-height:1.2}
+.desttit{display:block;font-family:var(--display);font-size:22px;line-height:1.1;color:var(--ink);text-transform:none;letter-spacing:0;margin-bottom:4px}
+.destcids{flex-wrap:wrap!important;margin:6px 0 12px}
+.sugs{flex-wrap:wrap!important}
+.sugs .chip.sug{white-space:nowrap;flex:0 0 auto;padding:7px 12px!important}
+/* X dentro da caixa do destino, antes da setinha das sugestões */
+.destcaixa{position:relative;display:block}
+.destcaixa input{width:100%;padding-right:36px}
+.destx{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:16px;line-height:1;padding:6px;cursor:pointer;color:var(--ink);opacity:.7}
+.destx:hover{opacity:1}
+/* temas perto do destino: os dois lado a lado, sempre */
+.desttemas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.desttemas label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Destino com origem (como as direções do Google Maps) */
+.destform{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.destlinha{display:flex;align-items:center;gap:8px}
+.destlinha .destcaixa{flex:1}
+.destponto{width:12px;height:12px;border-radius:50%;flex:none;border:2.5px solid #1b2026}
+.destponto.o{background:#fffefb}.destponto.d{background:#dc0a14;border-color:#dc0a14;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+.destmapa{width:auto;padding:0 12px;font-size:20px;line-height:1}.destmapa.on{background:var(--ink);color:var(--panel)}
+.destgps{align-self:flex-start;font-size:13px;margin-left:20px}
+.passos{margin:4px 0 6px;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+/* origem e destino em grelha: as duas caixas com a mesma largura; os dois ícones ocupam a mesma largura que o Procurar */
+.destgrid{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center}
+.destgrid .destcaixa input{height:42px}
+.destacoes{display:flex;gap:6px;height:42px}
+.destacoes .desticon{flex:1;width:auto;min-width:0;padding:0;display:flex;align-items:center;justify-content:center;position:relative;height:100%}
+.desticon.on{background:var(--ink);color:var(--panel)}
+.destprocurar{width:100%;height:42px}
+/* legenda dos ícones: aparece ao fim de 0,5 s com o rato em cima */
+.desticon[data-tip]::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);right:0;white-space:nowrap;background:#1b2026;color:#fffefb;font:500 12.5px/1.2 'Barlow',sans-serif;letter-spacing:0;text-transform:none;padding:5px 9px;border-radius:5px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:20}
+.desticon[data-tip]:hover::after{opacity:1;transition-delay:.5s}
+/* secções do Destino que abrem e fecham com a seta, como uma cortina (melhor opção, outras rotas); temas e veículos ficam sempre em baixo */
+.dsec .dtoggle{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;text-align:left;gap:10px}
+.dsec .dtoggle .lbl{margin:0}
+.dsec .tchev{font-size:16px;transition:transform .35s;flex:none}
+.dsec.open .tchev{transform:rotate(180deg)}
+/* melhor opção: a altura abre e recolhe (grelha 0fr -> 1fr) */
+.dsec.melhor{transition:padding .35s}
+.dsec.melhor .dcorpo{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s cubic-bezier(.4,0,.2,1)}
+.dsec.melhor.open .dcorpo{grid-template-rows:1fr}
+.dsec.melhor .dcin{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:8px}
+.dsec.melhor:not(.open){gap:0}
+/* outras rotas: ocupa o espaço que sobra até aos temas (cresce e recolhe com o espaçador) */
+#side .dsec.outras{flex:0 1 0px;min-height:min-content;display:flex;flex-direction:column;overflow:hidden;transition:flex-grow .35s cubic-bezier(.4,0,.2,1)}
+#side .dsec.outras.open{flex-grow:1}
+#side .dsec.outras .dcorpo{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+#side .dsec.outras .dcorpo .list{flex:1 1 0;min-height:0;overflow:auto}
+#side .dspacer{flex:1 1 0px;min-height:0;transition:flex-grow .35s cubic-bezier(.4,0,.2,1)}
+#side .dsec.outras.open + .dspacer{flex-grow:0}
+.melhor{background:color-mix(in srgb,#0f6b3f 10%,var(--panel))}
+/* melhor opção mais compacta (sem scroll no painel): número e nome da linha na mesma linha */
+.dsec.melhor .dcin > .row{flex-wrap:nowrap!important;align-items:flex-start!important}
+.dsec.melhor .dcin > .row b{flex:1;min-width:0;line-height:1.2}
+.dsec.melhor .passos{gap:2px;margin:2px 0 4px}
+.dsec.melhor .dcin > .btn{padding:6px 12px}
+#side .dsec.outras .dcorpo{transition:opacity .25s}
+#side .dsec.outras:not(.open) .dcorpo{opacity:0}
+/* a linha da melhor opção (número e nome) também abre a linha no mapa */
+.dsec.melhor .dlinha{background:none;border:0;padding:0;cursor:pointer;text-align:left;color:inherit;font:inherit;display:flex;gap:10px;align-items:flex-start}
+.dsec.melhor .dlinha:hover b{text-decoration:underline}

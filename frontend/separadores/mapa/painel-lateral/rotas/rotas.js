@@ -13,6 +13,20 @@ function regionAuths(rd) { const m = regionAuth(S.region); return rd.authorities
 // ordem numérica crescente pelo número da linha (5, 12, 13 ... 101, 9304); as que não começam por número vão para o fim, por ordem alfabética
 const numLinha = r => { const m = String(r.short || '').match(/^\d+/); return m ? +m[0] : Infinity; };
 const porNumero = (a, b) => numLinha(a) - numLinha(b) || String(a.short).localeCompare(String(b.short), 'pt', { numeric: true });
+// rota sem partidas hoje: diz em que dias circula, para não parecer um erro
+const semServicoTexto = r => ({ fimdesemana: 'Só ao fim de semana', sabados: 'Só aos sábados', domingos: 'Só aos domingos', uteis: 'Só em dias úteis', nenhum: 'Sem serviço esta semana' })[r.soCircula] || 'Sem serviço hoje';
+// sugestões do Destino (testadas: todas dão um lugar com linhas perto). [texto do botão, o que se procura]
+// [texto, o que se procura, tipo] - cinco por cidade, uma de cada cor do pentágono (testadas: todas dão um lugar com linhas perto)
+const SUGESTOES_DESTINO = [
+  ['braga', [['Sé de Braga', 'Sé de Braga', 'mon'], ['Theatro Circo', 'Theatro Circo', 'cul'], ['Bom Jesus do Monte', 'Bom Jesus do Monte', 'mon'], ['Hospital de Braga', 'Hospital de Braga', 'sau'], ['Universidade do Minho', 'Universidade do Minho', 'ens']]],
+  ['guimaraes', [['Centro de Guimarães', 'Guimarães', 'cen'], ['Castelo de Guimarães', 'Castelo de Guimarães', 'mon'], ['Paço dos Duques', 'Paço dos Duques', 'mon'], ['Centro Cultural Vila Flor', 'Centro Cultural Vila Flor', 'cul'], ['Universidade do Minho (Azurém)', 'Universidade do Minho Azurém', 'ens']]],
+  ['barcelos', [['Centro de Barcelos', 'Barcelos', 'cen'], ['Igreja do Senhor da Cruz', 'Igreja do Senhor da Cruz Barcelos', 'mon'], ['Teatro Gil Vicente', 'Teatro Gil Vicente', 'cul'], ['Hospital de Barcelos', 'Hospital Santa Maria Maior Barcelos', 'sau'], ['Museu de Olaria', 'Museu de Olaria', 'cul']]],
+  ['famalicao', [['Centro de Famalicão', 'Famalicão', 'cen'], ['Casa das Artes', 'Casa das Artes Famalicão', 'cul'], ['Fundação Cupertino de Miranda', 'Fundação Cupertino de Miranda', 'cul'], ['Hospital de Famalicão', 'Hospital de Famalicão', 'sau'], ['Parque da Devesa', 'Parque da Devesa', 'par']]]];
+const TIPO_SUGESTAO = { mon: ['MON', 'Monumento'], cul: ['CUL', 'Cultura'], sau: ['SAÚ', 'Saúde'], ens: ['ENS', 'Ensino'], cen: ['CEN', 'Centro da cidade'], par: ['PAR', 'Parque'] };
+// as 5 cores das regiões (pela mesma ordem e no mesmo tom claro da lista de regiões): cada sugestão fica com uma
+const CORES_PENTAGONO = ['#0f6b3f', '#dc0a14', '#424848', '#f5ad00', '#006a87'];
+// cidade das sugestões: a escolhida aqui ou, se ainda não se escolheu, a região aberta no separador Região
+const destCidade = () => S.dest.cidade || S.region || 'braga';
 function regionRoutesShown() { const rd = S.regionData; if (!rd || !rd.routes) return []; if (!GT.real || !S.region) return rd.routes.slice().sort(porNumero); const ofer = regionAuths(rd).map(a => a.id), on = authOn(S.region); return rd.routes.filter(r => ofer.includes(r.authority) && (!on || on.includes(r.authority))).sort(porNumero); }
 // UC01 — passos 1 a 3 (+A3, A4)
 // UC01 · {0a.1.1.i} pesquisa no mapa (lista de rotas da região) e {0a.1.4.i} temas do MAP.
@@ -47,7 +61,17 @@ function sideRegion() {
 }
 // UC01 passo 4 (+A5)
 // UC01 · {0a.1.3.i} detalhe da rota: horários de uma paragem (serviço {0a.1.1.c}).
-async function openStop(id) { S.stop = id; S.stopData = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); }
+async function openStop(id) { if (S.stop === id) { S.stop = null; S.stopData = null; renderMapPage(); return; }   // clicar outra vez na mesma paragem fecha-a
+  S.stop = id; S.stopData = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); }
+// sentido "origem → destino": a origem é a outra ponta do nome da linha (ex.: PONTE DE PRADO - BOM JESUS) ou, se o destino não for uma das pontas, a primeira paragem da viagem
+const semAcento = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+function sentidoTexto(row) {
+  const dest = row.headsign, pontas = String(row.route.name || '').split(/\s+-\s+/);
+  let orig = null;
+  if (pontas.length === 2) { if (semAcento(pontas[1]) === semAcento(dest)) orig = pontas[0]; else if (semAcento(pontas[0]) === semAcento(dest)) orig = pontas[1]; }
+  if (!orig && row.origem && semAcento(row.origem) !== semAcento(dest)) orig = row.origem.toUpperCase();
+  return orig ? orig + ' → ' + dest : dest;
+}
 // UC01 · {0a.1.3.i} detalhe da rota: horários da paragem e rotas que passam nela.
 function sideStop() {
   const s = stopsById[S.stop]; const d = S.stopData;
@@ -58,7 +82,8 @@ function sideStop() {
   if (!d) return h + modelo('rotas/sideStop-3');
   const today = S.day === dayType();
   h += modelo('rotas/sideStop-4', { today });
-  for (const row of d.rows) {
+  const linhas = d.rows.slice().sort((a, b) => porNumero(a.route, b.route));   // por número de linha (2, 3, 9, 52, 98, 949)
+  for (const row of linhas) {
     const t = row.note ? modelo('rotas/t-1', { row }) : row.times === null ? modelo('rotas/t-2') : row.times.length ? modelo('rotas/t-3', { row }) : modelo('rotas/t-4');
     h += modelo('rotas/sideStop-5', { row, t });
   }
@@ -78,8 +103,17 @@ function sideDestino() {
   if (!r) return h + (GT.real ? modelo('rotas/sideDestino-1')
     : modelo('rotas/sideDestino-2'));
   if (r.notFound) return h + modelo('rotas/sideDestino-3');
+  if (S.dest.origem && S.dest.melhor) h += modelo('rotas/sideDestino-8', { b: S.dest.melhor });   // com origem: a melhor linha direta, passo a passo
   if (r.routes.length) {
-    h += modelo('rotas/sideDestino-4', { r });
+    if (!(S.dest.origem && S.dest.melhor)) h += modelo('rotas/sideDestino-4', { r });
+    else {   // com origem: as outras rotas ficam numa secção que abre e fecha, por ordem de distância à origem
+      const og = S.dest.origem.geo, dm = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
+      const rs = r.routes.filter(x => x.id !== S.dest.melhor.route.id).map(x => {
+        const st = ((routesById[x.id] || x).stops || []).map(id => stopsById[id]).filter(p => p && p.geo);
+        return { x, m: st.length ? Math.round(Math.min(...st.map(p => dm(og, p.geo))) / 10) * 10 : null };
+      }).sort((a, b) => (a.m == null ? 1e9 : a.m) - (b.m == null ? 1e9 : b.m));
+      h += modelo('rotas/sideDestino-9', { rs });
+    }
     h += modelo('rotas/sideDestino-5', { r });
     h += modelo('rotas/sideDestino-6');
   } else {

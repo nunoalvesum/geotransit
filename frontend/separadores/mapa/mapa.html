@@ -51,7 +51,7 @@
 <!-- /@@ -->
 
 <!-- @@ mapa/renderMapPage-5 -->
-<span class="mchip dark">Destino${S.dest.res && S.dest.res.place ? ': ' + esc(S.dest.res.place.name) : ''}</span>${S.dest.res && S.dest.res.region ? `<span class="mchip">${esc(regName(S.dest.res.region))}</span>` : ''}<span class="mchip">Sem transbordos</span>
+<span class="mchip dark">Destino${S.dest.res && S.dest.res.place ? ': ' + esc(String(S.dest.res.place.name).split(',')[0]) : ''}${S.dest.res ? '<button type="button" class="mchip-x" onclick="limparDestino()" aria-label="Fechar o destino" title="Fechar o destino">✕</button>' : ''}</span>${S.dest.res && S.dest.res.region ? `<span class="mchip">${esc(regName(S.dest.res.region))}</span>` : ''}
 <!-- /@@ -->
 
 <!-- @@ mapa/renderMapPage-6 -->

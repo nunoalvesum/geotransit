@@ -126,6 +126,12 @@
   get('consulta/lugares').then(l => { lugaresCache = l; }).catch(() => {});
   const vehCache = { key: '', at: 0, data: [] };
 
+  // linha que não circula no dia escolhido: diz em que dias circula nesta paragem (em vez de parecer um erro)
+  function soOutrosDias(o) {
+    const k = (o || []).slice().sort().join(',');
+    return ({ 'domingos,sabados': 'Só ao fim de semana', 'sabados': 'Só aos sábados', 'domingos': 'Só aos domingos', 'uteis': 'Só em dias úteis',
+      'sabados,uteis': 'Só em dias úteis e sábados', 'domingos,uteis': 'Só em dias úteis e domingos' })[k] || 'Não circula neste dia';
+  }
   const consulta = {
     async regiao(regionId) {             // UC01 passo 2
       const G = RG(regionId);
@@ -133,14 +139,14 @@
       const d = await loadRegion(regionId);
       const fresh = await get('consulta/regiao', { id: regionId, so: 'proximas' });   // próxima partida sempre atual
       const next = Object.fromEntries(fresh.routes.map(r => [r.id, r]));
-      const routes = d.routes.map(r => Object.assign({}, routesById[r.id], { next: (next[r.id] || {}).next, semServicoHoje: (next[r.id] || {}).semServicoHoje }));
+      const routes = d.routes.map(r => Object.assign({}, routesById[r.id], { next: (next[r.id] || {}).next, semServicoHoje: (next[r.id] || {}).semServicoHoje, soCircula: (next[r.id] || {}).soCircula }));
       const auths = D.authorities.filter(a => routes.some(r => r.authority === a.id));
       return { region: G, routes, authorities: auths, semServicoHoje: fresh.semServicoHoje, validade: fresh.validade };
     },
     async paragem(stopId, day) {         // UC01 passo 4
       const d = await get('consulta/paragem', { id: stopId, dia: day });
-      const rows = d.rows.map(r => ({ route: routesById[r.route] || { short: '?', color: '#5b646e', name: '' }, headsign: r.headsign, times: r.times,
-        note: r.headsign === 'Não circula neste dia' ? 'Não circula neste dia' : null }));
+      const rows = d.rows.map(r => ({ route: routesById[r.route] || { short: '?', color: '#5b646e', name: '' }, headsign: r.headsign, times: r.times, origem: r.origem,
+        note: r.headsign === 'Não circula neste dia' ? soOutrosDias(r.outrosDias) : null }));
       let notice = null;
       if (d.semServico) notice = `Nenhuma linha desta paragem tem horários válidos para ${d.date.split('-').reverse().join('-')}.` + (d.validade ? ` Os horários publicados no MAP são válidos até ${d.validade}.` : '');
       return { stop: stopsById[stopId], rows, day, notice };
@@ -150,10 +156,19 @@
       if (d.notFound) return { notFound: true };
       await loadRegion(d.region);
       const place = withXY(d.place);
-      const routes = d.routes.map(r => Object.assign({}, addRoute(r), { stopName: r.stopName, next: r.next }));
-      const res = { place, region: d.region, routes, chargers: d.chargers.map(withXY), parking: d.parking.map(withXY) };
+      const routes = d.routes.map(r => Object.assign({}, addRoute(r), { stopName: r.stopName, next: r.next, fromStop: r.fromStop, meters: r.meters }));
+      const res = { place, region: d.region, from: d.from, routes, chargers: d.chargers.map(withXY), parking: d.parking.map(withXY) };
       if (d.nearest) res.nearest = d.nearest.map(n => ({ stop: addStop(n.stop, d.region), meters: n.meters, routes: n.routes.map(id => routesById[id]).filter(Boolean) }));
       return res;
+    },
+    // Destino com origem (como as direções do Google Maps): a origem escrita, ou um ponto clicado no mapa (com a morada)
+    async lugar(qq, region) { const d = await get('consulta/lugar', { q: qq, regiao: region }); if (d.notFound) return null; if (d.place.region) await loadRegion(d.place.region); return withXY(d.place); },
+    async morada(geo) { const d = await get('consulta/morada', { lat: geo[0].toFixed(6), lng: geo[1].toFixed(6) }); return withXY(d.place); },
+    async rota(origem, qq, region) {     // melhor linha direta da origem ao destino: entrar, sair e a pé
+      const d = await get('consulta/perto', { lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region });
+      if (d.notFound || d.none) return null;
+      if (d.place.region) await loadRegion(d.place.region);
+      return { route: routesById[d.route], headsign: d.headsign, stop: addStop(d.stop, origem.region), destStop: addStop(d.destStop, d.place.region), meters: d.meters, next: d.next, arrive: d.arrive, destMeters: d.destMeters };
     },
     async pertoDeMim(me, qq, region) {   // UC03 passo 4 (+A2)
       if (!me) return { notFound: true };

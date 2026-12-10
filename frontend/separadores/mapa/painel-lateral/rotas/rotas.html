@@ -19,7 +19,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/rows-2 -->
-<li class="routerow${S.selRoute === r.id ? ' on' : ''}"><button class="rowbtn" data-route="${r.id}" aria-pressed="${S.selRoute === r.id}">${badge(r)}<span class="grow"><b style="font-weight:600">${esc(r.name)}</b><br><span class="muted">${esc(authName(r.authority))}</span></span><span class="time">${r.timetable ? (r.next || (r.semServicoHoje ? '<span class="muted">Sem serviço hoje</span>' : '—')) : '<span class="muted">Sem horários publicados</span>'}</span></button></li>
+<li class="routerow${S.selRoute === r.id ? ' on' : ''}"><button class="rowbtn" data-route="${r.id}" aria-pressed="${S.selRoute === r.id}">${badge(r)}<span class="grow"><b style="font-weight:600">${esc(r.name)}</b><br><span class="muted">${esc(authName(r.authority))}</span></span><span class="time">${r.timetable ? (r.next || (r.semServicoHoje ? `<span class="muted">${semServicoTexto(r)}</span>` : '—')) : '<span class="muted">Sem horários publicados</span>'}</span></button></li>
 <!-- /@@ -->
 
 <!-- @@ rotas/a3-1 -->
@@ -47,15 +47,15 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideRegion-7 -->
-<div class="sec grow"><button class="btn" data-act="veh-on">Ver veículos</button></div>
+<div class="sec"><button class="btn" data-act="veh-on">Ver veículos</button></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/h-2 -->
-<div class="sec"><button class="btn light small" data-act="stop-back" style="align-self:flex-start">← Paragens de ${esc(regName(s.region))}</button></div>
+<div class="sec"><button class="btn light small" data-act="stop-back" style="align-self:flex-start">← ${S.mode === 'destino' ? 'Voltar ao destino' : 'Paragens de ' + esc(regName(s.region))}</button></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideStop-1 -->
-<div class="sec"><span class="lbl" style="color:var(--muted)">Paragem</span><h1 class="h1">${esc(s.name)}</h1><div class="row" style="flex-wrap:wrap;gap:6px">${s.routes.map(id => badge(routesById[id])).join('')}</div></div>
+<div class="sec"><span class="lbl" style="color:var(--muted)">Paragem</span><h1 class="h1">${esc(s.name)}</h1><div class="row" style="flex-wrap:wrap;gap:6px">${s.routes.map(id => `<button class="linklike" data-selroute="${id}" title="Ver a linha no mapa" style="padding:0;border:0;background:none;cursor:pointer${S.selRoute && id !== S.selRoute ? ';opacity:.5' : ''}">${badge(routesById[id])}</button>`).join('')}</div></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideStop-2 -->
@@ -67,7 +67,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideStop-4 -->
-<table class="t"><caption class="lbl" style="text-align:left;padding-bottom:6px">${today ? 'Próximas partidas' : 'Primeiras partidas'}</caption><thead><tr><th>Linha</th><th>Sentido</th><th style="text-align:right">Horas</th></tr></thead><tbody>
+<table class="t"><caption class="lbl" style="text-align:left;padding-bottom:6px">${today ? 'Próximas partidas' : 'Primeiras partidas'}</caption><thead><tr><th style="padding-right:10px">Linha</th><th>Sentido</th><th style="text-align:right">Horas</th></tr></thead><tbody>
 <!-- /@@ -->
 
 <!-- @@ rotas/t-1 -->
@@ -87,7 +87,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideStop-5 -->
-<tr><td>${badge(row.route)}</td><td>${row.note ? '' : esc(row.headsign)}</td><td style="text-align:right">${t}</td></tr>
+<tr class="click" data-selroute="${row.route.id}" title="Ver a linha ${esc(row.route.short)} no mapa" style="cursor:pointer${S.selRoute && row.route.id !== S.selRoute ? ';opacity:.5' : ''}"><td>${badge(row.route)}</td><td>${row.note ? '' : esc(sentidoTexto(row))}</td><td style="text-align:right">${t}</td></tr>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideStop-6 -->
@@ -107,11 +107,20 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/h-3 -->
-<div class="sec">${tabs()}<form class="row" data-form="dest" style="align-items:flex-end"><label class="f" style="flex:1">Destino (paragem, localidade ou ponto de interesse)<input type="text" name="q" list="lugares" value="${esc(S.dest.q)}" placeholder="${GT.real ? 'Nome de uma paragem ou parque' : 'Ex.: Hospital de Braga'}" autocomplete="off"></label><button class="btn" style="width:auto">Procurar</button></form><datalist id="lugares">${consulta.lugares().map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+<div class="sec">${tabs()}<div class="chips">${D.regions.map(r => `<button type="button" class="chip" data-destcid="${r.id}" aria-pressed="${destCidade() === r.id}">${esc(r.name)}</button>`).join('')}</div>
+<form data-form="dest" class="destform"><span class="desttit">Para onde quer ir?</span>
+  <div class="destgrid">
+    <span class="destponto o" aria-hidden="true"></span><span class="destcaixa"><input type="text" name="o" value="${esc(S.dest.origem ? S.dest.origem.name : S.dest.oq || '')}" placeholder="${S.dest.marcar ? 'Clique no mapa para marcar a origem…' : 'Qual a sua origem?'}" autocomplete="off" aria-label="Origem">${S.dest.origem ? '<button type="button" class="destx" data-act="orig-limpar" aria-label="Tirar a origem" title="Tirar a origem">✕</button>' : ''}</span>
+    <div class="destacoes"><button type="button" class="btn light desticon${S.dest.marcar ? ' on' : ''}" data-act="orig-mapa" data-tip="Selecionar o ponto no mapa" aria-label="Selecionar o ponto no mapa" aria-pressed="${!!S.dest.marcar}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button><button type="button" class="btn light desticon" data-act="orig-gps" data-tip="Usar a minha localização atual" aria-label="Usar a minha localização atual"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
+    <span class="destponto d" aria-hidden="true"></span><span class="destcaixa"><input type="text" name="q" value="${esc(S.dest.q)}" placeholder="${GT.real ? 'Destino. Ex.: Sé de Braga, Guimarães, Hospital…' : 'Ex.: Hospital de Braga'}" autocomplete="off" aria-label="Destino">${S.dest.res ? '<button type="button" class="destx" onclick="limparDestino()" aria-label="Fechar o destino" title="Fechar o destino">✕</button>' : ''}</span>
+    <button class="btn destprocurar">Procurar</button>
+  </div>
+</form></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-1 -->
-<div class="sec" style="border:0"><p class="muted">Escreva o nome de uma paragem ou de um parque de estacionamento. Pode procurar em Braga, Barcelos, Famalicão e Guimarães.</p></div>
+<div class="sec" style="border:0"><span class="lbl" style="color:var(--muted)">Sugestões</span>
+  ${(() => { const g = SUGESTOES_DESTINO.find(x => x[0] === destCidade()); const cid = (D.regions.find(r => r.id === destCidade()) || {}).name || ''; return g ? `<ul class="list sugs">${g[1].map(([nome, q, tp], i) => { const [ab, tipo] = TIPO_SUGESTAO[tp], cor = CORES_PENTAGONO[i % 5]; return `<li class="routerow"><button type="button" class="rowbtn" data-sugestao="${esc(q)}"><span class="badge" style="background:color-mix(in srgb,${cor} 63%,var(--panel));color:var(--ink);min-width:42px;text-align:center">${ab}</span><span class="grow"><b style="font-weight:600">${esc(nome)}</b><br><span class="muted"><span>${esc(tipo)}</span> · ${esc(cid)}</span></span><span class="muted" aria-hidden="true">›</span></button></li>`; }).join('')}</ul>` : '<p class="muted">Ainda não há linhas com horários nesta cidade.</p>'; })()}</div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-2 -->
@@ -123,19 +132,19 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-4 -->
-<div class="sec"><h2 class="lbl">Rotas que passam no destino</h2><ul class="list">${r.routes.map(x => `<li>${badge(x)}<span class="grow"><b style="font-weight:600">${esc(x.name)}</b><br><span class="muted">${esc(authName(x.authority))} · paragem ${esc(x.stopName)}</span></span><span class="time">${x.timetable ? (x.next || '—') : '<span class="muted">Sem horários</span>'}</span></li>`).join('')}</ul><p class="muted">Só rotas diretas, sem transbordos.</p></div>
+<div class="sec fill"><h2 class="lbl">${r.from ? 'Rotas de ' + esc(regName(r.from)) + ' para o destino' : 'Rotas que passam no destino'}</h2><ul class="list">${r.routes.map(x => `<li class="routerow${S.selRoute === x.id ? ' on' : ''}"><button class="rowbtn" data-route="${x.id}" aria-pressed="${S.selRoute === x.id}">${badge(x)}<span class="grow"><b style="font-weight:600">${esc(x.name)}</b><br><span class="muted">${esc(authName(x.authority))} · ${x.fromStop ? 'apanhar em ' + esc(x.fromStop) + ' · sair em ' + esc(x.stopName) : 'paragem ' + esc(x.stopName)}${x.meters ? ' · a ' + (x.meters >= 1000 ? (x.meters / 1000).toFixed(1).replace('.', ',') + ' km' : x.meters + ' m') + ' do destino' : ''}</span></span><span class="time">${x.timetable ? (x.next || '—') : '<span class="muted">Sem horários</span>'}</span></button></li>`).join('')}</ul><p class="muted">Só rotas diretas, sem transbordos.</p></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-5 -->
-<div class="sec"><h2 class="lbl">Temas perto do destino</h2><p style="margin:0">Carregadores · ${r.chargers.length ? r.chargers.length + ' perto' : 'nenhum perto'}</p><p style="margin:0">Estacionamento · ${r.parking.length ? r.parking.length + ' perto' : (RG(r.region).parking || []).length ? 'nenhum perto' : '<span class="muted">Sem dados deste tema nesta região</span>'}</p></div>
+<div class="sec"><h2 class="lbl">Temas perto do destino</h2><div class="desttemas"><label class="row" style="gap:8px;margin:0"><input type="checkbox" data-desttema="carregadores" ${S.dest.temas.carregadores ? 'checked' : ''} ${r.chargers.length ? '' : 'disabled'}> Carregadores · ${r.chargers.length ? r.chargers.length + ' perto' : 'nenhum perto'}</label><label class="row" style="gap:8px;margin:0"><input type="checkbox" data-desttema="estacionamento" ${S.dest.temas.estacionamento ? 'checked' : ''} ${r.parking.length ? '' : 'disabled'}> Estacionamento · ${r.parking.length ? r.parking.length + ' perto' : (RG(r.region).parking || []).length ? 'nenhum perto' : '<span class="muted">Sem dados deste tema nesta região</span>'}</label></div></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-6 -->
-<div class="sec grow"><button class="btn" data-act="veh-on">Ver veículos</button></div>
+<div class="sec"><button class="btn" data-act="veh-on">Ver veículos</button></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-7 -->
-<div class="sec" style="border:0"><div class="note warn"><b>Nenhuma rota passa neste destino.</b> Estas são as paragens mais próximas com rotas.</div><ul class="list">${r.nearest.map(n => `<li><span class="grow"><b style="font-weight:600">${esc(n.stop.name)}</b><br><span class="muted">${n.meters} m do destino</span></span><span class="row" style="gap:4px">${n.routes.map(x => badge(x)).join('')}</span></li>`).join('')}</ul></div>
+<div class="sec" style="border:0"><div class="note warn"><b>${r.from ? 'Não há linhas diretas de ' + esc(regName(r.from)) + ' para este destino.' : 'Nenhuma rota passa neste destino.'}</b> Estas são as paragens mais próximas com rotas.</div><ul class="list">${r.nearest.map(n => `<li><span class="grow"><b style="font-weight:600">${esc(n.stop.name)}</b><br><span class="muted">${n.meters} m do destino</span></span><span class="row" style="gap:4px">${n.routes.map(x => badge(x)).join('')}</span></li>`).join('')}</ul></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/h-4 -->
@@ -151,7 +160,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sidePerto-3 -->
-<div class="sec"><label class="f">${GT.real ? 'Região' : 'Região da demonstração'}<select data-pregsel>${D.regions.filter(g => !GT.real || g.hasData).map(g => `<option value="${g.id}" ${g.id === P.region ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><p class="muted">${P.meLabel === 'Ponto de partida' ? 'Ponto de partida marcado no mapa.' : GT.real ? 'A sua localização, dada pelo dispositivo.' : `Posição de demonstração (centro de ${esc(regName(P.region))}).`}</p><form class="row" data-form="perto" style="align-items:flex-end"><label class="f" style="flex:1">Para onde vai?<input type="text" name="q" list="lugares" value="${esc(P.q)}" placeholder="${GT.real ? 'Nome de uma paragem ou parque' : 'Ex.: Hospital de Braga'}" autocomplete="off"></label><button class="btn" style="width:auto">Procurar</button></form><datalist id="lugares">${consulta.lugares(P.region).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+<div class="sec"><label class="f">${GT.real ? 'Região' : 'Região da demonstração'}<select data-pregsel>${D.regions.filter(g => !GT.real || g.hasData).map(g => `<option value="${g.id}" ${g.id === P.region ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><p class="muted">${P.meLabel === 'Ponto de partida' ? 'Ponto de partida marcado no mapa.' : GT.real ? 'A sua localização, dada pelo dispositivo.' : `Posição de demonstração (centro de ${esc(regName(P.region))}).`}</p><form class="row" data-form="perto" style="align-items:flex-end"><label class="f" style="flex:1">Para onde vai?<input type="text" name="q" value="${esc(P.q)}" placeholder="${GT.real ? 'Ex.: Sé de Braga, Guimarães, Hospital…' : 'Ex.: Hospital de Braga'}" autocomplete="off"></label><button class="btn" style="width:auto">Procurar</button></form></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sidePerto-4 -->
@@ -170,3 +179,20 @@
 <div class="sec grow"><p class="muted">A localização só é usada nesta consulta e não fica guardada.</p></div>
 <!-- /@@ -->
 
+
+<!-- @@ rotas/sideDestino-8 -->
+<div class="sec dsec melhor ${S.dest.melhorFechada ? '' : 'open'}"><button type="button" class="dtoggle" data-act="dest-melhor-toggle" aria-expanded="${!S.dest.melhorFechada}"><span class="lbl">Melhor opção a partir de ${esc(String(S.dest.origem.name).split(',')[0])}</span><span class="tchev" aria-hidden="true">▾</span></button>
+  <div class="dcorpo"><div class="dcin"><button type="button" class="dlinha" data-route="${b.route.id}" title="Ver esta linha no mapa">${badge(b.route)}<b style="font-weight:600">${esc(b.route.name)}</b></button>
+  <ol class="passos">
+    <li><b>${b.meters} m a pé</b> até à paragem <b>${esc(b.stop.name)}</b></li>
+    <li>Apanhar a <b>${esc(b.route.short)}</b> sentido ${esc(b.headsign)}${b.next ? ` · próxima às <b>${b.next}</b>` : ' · <span class="muted">sem mais partidas hoje</span>'}</li>
+    <li>Sair em <b>${esc(b.destStop.name)}</b>${b.arrive ? ` (chega às ${b.arrive})` : ''}</li>
+    ${b.destMeters > 30 ? `<li><b>${b.destMeters >= 1000 ? (b.destMeters / 1000).toFixed(1).replace('.', ',') + ' km' : b.destMeters + ' m'} a pé</b> até ao destino</li>` : ''}
+  </ol><button type="button" class="btn light small" data-route="${b.route.id}" style="align-self:flex-start">Ver esta linha no mapa</button></div></div></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-9 -->
+<div class="sec dsec outras ${S.dest.outrasAbertas ? 'open' : ''}"><button type="button" class="dtoggle" data-act="dest-outras-toggle" aria-expanded="${!!S.dest.outrasAbertas}"><span class="lbl">Ver outras rotas que passam no destino · ${rs.length}</span><span class="tchev" aria-hidden="true">▾</span></button>
+  <div class="dcorpo"><ul class="list">${rs.map(({ x, m }) => `<li class="routerow${S.selRoute === x.id ? ' on' : ''}"><button class="rowbtn" data-route="${x.id}" aria-pressed="${S.selRoute === x.id}">${badge(x)}<span class="grow"><b style="font-weight:600">${esc(x.name)}</b><br><span class="muted">${m == null ? '' : 'a ' + (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : m + ' m') + ' da origem · '}sair em ${esc(x.stopName)}</span></span><span class="time">${x.timetable ? (x.next || '—') : '<span class="muted">Sem horários</span>'}</span></button></li>`).join('')}</ul></div></div><div class="dspacer"></div>
+<!-- /@@ -->
+<!-- /@@ -->

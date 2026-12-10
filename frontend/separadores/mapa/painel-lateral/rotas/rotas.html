@@ -1,0 +1,172 @@
+<!-- @@ rotas/h-1 -->
+<div class="sec">${tabs()}${regionChips()}</div>
+<!-- /@@ -->
+
+<!-- @@ rotas/rows-1 -->
+<li class="routerow regrow" style="--rc:${col};--rt:${col === '#f5ad00' ? '#1b2026' : '#fffefb'}"><button class="rowbtn" data-region="${g.id}"><span class="badge regbadge">${ab}</span><span class="grow"><b style="font-weight:600">${esc(g.name)}</b><br><span class="muted">${n} rotas${a && a.name !== g.name ? ' · ' + esc(a.name) : ''}</span></span><span class="chev" aria-hidden="true">›</span></button></li>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideRegion-1 -->
+<div class="sec">${tabs()}</div><div class="sec fill"><h2 class="lbl">Regiões</h2><ul class="list reglist">${rows}</ul></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideRegion-2 -->
+<div class="sec"><p class="muted">A carregar…</p></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideRegion-3 -->
+<div class="sec" style="border:0"><h2 class="lbl">Rotas de ${esc(rd.region.name)}</h2><div class="note info"><b>Sem dados publicados.</b> Esta região ainda não tem dados publicados.</div></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/rows-2 -->
+<li class="routerow${S.selRoute === r.id ? ' on' : ''}"><button class="rowbtn" data-route="${r.id}" aria-pressed="${S.selRoute === r.id}">${badge(r)}<span class="grow"><b style="font-weight:600">${esc(r.name)}</b><br><span class="muted">${esc(authName(r.authority))}</span></span><span class="time">${r.timetable ? (r.next || (r.semServicoHoje ? '<span class="muted">Sem serviço hoje</span>' : '—')) : '<span class="muted">Sem horários publicados</span>'}</span></button></li>
+<!-- /@@ -->
+
+<!-- @@ rotas/a3-1 -->
+<li><span class="badge" style="background:none;border:1.5px dashed var(--muted);color:var(--muted)">—</span><span class="grow"><b style="font-weight:600">${esc(a.name)}</b><br><span class="muted">Sem dados publicados</span></span></li>
+<!-- /@@ -->
+
+<!-- @@ rotas/theme-1 -->
+<label class="chk"><input type="checkbox" data-theme="${k}" ${S.themes[k] ? 'checked' : ''}><span><b style="font-weight:600">${TH[k]}</b></span></label>
+<!-- /@@ -->
+
+<!-- @@ rotas/warn-1 -->
+<span class="err" style="color:#5c3700">⚠ ${TH[k]}: sem dados deste tema nesta região</span>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideRegion-4 -->
+<div class="sec" style="border:0;padding-bottom:0"><div class="note warn"><b>Hoje não há partidas.</b> Os horários publicados no MAP ${rd.validade ? `são válidos até ${esc(rd.validade)}` : 'não cobrem o dia de hoje'}.</div></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideRegion-5 -->
+<div class="sec fill routesec ${S.routesOpen === false ? 'closed' : ''}"><div class="row between"><h2 class="lbl">Rotas de ${esc(rd.region.name)} · próxima partida</h2><span class="muted">${shown.length} rotas<button class="routetoggle" data-act="routes-toggle" aria-expanded="${S.routesOpen !== false}" aria-label="Mostrar ou esconder as rotas"><span class="tchev" aria-hidden="true">▾</span></button></span></div>${chips ? `<div style="display:flex;flex-wrap:wrap;padding:6px 0 0">${chips}</div>` : ''}<ul class="list">${rows}${a3}</ul></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideRegion-6 -->
+<div class="sec themes ${S.themesOpen ? 'open' : ''}"><h2 class="lbl themehead"><button class="themetoggle" data-act="themes-toggle" aria-expanded="${!!S.themesOpen}"><span>Temas do MAP nesta região${nOn ? ` · ${nOn}` : ''}</span><span class="tchev" aria-hidden="true">▾</span></button><span class="themetitle">Temas do MAP nesta região</span></h2><div class="themerow">${theme('paragens')}${theme('carregadores')}${theme('estacionamento')}</div>${warn}<p class="muted">${esc(au.name)} · licença: ${esc(au.license)}</p>${S.themes.paragens ? '<p class="muted">Escolha uma paragem no mapa para ver os horários.</p>' : ''}</div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideRegion-7 -->
+<div class="sec grow"><button class="btn" data-act="veh-on">Ver veículos</button></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/h-2 -->
+<div class="sec"><button class="btn light small" data-act="stop-back" style="align-self:flex-start">← Paragens de ${esc(regName(s.region))}</button></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-1 -->
+<div class="sec"><span class="lbl" style="color:var(--muted)">Paragem</span><h1 class="h1">${esc(s.name)}</h1><div class="row" style="flex-wrap:wrap;gap:6px">${s.routes.map(id => badge(routesById[id])).join('')}</div></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-2 -->
+<div class="sec" style="border:0"><div class="seg tabs3" role="tablist" aria-label="Dia">${days.map(([k, l]) => `<button role="tab" data-day="${k}" aria-selected="${S.day === k}">${l}</button>`).join('')}</div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-3 -->
+<p class="muted">A carregar…</p></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-4 -->
+<table class="t"><caption class="lbl" style="text-align:left;padding-bottom:6px">${today ? 'Próximas partidas' : 'Primeiras partidas'}</caption><thead><tr><th>Linha</th><th>Sentido</th><th style="text-align:right">Horas</th></tr></thead><tbody>
+<!-- /@@ -->
+
+<!-- @@ rotas/t-1 -->
+<span class="muted">${esc(row.note)}</span>
+<!-- /@@ -->
+
+<!-- @@ rotas/t-2 -->
+<span class="muted">Sem horários publicados</span>
+<!-- /@@ -->
+
+<!-- @@ rotas/t-3 -->
+<span class="time">${row.times.join(' · ')}</span>
+<!-- /@@ -->
+
+<!-- @@ rotas/t-4 -->
+<span class="muted">Sem mais partidas hoje</span>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-5 -->
+<tr><td>${badge(row.route)}</td><td>${row.note ? '' : esc(row.headsign)}</td><td style="text-align:right">${t}</td></tr>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-6 -->
+</tbody></table>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-7 -->
+<div class="note warn">${esc(d.notice)}</div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-8 -->
+<p class="muted">Sem horários publicados: mostram-se só as paragens e o itinerário dessa linha.</p>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-9 -->
+</div><div class="sec grow"><p class="muted">Fonte: ${esc(GT.real ? [...new Set(s.routes.map(id => routesById[id] && routesById[id].authority).filter(Boolean))].map(authName).join(', ') : regionAuth(s.region).name)}, dados importados do MAP · licença ${esc(regionAuth(s.region).license)}</p></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/h-3 -->
+<div class="sec">${tabs()}<form class="row" data-form="dest" style="align-items:flex-end"><label class="f" style="flex:1">Destino (paragem, localidade ou ponto de interesse)<input type="text" name="q" list="lugares" value="${esc(S.dest.q)}" placeholder="${GT.real ? 'Nome de uma paragem ou parque' : 'Ex.: Hospital de Braga'}" autocomplete="off"></label><button class="btn" style="width:auto">Procurar</button></form><datalist id="lugares">${consulta.lugares().map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-1 -->
+<div class="sec" style="border:0"><p class="muted">Escreva o nome de uma paragem ou de um parque de estacionamento. Pode procurar em Braga, Barcelos, Famalicão e Guimarães.</p></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-2 -->
+<div class="sec" style="border:0"><p class="muted">Experimente «Hospital de Braga», «Termas Romanas» ou «Câmara Municipal (Guimarães)». Pode procurar em qualquer das cinco regiões.</p></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-3 -->
+<div class="sec" style="border:0"><div class="note info">Não encontrámos esse destino. Escreva o nome de uma paragem, localidade ou ponto de interesse.</div></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-4 -->
+<div class="sec"><h2 class="lbl">Rotas que passam no destino</h2><ul class="list">${r.routes.map(x => `<li>${badge(x)}<span class="grow"><b style="font-weight:600">${esc(x.name)}</b><br><span class="muted">${esc(authName(x.authority))} · paragem ${esc(x.stopName)}</span></span><span class="time">${x.timetable ? (x.next || '—') : '<span class="muted">Sem horários</span>'}</span></li>`).join('')}</ul><p class="muted">Só rotas diretas, sem transbordos.</p></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-5 -->
+<div class="sec"><h2 class="lbl">Temas perto do destino</h2><p style="margin:0">Carregadores · ${r.chargers.length ? r.chargers.length + ' perto' : 'nenhum perto'}</p><p style="margin:0">Estacionamento · ${r.parking.length ? r.parking.length + ' perto' : (RG(r.region).parking || []).length ? 'nenhum perto' : '<span class="muted">Sem dados deste tema nesta região</span>'}</p></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-6 -->
+<div class="sec grow"><button class="btn" data-act="veh-on">Ver veículos</button></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideDestino-7 -->
+<div class="sec" style="border:0"><div class="note warn"><b>Nenhuma rota passa neste destino.</b> Estas são as paragens mais próximas com rotas.</div><ul class="list">${r.nearest.map(n => `<li><span class="grow"><b style="font-weight:600">${esc(n.stop.name)}</b><br><span class="muted">${n.meters} m do destino</span></span><span class="row" style="gap:4px">${n.routes.map(x => badge(x)).join('')}</span></li>`).join('')}</ul></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/h-4 -->
+<div class="sec">${tabs()}</div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sidePerto-1 -->
+<div class="sec" style="border:0"><div class="card strong"><b style="font-family:var(--display);font-size:22px">Usar a sua localização?</b><p style="margin:0">Para encontrar a paragem mais próxima de si, o GeoTransit precisa da localização do dispositivo.</p><p class="muted">A localização só é usada nesta consulta e não fica guardada.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="loc-yes">Autorizar</button><button class="btn light" data-act="loc-no">Recusar</button></div></div></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sidePerto-2 -->
+<div class="sec" style="border:0"><div class="note info">Localização recusada. <b>Clique no mapa para marcar de onde parte</b>, ou use só o filtro por região e por destino.</div><button class="btn light" data-act="only-filter">Usar só região e destino</button></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sidePerto-3 -->
+<div class="sec"><label class="f">${GT.real ? 'Região' : 'Região da demonstração'}<select data-pregsel>${D.regions.filter(g => !GT.real || g.hasData).map(g => `<option value="${g.id}" ${g.id === P.region ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><p class="muted">${P.meLabel === 'Ponto de partida' ? 'Ponto de partida marcado no mapa.' : GT.real ? 'A sua localização, dada pelo dispositivo.' : `Posição de demonstração (centro de ${esc(regName(P.region))}).`}</p><form class="row" data-form="perto" style="align-items:flex-end"><label class="f" style="flex:1">Para onde vai?<input type="text" name="q" list="lugares" value="${esc(P.q)}" placeholder="${GT.real ? 'Nome de uma paragem ou parque' : 'Ex.: Hospital de Braga'}" autocomplete="off"></label><button class="btn" style="width:auto">Procurar</button></form><datalist id="lugares">${consulta.lugares(P.region).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sidePerto-4 -->
+<div class="sec"><div class="note info">Não encontrámos esse destino.</div></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sidePerto-5 -->
+<div class="sec"><div class="note warn"><b>Não há rota direta daqui para o destino.</b> O GeoTransit não calcula transbordos. Estas são as rotas que servem o destino.</div><ul class="list">${r.routes.map(x => `<li>${badge(x)}<span class="grow"><b style="font-weight:600">${esc(x.name)}</b></span></li>`).join('') || '<li class="muted">Nenhuma rota serve este destino.</li>'}</ul></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sidePerto-6 -->
+<div class="sec"><span class="lbl" style="color:var(--muted)">Entre aqui</span><h1 class="h1" style="font-size:34px">${esc(r.stop.name)}</h1><div class="row" style="flex-wrap:wrap;gap:14px">${badge(r.route)}<span>sentido <b>${esc(r.headsign)}</b></span></div><div class="row" style="gap:18px;flex-wrap:wrap"><span><b>${r.meters} m</b> a pé</span><span>Próxima partida <b style="font-family:var(--display);font-size:24px">${r.next || (r.route.timetable ? '—' : 'sem horários')}</b></span></div><p class="muted">Rota direta. A paragem fica antes do destino (${esc(r.destStop.name)}) e no sentido da rota.</p></div><div class="sec"><button class="btn" data-act="veh-on">Ver o autocarro</button></div>
+<!-- /@@ -->
+
+<!-- @@ rotas/sidePerto-7 -->
+<div class="sec grow"><p class="muted">A localização só é usada nesta consulta e não fica guardada.</p></div>
+<!-- /@@ -->
+

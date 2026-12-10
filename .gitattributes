@@ -1,0 +1,8 @@
+# scripts do Windows ficam com fim de linha do Windows
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+*.sh   text eol=lf
+*.jar  binary
+*.png  binary
+*.woff2 binary
+*.pdf  binary

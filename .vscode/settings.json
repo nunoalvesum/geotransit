@@ -1,0 +1,9 @@
+{
+  "java.project.referencedLibraries": [
+    "backend/ingestao/*.jar",
+    "backend/ingestao/lib/*.jar"
+  ],
+  "liveServer.settings.root": "/frontend",
+  "files.encoding": "utf8",
+  "editor.tabSize": 4
+}

@@ -1,0 +1,74 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "GeoTransit: servidor",
+      "detail": "Arranca a interface e os servidores em http://localhost:8080 (precisa do MySQL ligado)",
+      "type": "process",
+      "command": "java",
+      "args": [
+        "-Dfile.encoding=UTF-8",
+        "-Dstdout.encoding=UTF-8",
+        "-cp",
+        "${workspaceFolder}/backend/ingestao/*",
+        "backend/servidor/ServidorGeoTransit.java"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "GeoTransit: testar servidor",
+      "detail": "Chama cada servico com os dados reais e escreve backend/servidor/teste-servidor.txt",
+      "type": "process",
+      "command": "java",
+      "args": [
+        "-Dfile.encoding=UTF-8",
+        "-Dstdout.encoding=UTF-8",
+        "-cp",
+        "${workspaceFolder}/backend/ingestao/*",
+        "backend/servidor/ServidorGeoTransit.java",
+        "testar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "GeoTransit: arrancar Kafka",
+      "detail": "Arranca o Kafka (precisa de estar ligado para a ingestao)",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\backend\\arrancar-kafka.ps1"
+      ],
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "GeoTransit: ingestao uma vez",
+      "detail": "MAP -> Kafka -> validar -> base de dados (correr.ps1 uma-vez). O Kafka e o MySQL tem de estar ligados",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\backend\\ingestao\\correr.ps1",
+        "uma-vez"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\backend\\ingestao"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

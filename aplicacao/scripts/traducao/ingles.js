@@ -4,6 +4,19 @@
    Nomes próprios (paragens, rotas, localidades, pontos de interesse) ficam como estão. */
 (function () {
   const X = {
+    // dados reais (servidor)
+    'Hoje não há partidas.': 'No departures today.', 'Sem serviço hoje': 'No service today', 'Não circula neste dia': 'Does not run on this day',
+    'Nome de uma paragem ou parque': 'Name of a stop or car park', 'A sua localização, dada pelo dispositivo.': 'Your location, from the device.',
+    'Escreva o nome de uma paragem ou de um parque de estacionamento. Pode procurar em Braga, Barcelos, Famalicão e Guimarães.': 'Type the name of a stop or a car park. You can search in Braga, Barcelos, Famalicão and Guimarães.',
+    'não indicada no MAP': 'not stated in the MAP', 'expirou': 'expired', 'acaba em ≤ 15 dias': 'ends in ≤ 15 days',
+    'A sua posição fica fora do Pentágono Urbano: marque no mapa de onde parte.': 'Your position is outside the Urban Pentagon: mark on the map where you are starting from.',
+    'Não foi possível obter a localização: marque no mapa de onde parte.': 'Could not get your location: mark on the map where you are starting from.',
+    'A credencial não foi guardada: falta definir a chave de cifra no servidor.': 'The credential was not stored: the encryption key is not set on the server.',
+    'O MAP respondeu ao teste.': 'The MAP answered the test.', 'A fonte respondeu ao teste.': 'The source answered the test.',
+    'O MAP respondeu, mas não tem conjuntos de dados publicados por esta autoridade.': 'The MAP answered, but it has no datasets published by this authority.',
+    'A gestão de fontes só está aberta a partir do computador do servidor (falta a autenticação do gestor).': 'Source management is only open from the server computer (manager authentication is still missing).',
+    'O servidor não respondeu.': 'The server did not respond.',
+    'CIM do Ave': 'Ave Intermunicipal Community', 'CIM do Cávado': 'Cávado Intermunicipal Community',
     // cabeçalho e mapa
     'Pentágono Urbano': 'Urban Pentagon', 'Mapa': 'Map', 'Fontes de dados': 'Data sources', 'Fornecimentos': 'Supplies', 'Ajuda': 'Help',
     'Dados fictícios': 'Fictitious data', 'Esquema 45°': '45° diagram', 'Geográfico': 'Geographic',
@@ -122,6 +135,10 @@
     'Outra autoridade': 'Other authority', 'Esconder linhas': 'Hide lines', 'Mostrar linhas': 'Show lines', 'Fechar a barra lateral': 'Close the side panel', 'Abrir a barra lateral': 'Open the side panel', 'Regiões': 'Regions', 'próxima partida': 'next departure',
   };
   const R = [   // padrões com valores
+    [/^Os horários publicados no MAP são válidos até (.+)\.$/, (m, a) => `The timetables published in the MAP are valid until ${a}.`],
+    [/^Nenhuma linha desta paragem tem horários válidos para (\S+)\.(?: Os horários publicados no MAP são válidos até (.+)\.)?$/, (m, a, b) => `No line at this stop has valid timetables for ${a}.` + (b ? ` The timetables published in the MAP are valid until ${b}.` : '')],
+    [/^O MAP respondeu com o código (\d+)\.$/, (m, a) => `The MAP answered with code ${a}.`], [/^A fonte respondeu com o código (\d+)\.$/, (m, a) => `The source answered with code ${a}.`],
+    [/^A fonte não respondeu ao pedido de ligação \((.+)\)\.$/, (m, a) => `The source did not answer the connection request (${a}).`],
     [/^Região: (.+)$/, (m, a) => 'Region: ' + a], [/^Tema: (.+)$/, (m, a) => 'Theme: ' + t(a)], [/^Paragem: (.+)$/, (m, a) => 'Stop: ' + a], [/^Destino: (.+)$/, (m, a) => 'Destination: ' + a],
     [/^Rotas de (.+)$/, (m, a) => 'Routes in ' + a], [/^(\d+) rotas$/, (m, a) => a + ' routes'], [/^← Paragens de (.+)$/, (m, a) => '← Stops in ' + a],
     [/^licença:? (.+)$/, (m, a) => 'licence: ' + t(a)], [/^paragem (.+)$/, (m, a) => 'stop ' + a], [/^sentido (.+)$/, (m, a) => 'towards ' + a],
@@ -188,12 +205,12 @@
   });
   function set(l) {
     lang = l;
-    if (l === 'en') { walk(document.body); document.title = 'GeoTransit · Urban Pentagon (demo)';
+    if (l === 'en') { walk(document.body); document.title = 'GeoTransit · Urban Pentagon' + (window.GT && GT.real ? '' : ' (demo)');
       obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS }); }
     else {
       obs.disconnect();
       touched.forEach(n => { if (n.nodeType === 3) { if (origText.has(n)) n.nodeValue = origText.get(n); } else { const m = origAttr.get(n) || {}; for (const a in m) n.setAttribute(a, m[a]); origAttr.delete(n); } });
-      touched.clear(); document.title = 'GeoTransit · Pentágono Urbano (demonstração)';
+      touched.clear(); document.title = 'GeoTransit · Pentágono Urbano' + (window.GT && GT.real ? '' : ' (demonstração)');
     }
   }
   window.GTi18n = { set, t };

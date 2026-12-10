@@ -120,7 +120,9 @@
     if (!opts.region || opts.hideLines) return;
     const on = new Set(opts.routes || []);
     for (const r of D.routes.filter(r => !on.has(r.id) && r.region !== opts.region.id)) {
-      L.polyline(r.geo, { color: r.color, weight: 4, opacity: .8, className: 'gt-route' }).bindTooltip(`${regName(r.region)} · ${r.short} · ${r.name}`).addTo(ctxLyr);
+      const real = window.GT && GT.real;   // com dados reais há centenas de rotas: as das outras regiões ficam mais leves
+      if (!r.geo.length) continue;
+      L.polyline(r.geo, { color: r.color, weight: real ? 3 : 4, opacity: real ? (opts.highlight ? .1 : .3) : .8, className: 'gt-route' }).bindTooltip(`${regName(r.region)} · ${r.short} · ${r.name}`).addTo(ctxLyr);
     }
   }
   function drawGeo() {

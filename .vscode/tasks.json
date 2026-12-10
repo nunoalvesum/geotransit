@@ -1,0 +1,41 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "GeoTransit: servidor",
+      "detail": "Arranca a interface e os servidores em http://localhost:8080 (precisa do MySQL ligado)",
+      "type": "process",
+      "command": "java",
+      "args": [
+        "-Dfile.encoding=UTF-8",
+        "-Dstdout.encoding=UTF-8",
+        "-cp",
+        "${workspaceFolder}/dados/ingestao/*",
+        "servidores/ServidorGeoTransit.java"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "GeoTransit: testar servidor",
+      "detail": "Chama cada servico com os dados reais e escreve servidores/teste-servidor.txt",
+      "type": "process",
+      "command": "java",
+      "args": [
+        "-Dfile.encoding=UTF-8",
+        "-Dstdout.encoding=UTF-8",
+        "-cp",
+        "${workspaceFolder}/dados/ingestao/*",
+        "servidores/ServidorGeoTransit.java",
+        "testar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

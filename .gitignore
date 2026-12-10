@@ -16,3 +16,6 @@ _antigo/
 dados/verificar-*.bat
 dados/verificar-*.ps1
 dados/verificacao_*.txt
+
+# resultado do teste do servidor (cada um gera o seu)
+servidores/teste-servidor.txt

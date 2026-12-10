@@ -1,12 +1,21 @@
 # GeoTransit · Pentágono Urbano
 
-Projeto do Grupo 3 (ACSI/MEGSI 2026/27). O repositório tem duas partes separadas:
+Projeto do Grupo 3 (ACSI/MEGSI 2026/27). O repositório tem três partes:
 
 ```
 geotransit/
 ├─ aplicacao/   a interface que o utilizador vê (mapa, rotas, fontes de dados, fornecimentos, ajuda)
+├─ servidores/  servidores de consulta, gestão e suporte (Java): ligam a interface à base de dados
 └─ dados/       ingestão dos dados do MAP, Kafka e base de dados MySQL
 ```
+
+## Pôr tudo a funcionar com dados reais
+
+1. A base tem de ter dados: ingestão em `dados/` (guia em `dados/docs/`).
+2. Arrancar o servidor: duplo clique em `servidores/iniciar-servidor.bat`, ou no VS Code *Terminal → Run Task… → GeoTransit: servidor*.
+3. Abrir `http://localhost:8080`.
+
+Aberta pelo servidor, a interface usa os dados reais da base. Aberta diretamente (`aplicacao/index.html`), continua a ser a demonstração com dados fictícios. Detalhes e limites conhecidos em `servidores/LEIA-ME.md`.
 
 ## `aplicacao/` · interface
 
@@ -16,7 +25,7 @@ geotransit/
 | `scripts/casos-de-uso/` | Um ficheiro por caso de uso do M2: `uc01-rotas-por-regiao`, `uc01-procurar-destino`, `uc02-veiculos`, `uc03-perto-de-mim`, `uc04-ligar-fonte-de-dados`, `uc05-acompanhar-fornecimentos`, `uc06-ajuda-e-suporte`. |
 | `scripts/mapa/` | Pentágono inicial, página do mapa, painel lateral, controlos e desenho do mapa. |
 | `scripts/nucleo/` | Estado da aplicação, navegação e arranque. |
-| `scripts/servidores/servidores-simulados.js` | Simula os servidores de consulta, gestão e suporte do M2. **É o ficheiro a trocar pelas chamadas aos servidores reais em Java.** |
+| `scripts/servidores/` | `servidores-reais.js` liga a interface aos servidores Java; `servidores-simulados.js` é a demonstração com dados fictícios. |
 | `scripts/traducao/` | Tradução para inglês. |
 | `estilos/`, `imagens/`, `bibliotecas/` | Aspeto, símbolo do Pentágono Urbano, Leaflet e tipos de letra. |
 | `dados/dados-ficticios.js` | Dados fictícios da demonstração (gerados por `ferramentas/`). |

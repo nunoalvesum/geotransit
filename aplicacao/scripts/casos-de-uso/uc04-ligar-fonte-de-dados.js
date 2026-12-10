@@ -1,7 +1,7 @@
 /* GeoTransit · UC04 · Ligar uma fonte de dados (assistente) e lista de fontes ligadas.
    Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html. */
 // ======================= UC04 · Fontes de dados =======================
-const AUTHS = [...D.authorities.map(a => ({ id: a.id, name: a.name })), { id: 'barcelos', name: 'Município de Barcelos' }, { id: 'famalicao', name: 'Município de Famalicão' }, { id: 'guimaraes', name: 'Município de Guimarães' }, { id: 'viana', name: 'Município de Viana do Castelo' }];
+const AUTHS = GT.real ? D.authorities.map(a => ({ id: a.id, name: a.name })) : [...D.authorities.map(a => ({ id: a.id, name: a.name })), { id: 'barcelos', name: 'Município de Barcelos' }, { id: 'famalicao', name: 'Município de Famalicão' }, { id: 'guimaraes', name: 'Município de Guimarães' }, { id: 'viana', name: 'Município de Viana do Castelo' }];
 const authLabel = id => (AUTHS.find(a => a.id === id) || { name: authName(id) }).name;
 function steps(cur) { return `<ol class="steps" aria-label="Passos do assistente">${['Fonte e dados', 'Teste e amostra', 'Confirmar', 'Ativo'].map((n, i) => `<li class="${i + 1 < cur ? 'done' : i + 1 === cur ? 'cur' : ''}" ${i + 1 === cur ? 'aria-current="step"' : ''}>${i + 1} · ${n}${i + 1 < cur ? ' ✓' : ''}</li>`).join('')}</ol>`; }
 async function renderFontes() {
@@ -20,7 +20,7 @@ async function renderFontes() {
       <label class="f">Credencial<input type="password" name="secret" value="${esc(W.secret)}" autocomplete="off" ${err && err.field === 'secret' ? 'aria-invalid="true"' : ''}><span>Guardada cifrada. Não volta a ser mostrada.</span></label>
       <label class="f">Formato<select name="format"><option>GTFS-Realtime (a confirmar)</option></select></label>
       <label class="chk"><input type="checkbox" name="simulated" ${W.simulated ? 'checked' : ''} style="accent-color:var(--focus)"><span>Gateway simulado (protótipo): os dados ficam com o tipo «simulado»</span></label>`}
-      <p class="muted">Dica da demonstração: um endereço com «erro» simula uma fonte que não responde.</p>
+      ${GT.real ? '' : '<p class="muted">Dica da demonstração: um endereço com «erro» simula uma fonte que não responde.</p>'}
       <div class="row"><button class="btn" style="width:auto" ${W.testing ? 'disabled' : ''}>${W.testing ? 'A testar…' : 'Testar ligação →'}</button></div></form>`;
   } else if (W.step === 2 || W.step === 3) {
     const s = W.test.sample;
@@ -48,7 +48,7 @@ async function renderFontes() {
   pg.querySelectorAll('[data-wiz]').forEach(b => b.onclick = async () => {
     const a = b.dataset.wiz;
     if (a === 'back') { W.step = 1; W.test = null; }
-    if (a === 'confirm') { W.active = await gestao.ativar({ kind: W.kind, simulated: W.simulated, authorityId: W.authorityId }); W.step = 4; }   // UC04 passos 4–5
+    if (a === 'confirm') { W.active = await gestao.ativar({ kind: W.kind, simulated: W.simulated, authorityId: W.authorityId, url: W.url }); if (W.active.erro) { W.step = 3; W.active = null; renderFontes(); return; } W.step = 4; if (W.active.aviso) toast(W.active.aviso); }   // UC04 passos 4–5
     if (a === 'again') Object.assign(W, { step: 1, test: null, url: '', secret: '', simulated: false, active: null });
     renderFontes();
   });

@@ -23,7 +23,12 @@ function bindSide() {
     'veh-off': () => { S.vehOn = false; S.veh = null; renderMapPage(); },
     'veh-unsel': () => { S.veh = null; renderSide(); GTMap.vehicles(S.vehicles, null); },
     'stop-back': () => { S.stop = null; renderMapPage(); },
-    'loc-yes': () => { const c = stopsById[RG(S.perto.region).centerStop]; S.perto.me = [Math.round(c.x - 15), Math.round(c.y - 30)]; S.perto.meLabel = 'Está aqui'; S.perto.phase = 'ready'; renderMapPage(); GTMap.fit(); },   // UC03 passo 3
+    'loc-yes': async () => {
+      if (GT.real) {                      // UC03 passo 3 com a localização verdadeira (A1: recusada ou fora da zona -> marcar no mapa)
+        const p = await GT.localizar();
+        if (!p || p.longe) { S.perto.phase = 'marking'; toast(p ? 'A sua posição fica fora do Pentágono Urbano: marque no mapa de onde parte.' : 'Não foi possível obter a localização: marque no mapa de onde parte.'); renderMapPage(); GTMap.fit(); return; }
+        Object.assign(S.perto, { region: p.region, me: p.xy, meLabel: 'Está aqui', phase: 'ready' }); await GT.loadRegion(p.region); renderMapPage(); GTMap.fit(); return;
+      } const c = stopsById[RG(S.perto.region).centerStop]; S.perto.me = [Math.round(c.x - 15), Math.round(c.y - 30)]; S.perto.meLabel = 'Está aqui'; S.perto.phase = 'ready'; renderMapPage(); GTMap.fit(); },   // UC03 passo 3
     'routes-toggle': () => { S.routesOpen = S.routesOpen === false; renderSide(); },
     'themes-toggle': () => { S.themesOpen = !S.themesOpen; renderSide(); },
     'loc-no': () => { S.perto.phase = 'marking'; renderMapPage(); },                                                       // UC03 A1
@@ -33,7 +38,7 @@ function bindSide() {
   const fd = side.querySelector('[data-form=dest]');
   if (fd) fd.onsubmit = async e => { e.preventDefault(); S.dest.q = fd.q.value; S.dest.res = await consulta.destino(S.dest.q); S.stop = null; renderMapPage(); GTMap.fit(); };
   const ps = side.querySelector('[data-pregsel]');
-  if (ps) ps.onchange = () => { S.perto.region = ps.value; S.perto.res = null; act['loc-yes'](); };
+  if (ps) ps.onchange = () => { S.perto.region = ps.value; S.perto.res = null; if (GT.real) { renderMapPage(); GTMap.fit(); } else act['loc-yes'](); };
   const fp = side.querySelector('[data-form=perto]');
   if (fp) fp.onsubmit = async e => { e.preventDefault(); S.perto.q = fp.q.value; S.perto.res = await consulta.pertoDeMim(S.perto.me, S.perto.q, S.perto.region); renderMapPage(); };
 }

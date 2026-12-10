@@ -9,7 +9,9 @@ function mapRegion() {
 }
 function mapRoutes() {
   if (S.mode === 'regiao') return regionRouteIds();
-  const g = mapRegion(); return g ? D.routes.filter(r => r.region === g).map(r => r.id) : [];
+  const g = mapRegion(); const ids = g ? D.routes.filter(r => r.region === g || (r.regions || []).includes(g)).map(r => r.id) : [];
+  const extra = S.mode === 'destino' && S.dest.res && S.dest.res.routes ? S.dest.res.routes.map(r => r.id) : S.mode === 'perto' && S.perto.res && S.perto.res.route ? [S.perto.res.route.id] : [];
+  return [...new Set([...ids, ...extra])];
 }
 function filteredRouteIds() {        // "rotas filtradas" (UC02)
   if (S.mode === 'destino' && S.dest.res && S.dest.res.routes.length) return S.dest.res.routes.map(r => r.id);
@@ -18,6 +20,7 @@ function filteredRouteIds() {        // "rotas filtradas" (UC02)
 }
 function renderMapPage() {
   const stage = $('#stage');
+  if (GT.real) { const g = mapRegion(), G = g && RG(g); if (G && G.hasData && !G.loaded) GT.loadRegion(g).then(() => { renderMapPage(); GTMap.fit(); }).catch(() => {}); }   // dados reais: a região vem do servidor
   if (S.view === 'pentagon' && S.mode === 'regiao') { stage.classList.add('pentagon'); setTimeout(pentBackground, 0); }
   const chips = [];
   if (S.view === 'pentagon' && S.mode === 'regiao') chips.push('<span class="mchip dark">Toda a região</span>');

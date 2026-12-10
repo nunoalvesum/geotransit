@@ -458,3 +458,6 @@ body.sideclosed .floattop{max-width:calc((100vw - 80px) / .8)}
   .routesec .routetoggle{padding:0 0 0 8px;color:var(--ink)}
   .routesec .tchev{font-size:16px}
 }
+
+/* dados reais (servidor): não há Esquema 45° para os dados do MAP, fica só o mapa geográfico */
+.dados-reais #styleseg{display:none}

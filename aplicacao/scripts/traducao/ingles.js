@@ -137,6 +137,7 @@
   const R = [   // padrões com valores
     [/^Os horários publicados no MAP são válidos até (.+)\.$/, (m, a) => `The timetables published in the MAP are valid until ${a}.`],
     [/^Nenhuma linha desta paragem tem horários válidos para (\S+)\.(?: Os horários publicados no MAP são válidos até (.+)\.)?$/, (m, a, b) => `No line at this stop has valid timetables for ${a}.` + (b ? ` The timetables published in the MAP are valid until ${b}.` : '')],
+    [/^Linha (.+) escolhida: só as paragens dela e os carregadores e o estacionamento a menos de 300 m\.$/, (m, a) => `Line ${a} selected: only its stops, and chargers and parking within 300 m.`],
     [/^O MAP respondeu com o código (\d+)\.$/, (m, a) => `The MAP answered with code ${a}.`], [/^A fonte respondeu com o código (\d+)\.$/, (m, a) => `The source answered with code ${a}.`],
     [/^A fonte não respondeu ao pedido de ligação \((.+)\)\.$/, (m, a) => `The source did not answer the connection request (${a}).`],
     [/^Região: (.+)$/, (m, a) => 'Region: ' + a], [/^Tema: (.+)$/, (m, a) => 'Theme: ' + t(a)], [/^Paragem: (.+)$/, (m, a) => 'Stop: ' + a], [/^Destino: (.+)$/, (m, a) => 'Destination: ' + a],

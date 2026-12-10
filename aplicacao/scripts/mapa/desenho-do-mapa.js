@@ -82,7 +82,7 @@
     for (const [sid, r] of ends) { const s = stopsById[sid]; h += `<circle class="gt-deco" cx="${s.x}" cy="${s.y}" r="6.5" fill="#fffefb" stroke="${r.color}" stroke-width="3.2" opacity="${op(r.id)}" pointer-events="none"/>`; }
     // paragens (tema Paragens)
     if (o.showStops) {
-      const shown = D.stops.filter(s => s.routes.some(id => on.has(id)));
+      const shown = D.stops.filter(s => o.stopRoute ? s.routes.includes(o.stopRoute) : s.routes.some(id => on.has(id)));   // linha escolhida: só as paragens dela
       for (const s of shown) {
         const hub = s.id.includes(':H_'); const sel = o.selectedStop === s.id;
         const dim = hi && !s.routes.some(id => hi.has(id));
@@ -242,7 +242,7 @@
       L.polyline(r.geo, { color: '#fffefb', weight: 8, opacity: dim ? .2 : .9, className: 'gt-route' }).on('click', ir).addTo(lyr);
       L.polyline(r.geo, { color: r.color, weight: 5, opacity: dim ? .2 : 1, className: 'gt-route' }).bindTooltip(`${r.short} · ${r.name}`).on('click', ir).addTo(lyr);
     }
-    if (o.showStops) for (const s of D.stops.filter(s => s.routes.some(id => on.has(id)))) {
+    if (o.showStops) for (const s of D.stops.filter(s => o.stopRoute ? s.routes.includes(o.stopRoute) : s.routes.some(id => on.has(id)))) {   // linha escolhida: só as paragens dela
       const c = L.circleMarker(s.geo, { radius: s.id.includes(':H_') ? 7 : 4.5, color: '#1b2026', weight: 2, fillColor: '#fffefb', fillOpacity: 1, className: 'gt-paragens' }).bindTooltip(s.name).addTo(lyr);
       c.on('click', e => { L.DomEvent.stopPropagation(e); o.onStop && o.onStop(s.id); });
       if (o.selectedStop === s.id) L.circleMarker(s.geo, { radius: 16, color: '#0b6bcb', weight: 3, fill: false }).addTo(lyr);

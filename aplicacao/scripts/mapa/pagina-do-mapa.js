@@ -18,6 +18,16 @@ function filteredRouteIds() {        // "rotas filtradas" (UC02)
   if (S.mode === 'perto' && S.perto.res && S.perto.res.route) return [S.perto.res.route.id];
   return mapRoutes();
 }
+// carregadores e estacionamento a menos de 300 m (~4 min a pé) de alguma paragem da linha
+const PERTO_DA_LINHA_M = 300, pertoCache = new Map();
+function pertoDaLinha(routeId, pontos) {
+  if (!pontos || !pontos.length) return pontos || [];
+  const k = routeId + '|' + pontos.length + '|' + (pontos[0].name || ''); if (pertoCache.has(k)) return pertoCache.get(k);
+  const ps = D.stops.filter(s => s.routes.includes(routeId) && s.geo).map(s => s.geo);
+  const m = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
+  const r = pontos.filter(p => p.geo && ps.some(s => m(s, p.geo) <= PERTO_DA_LINHA_M));
+  pertoCache.set(k, r); return r;
+}
 function renderMapPage() {
   const stage = $('#stage');
   if (GT.real) { const g = mapRegion(), G = g && RG(g); if (G && G.hasData && !G.loaded) GT.loadRegion(g).then(() => { renderMapPage(); GTMap.fit(); }).catch(() => {}); }   // dados reais: a região vem do servidor
@@ -48,6 +58,10 @@ function renderMapPage() {
       const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(S.vehicles, S.veh); } };
   if (S.selRoute) o.highlight = [S.selRoute];
+  if (S.mode === 'regiao' && S.selRoute && !S.stop) {   // linha escolhida: os temas mostram só o que é dessa linha
+    o.stopRoute = S.selRoute;
+    o.chargers = pertoDaLinha(S.selRoute, o.chargers); o.parking = pertoDaLinha(S.selRoute, o.parking);
+  }
   if (S.stop) o.highlight = stopsById[S.stop].routes;
   if (S.mode === 'destino' && S.dest.res && S.dest.res.place) {
     o.markers.dest = S.dest.res.place;

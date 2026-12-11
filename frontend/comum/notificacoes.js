@@ -74,9 +74,14 @@ const GTPush = (() => {
   async function teste() {
     const reg = await registo(); const sub = reg && await reg.pushManager.getSubscription();
     if (!sub) return { ok: false, erro: 'Este aparelho não está inscrito.' };
-    const r = await fetch('/api/push/teste', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => null);
+    const pedir = () => fetch('/api/push/teste', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => null);
+    let r = await pedir();
+    // a base de produção vem dentro da imagem: depois de cada publicação o servidor esquece as inscrições. Reinscreve e tenta de novo
+    if (r && r.status === 404) { await enviar(sub); r = await pedir(); }
     const j = r ? await r.json().catch(() => ({})) : {};
-    return r && r.ok && j.ok ? { ok: true } : { ok: false, erro: j.erro || 'O aviso não saiu. Tente outra vez.' };
+    if (r && r.ok && j.ok) return { ok: true };
+    if (!r || r.status >= 502) return { ok: false, erro: 'O servidor está a arrancar. Tente daqui a um minuto.' };
+    return { ok: false, erro: j.erro || 'O aviso não saiu. Tente outra vez.' };
   }
   // ao abrir: se já há permissão, volta a enviar a subscrição sem perguntar
   async function sincronizar() {

@@ -28,7 +28,7 @@
 <div class="card strong"><div class="row"><span style="width:22px;height:22px;border-radius:50%;background:var(--ok);display:inline-block"></span><h2 class="lbl">Ligação de teste resultou · ${esc(authLabel(W.authorityId))}</h2></div>
       ${s.datasets ? `<p style="margin:0">Conjuntos encontrados no MAP:</p><ul style="margin:0">${s.datasets.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : `<div class="stats"><div class="stat"><b>${s.vehicles}</b><span class="muted">veículos ativos</span></div><div class="stat"><b>${s.trips}</b><span class="muted">viagens reconhecidas</span></div></div>`}</div>
       <div class="card"><h2 class="lbl">3 · Confirmar a ativação</h2><p style="margin:0">Depois de ativado, o fornecimento fica no estado «a atualizar» e o sistema ${W.kind === 'MAP' ? 'importa os dados periodicamente' : 'recebe as posições'}, valida-os e vigia o fornecimento sozinho.</p></div>
-      <div class="row"><button class="btn light" style="width:auto" data-wiz="back">← Corrigir dados</button><button class="btn" style="width:auto" data-wiz="confirm">Confirmar ativação</button></div>
+      <div class="row"><button class="btn light" style="width:auto" data-wiz="back">← Corrigir dados</button><button class="btn" style="width:auto" data-wiz="confirm" data-haptic>Confirmar ativação</button></div>
 <!-- /@@ -->
 
 <!-- @@ fontes-de-dados/renderFontes-4 -->
@@ -37,7 +37,7 @@
 <!-- /@@ -->
 
 <!-- @@ fontes-de-dados/aside-1 -->
-<h2 class="lbl">Fontes ligadas</h2><ul class="list">${list.map(s => `<li><span class="grow"><b style="font-weight:600">${esc(s.kind)} · ${esc(s.authorityName)}</b><br><span class="muted">${esc(s.state)}${s.isNew ? ' · novo' : ''}</span></span>${s.state === 'desligado' ? `<button class="btn light small" data-on="${s.id}">Ligar</button>` : `<button class="btn light small" data-off="${s.id}">Desligar</button>`}</li>`).join('')}</ul><p class="muted">Ao desligar, a rede passa a mostrar só dados planeados, assinalados como tal.</p>
+<h2 class="lbl">Fontes ligadas</h2><ul class="list">${list.map(s => `<li><span class="grow"><b style="font-weight:600">${esc(s.kind)} · ${esc(s.authorityName)}</b><br><span class="muted">${esc(s.state)}${s.isNew ? ' · novo' : ''}</span></span>${s.state === 'desligado' ? `<button class="btn light small" data-on="${s.id}" data-haptic>Ligar</button>` : `<button class="btn light small" data-off="${s.id}" data-haptic>Desligar</button>`}</li>`).join('')}</ul><p class="muted">Ao desligar, a rede passa a mostrar só dados planeados, assinalados como tal.</p>
 <!-- /@@ -->
 
 <!-- @@ fontes-de-dados/renderFontes-5 -->

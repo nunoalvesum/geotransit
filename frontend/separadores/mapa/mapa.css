@@ -138,3 +138,8 @@ body.sideclosed .sidetoggle{right:0}
 .leaflet-tooltip.gt-tip-lenta{animation:gttiplenta .15s .5s both}
 @keyframes gttiplenta{from{opacity:0}to{opacity:.95}}
 .gt-pin.fixo{animation:none}
+/* legendas da origem, entrada e saída: pequenas (o nome do destino fica como está) */
+.leaflet-tooltip.gt-leg{font-size:10px;line-height:1.15;padding:1px 5px}
+
+/* sem o estilo iOS, o botão da localização fica só com o ícone, como antes */
+.zmetxt{display:none}

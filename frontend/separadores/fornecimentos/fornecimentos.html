@@ -15,22 +15,32 @@
 <!-- /@@ -->
 
 <!-- @@ fornecimentos/main-1 -->
-<div class="row between" style="flex-wrap:wrap;align-items:flex-end"><div><span class="lbl" style="color:var(--muted)">Pentágono Urbano · Fornecimentos</span><h1 class="h1" style="font-size:44px">Estão os dados a chegar?</h1></div>
+<div class="row between" style="flex-wrap:wrap;align-items:flex-end"><div><span class="lbl" style="color:var(--muted)">Pentágono Urbano · Fornecimentos</span><h1 class="h1" style="font-size:44px">Estão os dados a chegar?</h1><p class="sub">Cada autoridade envia ao GeoTransit os horários (vindos do MAP) e as posições dos autocarros (vindas de um gateway). A cada um destes envios chamamos fornecimento.</p></div>
     <label class="f" style="min-width:240px">Autoridade<select id="supfilter"><option value="todas">Todas as autoridades</option>${D.authorities.map(a => `<option value="${a.id}" ${U.filter === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label></div>
-    <div class="stats">${['a atualizar', 'desatualizado', 'sem ligação', 'desligado'].map(k => `<div class="stat"><span class="st" style="font-weight:600">${ST[k]}${k[0].toUpperCase() + k.slice(1)}</span><b>${count(k)}</b></div>`).join('')}</div>
+    <div class="stats">${['a atualizar', 'desatualizado', 'sem ligação', 'desligado'].map(k => `<div class="stat"><span class="st" style="font-weight:600">${ST[k]}${k[0].toUpperCase() + k.slice(1)}</span><b>${count(k)}</b><small class="statdesc">${{ 'a atualizar': 'Os dados estão a chegar.', 'desatualizado': 'Ligado, mas sem dados novos há algum tempo.', 'sem ligação': 'Não conseguimos falar com a fonte.', 'desligado': 'Foi desligado. O mapa usa só os horários.' }[k]}</small></div>`).join('')}</div>
     <div class="tablebox"><table><thead><tr><th>Fornecimento</th><th>Autoridade</th><th>Estado</th><th>Última atualização</th><th>Validade dos horários</th></tr></thead><tbody>
-    ${list.map(s => `<tr class="click ${s.id === U.sel ? 'sel' : ''}" data-sup="${s.id}" tabindex="0"><td data-label="Fornecimento">${esc(s.kind)}${s.simulated ? ' <span class="badge" style="background:#0b6bcb;font-size:11px;min-width:0;padding:1px 6px">SIMULADO</span>' : ''}</td><td data-label="Autoridade">${esc(s.authorityName)}</td><td data-label="Estado"><span class="st">${ST[s.state]}${esc(s.state)}</span></td><td data-label="Última atualização">${s.kind.startsWith('Gateway') ? (s.state === 'desligado' ? '—' : 'há ' + Math.round((Date.now() - s.lastSeen) / 1000) + ' s') : esc(s.last)}</td><td data-label="Validade dos horários">${s.validityWarn ? `<span class="st" style="color:#5c3700;font-weight:600">⚠ ${esc(s.validity)} · ${esc(s.validityNote || 'acaba em ≤ 15 dias')}</span>` : esc(s.validity || '—')}</td></tr>`).join('')}
-    </tbody></table></div><p class="muted">O sistema apenas regista. As sanções aos operadores cabem à autoridade.</p>
+    ${list.map(s => `<tr class="click ${s.id === U.sel ? 'sel' : ''}" data-sup="${s.id}" tabindex="0"><td data-label="Fornecimento">${esc(s.kind)} <span class="muted kinddesc">${s.kind.startsWith('Gateway') ? 'posições' : 'horários'}</span>${s.simulated ? ' <span class="badge" style="background:#0b6bcb;font-size:11px;min-width:0;padding:1px 6px">SIMULADO</span>' : ''}</td><td data-label="Autoridade">${esc(s.authorityName)}</td><td data-label="Estado"><span class="st">${ST[s.state]}${esc(s.state)}</span></td><td data-label="Última atualização">${s.kind.startsWith('Gateway') ? (s.state === 'desligado' ? '—' : 'há ' + Math.round((Date.now() - s.lastSeen) / 1000) + ' s') : esc(s.last)}</td><td data-label="Validade dos horários">${s.validityWarn ? `<span class="st" style="color:#5c3700;font-weight:600">⚠ ${esc(s.validity)} · ${esc(s.validityNote || 'acaba em ≤ 15 dias')}</span>` : esc(s.validity || '—')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <details class="glossario" ${U.gloss ? 'open' : ''}><summary>O que quer dizer cada termo?</summary><dl>
+      <dt>Fornecimento</dt><dd>Os dados que uma autoridade envia ao GeoTransit: os horários, ou as posições dos autocarros.</dd>
+      <dt>MAP</dt><dd>O portal de dados do Pentágono Urbano (Minho Access Point). É de lá que vêm os horários, as linhas e as paragens.</dd>
+      <dt>Gateway</dt><dd>A ligação de um operador que envia, em tempo real, onde estão os autocarros.</dd>
+      <dt>Última atualização</dt><dd>Quando chegaram os últimos dados válidos.</dd>
+      <dt>Validade dos horários</dt><dd>Até quando valem os horários publicados. Aparece ⚠ quando faltam 15 dias ou menos.</dd>
+      <dt>Último erro</dt><dd>O motivo da última falha e, quando há, o ficheiro, a linha e o campo onde está o problema.</dd>
+      <dt>Novo teste de ligação</dt><dd>Tenta falar outra vez com a fonte, agora, e diz se respondeu.</dd>
+    </dl></details>
+    <p class="muted">O sistema apenas regista. As sanções aos operadores cabem à autoridade.</p>
 <!-- /@@ -->
 
 <!-- @@ fornecimentos/renderFornecimentos-1 -->
-<h2 class="lbl">Fornecimentos com problemas</h2><p style="margin:0">Filtre pela autoridade e escolha um fornecimento na tabela para ver o último erro.</p>${all.filter(s => s.state !== 'a atualizar' || s.lastError).map(s => `<button class="btn light" data-pick="${s.id}">${esc(s.kind)} · ${esc(s.authorityName)} · ${esc(s.state)}</button>`).join('')}
+<h2 class="lbl">Fornecimentos com problemas</h2><p style="margin:0">Filtre pela autoridade e escolha um fornecimento na tabela para ver o último erro.</p>${list.filter(s => s.state !== 'a atualizar' || s.lastError).map(s => `<button class="btn light" data-pick="${s.id}">${esc(s.kind)} · ${esc(s.authorityName)} · ${esc(s.state)}</button>`).join('')}
 <!-- /@@ -->
 
 <!-- @@ fornecimentos/renderFornecimentos-2 -->
 <span class="lbl" style="color:var(--muted)">Fornecimento</span><h2 style="margin:0;font-family:var(--display);font-size:28px;line-height:1.05">${esc(sel.kind)} · ${esc(sel.authorityName)}</h2><p class="st">${ST[sel.state]}<b>${esc(sel.state)}</b></p>
-      <h3 class="lbl" style="margin-top:6px">Último erro</h3>${e ? `<dl class="kv" style="grid-template-columns:80px 1fr">${e.when ? `<dt>Quando</dt><dd>${esc(e.when)}</dd>` : ''}${e.file ? `<dt>Ficheiro</dt><dd><code>${esc(e.file)}</code></dd><dt>Linha</dt><dd>${e.line}</dd><dt>Campo</dt><dd><code>${esc(e.field)}</code></dd>` : ''}<dt>Motivo</dt><dd>${esc(e.reason)}</dd></dl>` : `<p class="muted">${sel.state === 'desatualizado' ? 'Ligado, mas sem dados válidos há mais de 60 s.' : 'Sem erros registados.'}</p>`}
-      <button class="btn" data-retest="${sel.id}">Pedir novo teste de ligação</button>${U.retest ? `<div class="note ${U.retest.ok ? 'ok' : 'bad'}">${esc(U.retest.reason)}</div>` : ''}
+      <h3 class="lbl" style="margin-top:6px">Último erro</h3><p class="muted" style="margin:0">O que correu mal da última vez que os dados chegaram.</p>${e ? `<dl class="kv" style="grid-template-columns:96px 1fr">${e.when ? `<dt>Quando</dt><dd>${esc(e.when)}</dd>` : ''}${e.file ? `<dt>Ficheiro</dt><dd><code>${esc(e.file)}</code></dd>` : ''}${e.line ? `<dt>Linha</dt><dd>${esc(e.line)}</dd>` : ''}${e.field ? `<dt>Campo</dt><dd><code>${esc(e.field)}</code></dd>` : ''}${e.value ? `<dt>Valor</dt><dd><code>${esc(e.value)}</code></dd>` : ''}<dt>Motivo</dt><dd>${esc(e.reason)}</dd>${e.count > 1 ? `<dt>Ocorrências</dt><dd>${e.count} <span>linhas com o mesmo problema</span></dd>` : ''}</dl>` : `<p class="muted">${sel.state === 'desatualizado' ? 'Ligado, mas sem dados válidos há mais de 60 s.' : 'Sem erros registados.'}</p>`}
+      <button class="btn" data-retest="${sel.id}" data-haptic>Pedir novo teste de ligação</button><p class="muted" style="margin:-4px 0 0">Tenta falar outra vez com a fonte e diz se respondeu.</p>${U.retest ? `<div class="note ${U.retest.ok ? 'ok' : 'bad'}">${esc(U.retest.reason)}${U.retest.sample ? (U.retest.sample.datasets ? `<p style="margin:8px 0 0">${sel.kind === 'MAP' ? 'Conjuntos encontrados no MAP:' : 'Resposta da fonte:'}</p><ul style="margin:4px 0 0">${U.retest.sample.datasets.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : `<p style="margin:8px 0 0">${U.retest.sample.vehicles} veículos ativos · ${U.retest.sample.trips} viagens reconhecidas</p>`) : ''}</div>` : ''}
       ${sel.id === 'gw-sim' ? `<div class="note info" style="display:flex;flex-direction:column;gap:8px"><b>Teste da vigilância (FUN-06)</b><span>Pare o envio do gateway simulado: ao fim de 60 s fica «desatualizado» e os veículos simulados passam a planeados no mapa.</span>${sel.sending ? '<button class="btn light small" data-stopsend="gw-sim">Parar envio</button>' : `<span>Envio parado há ${Math.round((Date.now() - (sel.stoppedAt || Date.now())) / 1000)} s.</span><button class="btn light small" data-resume="gw-sim">Retomar envio</button>`}</div>` : ''}
       <button class="btn light small" data-pick="" style="align-self:flex-start">← Todos</button>
 <!-- /@@ -->
@@ -39,3 +49,18 @@
 <div class="page"><main>${main}</main><aside>${aside}</aside></div>
 <!-- /@@ -->
 
+<!-- @@ fornecimentos/avisos -->
+<section class="avisos" aria-labelledby="avisos-t">
+  <h2 class="lbl" id="avisos-t">Avisos neste aparelho</h2>
+  ${!A ? `<p class="muted" style="margin:0">A verificar…</p>`
+  : A.ios && !A.instalada ? `<p style="margin:0">No iPhone, os avisos só funcionam com o GeoTransit no ecrã principal.</p>
+    <ol class="passos"><li>No Safari, toque em <b>Partilhar</b> <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-2px"><path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>.</li><li>Escolha <b>Adicionar ao ecrã principal</b>.</li><li>Abra o GeoTransit pelo ícone novo e volte a esta página.</li></ol>`
+  : !A.suportado ? `<p class="muted" style="margin:0">Este browser não recebe avisos.</p>`
+  : !A.servidor ? `<p class="muted" style="margin:0">Os avisos estão desligados neste servidor.</p>`
+  : A.permissao === 'denied' ? `<p class="muted" style="margin:0">Os avisos estão bloqueados neste aparelho. Para os ligar, abra as definições do browser para este site e permita as notificações.</p>`
+  : !A.subscrito ? `<p style="margin:0">Receba um aviso quando um fornecimento pára, aparece um erro novo ou os horários estão a acabar.</p><button class="btn" data-av="ativar">Ativar avisos</button>`
+  : `<div class="avtipos">${Object.entries(GTPush.TIPOS).map(([k, l]) => `<label class="avtipo"><input type="checkbox" switch data-avtipo="${k}" ${A.prefs[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn light small" data-av="teste">Enviar aviso de teste</button><button class="btn light small" data-av="desligar">Desligar avisos</button></div>`}
+  ${A && A.msg ? `<div class="note ${A.msg.ok ? 'ok' : 'bad'}" role="status">${esc(A.msg.t)}</div>` : ''}
+</section>
+<!-- /@@ -->

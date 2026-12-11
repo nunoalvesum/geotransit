@@ -15,7 +15,7 @@
   function naLinha(rid, s) {
     if (!s.routes.includes(rid)) return false;
     const r = (window.GT && GT.routesById || {})[rid]; if (!r || !r.geo || r.geo.length < 2 || !s.geo) return true;
-    const c = cacheLinha[rid] || (cacheLinha[rid] = {});
+    let c = cacheLinha[rid]; if (!c || c._g !== r.geo) c = cacheLinha[rid] = { _g: r.geo };   // o desenho da linha mudou: volta a calcular
     if (s.id in c) return c[s.id];
     const kx = 111320 * Math.cos(s.geo[0] * Math.PI / 180), ky = 110540, px = s.geo[1] * kx, py = s.geo[0] * ky; let best = Infinity;
     for (let i = 1; i < r.geo.length && best > 45; i++) {
@@ -215,7 +215,7 @@
     const wi = aPe(m.walkGeo), wo = aPe(m.walkOutGeo);
     if (m.walk) h += `<path d="${wi ? cam(wi) : `M${m.walk[0][0]} ${m.walk[0][1]} L${m.walk[1][0]} ${m.walk[1][1]}`}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" fill="none" pointer-events="none"${nse()}/>`;
     if (wo) h += `<path d="${cam(wo)}" stroke="#0b6bcb" stroke-width="3" stroke-dasharray="6 5" fill="none" pointer-events="none"${nse()}/>`;
-    if (m.exit) h += `<g pointer-events="none"${sc(m.exit.x, m.exit.y)}><circle cx="${m.exit.x}" cy="${m.exit.y}" r="11" fill="#1b2026" stroke="#fffefb" stroke-width="3"/><text x="${m.exit.x + 16}" y="${m.exit.y + 5}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Saída: ${esc(m.exit.name)}</text></g>`;
+    if (m.exit) h += `<g pointer-events="none"${sc(m.exit.x, m.exit.y)}><circle cx="${m.exit.x}" cy="${m.exit.y}" r="11" fill="#fffefb" stroke="#1b2026" stroke-width="3.5"/><text x="${m.exit.x + 16}" y="${m.exit.y + 5}" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Saída: ${esc(m.exit.name)}</text></g>`;
     if (m.entry) h += `<g pointer-events="none"${sc(m.entry.x, m.entry.y)}><circle cx="${m.entry.x}" cy="${m.entry.y}" r="11" fill="#fffefb" stroke="#1b2026" stroke-width="3.5"/><text x="${m.entry.x}" y="${m.me && m.entry.y > m.me[1] ? m.entry.y + 28 : m.entry.y - 18}" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">Entrada: ${esc(m.entry.name)}</text></g>`;
     if (m.dest) h += `<g${sc(m.dest.xy[0], m.dest.xy[1])}>` + pinSvg(m.dest.xy[0], m.dest.xy[1], m.dest.name) + '</g>';
     if (m.me) h += `<g pointer-events="none"${sc(m.me[0], m.me[1])}><circle cx="${m.me[0]}" cy="${m.me[1]}" r="10" fill="#0b6bcb" stroke="#fffefb" stroke-width="3"/><text x="${m.entry ? m.me[0] : m.me[0] + 15}" y="${m.entry ? (m.entry.y <= m.me[1] ? m.me[1] + 26 : m.me[1] - 16) : m.me[1] + 5}"${m.entry ? ' text-anchor="middle"' : ''} font-family="Barlow Semi Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#f8f7f3" stroke-width="4">${esc(m.meLabel || 'Está aqui')}</text></g>`;
@@ -248,7 +248,7 @@
   const estilo = z => z >= 16 ? { w: 4, e: 5 } : z >= 15 ? { w: 3.2, e: 4 } : z >= 14 ? { w: 2.6, e: 3.2 } : z >= 13 ? { w: 2, e: 2.6 } : { w: 1.6, e: 2 };
   const carris = new Map();
   function calcularCarris(rs) {
-    const chave = rs.map(r => r.id).join(','); if (carris.has(chave)) return carris.get(chave);
+    const chave = rs.map(r => r.id + ':' + (r.geo || []).length).join(','); if (carris.has(chave)) return carris.get(chave);
     const kx = 111320 * Math.cos(41.5 * Math.PI / 180), ky = 110540, TOL = 15, CEL = 40, ANG = 0.4;
     const P = rs.map(r => (r.geo || []).map(([la, lo]) => [lo * kx, la * ky]));
     const segs = [], grelha = new Map();
@@ -356,11 +356,33 @@
       L.polyline(r.geo, { color: r.color, weight: real ? 1.5 : 4, opacity: real ? (opts.highlight ? .1 : .3) : .8, className: 'gt-route gt-a-' + r.authority }).bindTooltip(`${regName(r.region)} · ${r.short} · ${r.name}`, { className: 'gt-tip-lenta' }).addTo(ctxLyr);
     }
   }
+  function trocoDaLinha(geo, a, b) {   // parte da linha entre a paragem de entrada (a) e a de saida (b), cortada a altura de cada uma; null se nao der
+    if (!geo || geo.length < 2 || !a || !b) return null;
+    const kx = 83000, ky = 110540;
+    const proj = p => {   // ponto da linha mais perto de p: segmento k e posicao t (0..1) nele
+      let best = { d: Infinity, k: 0, t: 0, pt: geo[0] };
+      for (let k = 0; k < geo.length - 1; k++) {
+        const ax = geo[k][1] * kx, ay = geo[k][0] * ky, dx = geo[k + 1][1] * kx - ax, dy = geo[k + 1][0] * ky - ay, l2 = dx * dx + dy * dy;
+        const t = l2 ? Math.max(0, Math.min(1, ((p[1] * kx - ax) * dx + (p[0] * ky - ay) * dy) / l2)) : 0;
+        const d = Math.hypot(p[1] * kx - (ax + t * dx), p[0] * ky - (ay + t * dy));
+        if (d < best.d) best = { d, k, t, pt: [geo[k][0] + t * (geo[k + 1][0] - geo[k][0]), geo[k][1] + t * (geo[k + 1][1] - geo[k][1])] };
+      }
+      return best;
+    };
+    const A = proj(a), B = proj(b), pos = x => x.k + x.t; if (Math.abs(pos(A) - pos(B)) < 1e-6) return null;
+    const frente = (X, Y) => [X.pt].concat(geo.slice(X.k + 1, Y.k + 1), [Y.pt]);   // de X ate Y, no sentido da linha (X antes de Y)
+    if (pos(A) < pos(B)) return frente(A, B);
+    if (Math.hypot((geo[0][0] - geo[geo.length - 1][0]) * ky, (geo[0][1] - geo[geo.length - 1][1]) * kx) < 60)   // circuito: segue ate ao fim e volta ao inicio
+      return [A.pt].concat(geo.slice(A.k + 1), geo.slice(1, B.k + 1), [B.pt]);
+    return frente(B, A).reverse();                                                                              // linha desenhada ao contrario
+  }
   function drawGeo() {
     ensureLeaflet(); lyr.clearLayers(); drawContext();
     const o = opts; const on = new Set(o.routes || []); const hi = o.highlight ? new Set(o.highlight) : null;
     const keep = new Set(o.keepRoutes || []); const rs = D.routes.filter(r => on.has(r.id) && r.geo && r.geo.length && (!o.hideLines || keep.has(r.id)));
     if (hi) rs.sort((a, b) => hi.has(a.id) - hi.has(b.id));              // a linha escolhida fica por cima das outras, sempre com a mesma cor
+    // com origem e destino, a linha da viagem desenha-se so entre a paragem de entrada e a de saida
+    if (o.troco) for (let i = 0; i < rs.length; i++) if (rs[i].id === o.troco.id) { const g = trocoDaLinha(rs[i].geo, o.troco.a, o.troco.b); if (g) rs[i] = Object.assign({}, rs[i], { geo: g }); }
     linhasGeo = [];
     if (real()) {                        // dados reais: linhas finas, sem contorno, as que partilham a rua lado a lado
       const c = rs.length > 1 ? calcularCarris(rs.slice().sort((a, b) => (o.routes || []).indexOf(a.id) - (o.routes || []).indexOf(b.id))) : {};
@@ -395,13 +417,42 @@
     // nomes da origem e da entrada: um por cima e o outro por baixo, conforme qual fica mais acima no mapa, para não se taparem
     const entCima = m.me && m.entry ? m.entry.y <= m.me[1] : true;
     const dirMe = m.entry ? (entCima ? 'bottom' : 'top') : 'right', dirEnt = entCima ? 'top' : 'bottom';
-    if (m.me) L.circleMarker(xyToLL(...m.me), { radius: 9, color: '#fffefb', weight: 3, fillColor: '#0b6bcb', fillOpacity: 1 }).bindTooltip(m.meLabel || 'Está aqui', { permanent: true, direction: dirMe, offset: dirMe === 'bottom' ? [0, 6] : dirMe === 'top' ? [0, -6] : [0, 0] }).addTo(lyr);
-    if (m.entry) L.circleMarker(m.entry.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#fffefb', fillOpacity: 1 }).bindTooltip('Entrada: ' + m.entry.name, { permanent: true, direction: dirEnt, offset: dirEnt === 'bottom' ? [0, 6] : [0, -6] }).addTo(lyr);
-    if (m.exit) L.circleMarker(m.exit.geo, { radius: 10, color: '#1b2026', weight: 3.5, fillColor: '#1b2026', fillOpacity: 1 }).bindTooltip('Saída: ' + m.exit.name, { permanent: true, direction: 'right', offset: [8, 0] }).addTo(lyr);
+    legendas = [];
+    const comLegenda = (mk, txt, dir) => { mk.bindTooltip(txt, { permanent: true, direction: dir, offset: OFF_LEG[dir], className: 'gt-leg' }).addTo(lyr); legendas.push({ mk, dir }); };
+    if (m.me) comLegenda(L.circleMarker(xyToLL(...m.me), { radius: 6, color: '#fffefb', weight: 2.5, fillColor: '#0b6bcb', fillOpacity: 1 }), m.meLabel || 'Está aqui', dirMe);
+    if (m.entry) comLegenda(L.circleMarker(m.entry.geo, { radius: 6, color: '#1b2026', weight: 2.5, fillColor: '#fffefb', fillOpacity: 1 }), 'Entrada: ' + m.entry.name, dirEnt);
+    if (m.exit) comLegenda(L.circleMarker(m.exit.geo, { radius: 6, color: '#1b2026', weight: 2.5, fillColor: '#fffefb', fillOpacity: 1 }), 'Saída: ' + m.exit.name, 'bottom');   // a saída tem a legenda sempre por baixo (só muda se aí tapasse outra)
+    requestAnimationFrame(arrumarLegendas);
     if (m.walk) L.polyline(m.walkGeo && m.walkGeo.length > 1 ? m.walkGeo : [xyToLL(...m.walk[0]), xyToLL(...m.walk[1])], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // a pé: pelas ruas, se o servidor as mediu
     if (m.walkOutGeo && m.walkOutGeo.length > 1) L.polyline(m.walkOutGeo, { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // da saída ao destino
+    else if (m.exit && m.exit.geo && m.dest && m.dest.geo) L.polyline([m.exit.geo, m.dest.geo], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // sem o caminho pelas ruas (outras rotas): em linha reta, como a entrada
     drawVehiclesGeo();
     setTimeout(() => lmap.invalidateSize(), 50);
+  }
+  // legendas da origem, entrada e saída: nunca se podem tapar umas às outras nem ao nome do destino.
+  // Cada uma tenta primeiro o lado preferido e depois os outros (cima, baixo, direita, esquerda), até ficar livre.
+  const OFF_LEG = { top: [0, -6], bottom: [0, 6], right: [6, 0], left: [-6, 0] };
+  let legendas = [], legendasLigadas = false;
+  function arrumarLegendas() {
+    if (!lmap) return;
+    if (!legendasLigadas) { lmap.on('zoomend', () => requestAnimationFrame(arrumarLegendas)); legendasLigadas = true; }
+    const caixa = el => { const r = el.getBoundingClientRect(); return { l: r.left - 3, t: r.top - 3, r: r.right + 3, b: r.bottom + 3 }; };
+    const choca = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    const ocupadas = [...lmap.getContainer().querySelectorAll('.gt-pin-t, .gt-pin-i')].map(caixa);
+    const bolas = legendas.map(lg => lg.mk._path ? caixa(lg.mk._path) : null);   // as bolinhas também não podem ficar tapadas por outra legenda
+    legendas.forEach((lg, k) => {
+      const tt = lg.mk.getTooltip(); if (!tt || !lg.mk._map) return;
+      const lados = [lg.dir, ...['top', 'bottom', 'right', 'left'].filter(d => d !== lg.dir)];
+      let escolhida = null;
+      for (const d of lados) {
+        tt.options.direction = d; tt.options.offset = L.point(OFF_LEG[d]); lg.mk.closeTooltip(); lg.mk.openTooltip();
+        const el = tt.getElement(); if (!el) break;
+        const cx = caixa(el);
+        if (!ocupadas.some(o => choca(cx, o)) && !bolas.some((b, n) => n !== k && b && choca(cx, b))) { escolhida = cx; break; }
+      }
+      if (!escolhida) { tt.options.direction = lg.dir; tt.options.offset = L.point(OFF_LEG[lg.dir]); lg.mk.closeTooltip(); lg.mk.openTooltip(); const el = tt.getElement(); if (el) escolhida = caixa(el); }
+      if (escolhida) ocupadas.push(escolhida);
+    });
   }
   const vmk = new Map();   // marcadores dos veículos por id: só se movem (não se apagam e recriam todos os segundos, o que fazia o mapa tremer)
   function drawVehiclesGeo() {

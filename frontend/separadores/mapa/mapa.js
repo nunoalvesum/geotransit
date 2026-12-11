@@ -15,8 +15,8 @@ const CITY = { braga: [261, 9, 'translate(-50%,-150%)'], guimaraes: [498, 183, '
 })();
 function fitPentagon() {               // o pentágono cabe sempre no espaço do mapa
   const st = $('#stage'); const h = st.clientHeight, w = st.clientWidth; if (!h || !w) return;
-  const mob = w < 600;   // no telemóvel o pentágono encolhe mais para caber inteiro
-  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 24) / 590)) : Math.max(0.35, Math.min(0.8, (h - 110) / 560, (w - 80) / 860))).toFixed(3);
+  const mob = innerWidth <= 760;   // no telemóvel o pentágono encolhe mais para caber inteiro (os nomes ficam por cima dos pontos)
+  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 24) / 590)) : Math.max(0.25, Math.min(0.8, (h - 110) / 560, (w - 120) / 820))).toFixed(3);   // no computador conta com os nomes das cidades
 }
 // fundo do pentágono: o Minho (mapa do OpenStreetMap em cinzento claro, para não competir com as cinco cidades)
 let bgMap = null;
@@ -127,7 +127,7 @@ function renderMapPage() {
     if (op && consulta.usarSentido) consulta.usarSentido(op);   // a linha é desenhada no sentido em que se viaja
     const pr = og && idOp ? paragensDaLinha(idOp) : null;
     if (op) { o.markers.walkGeo = op.walkIn; o.markers.walkOutGeo = op.walkOut; }   // a pé pelas ruas (quando o serviço de rotas respondeu)   // entrada e saída da linha escolhida (ou da melhor)
-    if (og && og.xy && pr && pr.entry) { o.markers.entry = pr.entry; o.markers.walk = [og.xy, [pr.entry.x, pr.entry.y]]; if (pr.exit) o.markers.exit = pr.exit; if (S.selRoute) o.keepRoutes = [S.selRoute]; }   // «Ver esta linha no mapa» ou escolher uma linha: aparecem a linha e a paragem de saída, mesmo com as linhas escondidas
+    if (og && og.xy && pr && pr.entry) { o.markers.entry = pr.entry; o.markers.walk = [og.xy, [pr.entry.x, pr.entry.y]]; if (pr.exit) o.markers.exit = pr.exit; if (S.selRoute) o.keepRoutes = [S.selRoute]; if (S.dest.res && S.dest.res.place && pr.exit && pr.entry.geo && pr.exit.geo) o.troco = { id: idOp, a: pr.entry.geo, b: pr.exit.geo }; }   // «Ver esta linha no mapa» ou escolher uma linha: aparecem a linha e a paragem de saída, mesmo com as linhas escondidas
     if (S.dest.marcar) { o.marking = true; o.onMapClick = xy => escolherOrigemNoMapa(xy); }
     if (S.dest.marcarDest) { o.marking = true; o.onMapClick = xy => escolherDestinoNoMapa(xy); }   // o destino também se escolhe clicando no mapa
   }
@@ -135,8 +135,11 @@ function renderMapPage() {
     o.markers.dest = S.dest.res.place;
     if (S.dest.res.routes.length) o.highlight = S.dest.res.routes.map(r => r.id);
     else { o.highlight = []; o.near = S.dest.res.nearest.map(n => n.stop); o.showStops = true; o.onlyStops = o.near.map(n => n.id); }   // sem linhas: só as paragens mais próximas, não todas
-    if (!S.selRoute && S.dest.origem && S.dest.melhor && S.dest.melhor.route) o.highlight = [S.dest.melhor.route.id];   // com origem: destaca a melhor linha
-    if (S.selRoute && (S.dest.res.routes.some(r => r.id === S.selRoute) || opcaoDaLinha(S.selRoute))) { o.highlight = [S.selRoute]; o.routes = [S.selRoute]; o.keepRoutes = [S.selRoute]; o.stopRoute = S.selRoute; o.showStops = !S.hideLines; }   // linha escolhida no destino: ela e as suas paragens (escondidas com as linhas)
+    if (!S.selRoute && S.dest.origem && S.dest.melhor && S.dest.melhor.route) { o.highlight = [S.dest.melhor.route.id]; o.keepRoutes = [S.dest.melhor.route.id]; if (!(o.routes || []).includes(S.dest.melhor.route.id)) o.routes = [...(o.routes || []), S.dest.melhor.route.id]; }   // com origem: destaca a melhor linha
+    if (S.selRoute && (S.dest.res.routes.some(r => r.id === S.selRoute) || opcaoDaLinha(S.selRoute))) { o.highlight = [S.selRoute]; o.routes = [S.selRoute]; o.keepRoutes = [S.selRoute]; o.stopRoute = S.selRoute; o.showStops = !S.hideLines && !S.dest.origem; const opL = opcaoDaLinha(S.selRoute); if (opL && opL.path && opL.path.stops) o.onlyStops = opL.path.stops; }   // linha escolhida no destino: ela e as suas paragens (escondidas com as linhas)
+    if (S.dest.verParagens && S.dest.origem && S.dest.melhor && S.dest.melhor.route && (!S.selRoute || S.selRoute === S.dest.melhor.route.id)) {   // «Ver paragens»: só as paragens da viagem, da entrada à saída
+      const ps = temposViagem(S.dest.melhor).paragens; if (ps.length) { o.showStops = true; o.onlyStops = ps.map(p => p.id); }
+    }
     if (o.highlight.length) { o.routes = o.routes.filter(id => o.highlight.includes(id)); o.noContext = true; }   // no destino só se desenham as linhas em destaque, sem as outras (nem as de outras regiões) esbatidas por baixo
   }
   if (S.mode === 'perto') {
@@ -248,6 +251,7 @@ function bindSide() {
     'routes-toggle': () => { S.routesOpen = S.routesOpen === false; renderSide(); },
     'themes-toggle': () => { S.themesOpen = !S.themesOpen; renderSide(); },
     // melhor opção e outras rotas: abrir uma fecha a outra (para a lista ter espaço)
+    'dest-ver-paragens': () => { S.dest.verParagens = !S.dest.verParagens; renderMapPage(); },   // as paragens da viagem (da entrada à saída) aparecem no mapa
     'dest-melhor-toggle': () => { S.dest.melhorFechada = !S.dest.melhorFechada; if (!S.dest.melhorFechada) S.dest.outrasAbertas = false; cortinasDestino(); },
     'dest-outras-toggle': () => { S.dest.outrasAbertas = !S.dest.outrasAbertas; if (S.dest.outrasAbertas) S.dest.melhorFechada = true; cortinasDestino(); },
     'dest-mapa': () => { S.dest.marcarDest = !S.dest.marcarDest; S.dest.marcar = false; if (S.dest.marcarDest) toast('Clique no mapa no sítio para onde quer ir.'); renderMapPage(); },
@@ -396,6 +400,7 @@ async function procurarDestino(oTxt, qTxt) {
   const og = S.dest.origem, reg = og && og.region ? og.region : destCidade();
   S.dest.res = await consulta.destino(qTxt, reg);
   S.dest.melhor = og && S.dest.res && S.dest.res.place ? await consulta.rota(og, qTxt, reg) : null;
+  S.dest.verParagens = false;
   renderMapPage();
   // o mapa mostra a origem, as paragens de entrada e saída e o destino
   if (S.dest.res && S.dest.res.place) { if (og) { const mb = S.dest.melhor; GTMap.focusPontos([og, S.dest.res.place, ...(mb ? [mb.stop, mb.destStop].filter(Boolean).map(p => ({ geo: p.geo, xy: [p.x, p.y] })) : [])]); } else GTMap.focusPonto(S.dest.res.place); } else GTMap.fit();

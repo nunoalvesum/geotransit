@@ -205,7 +205,7 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 #side .dsec.outras .dcorpo{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
 #side .dsec.outras .dcorpo .list{flex:1 1 0;min-height:0;overflow:auto}
 #side .dspacer{flex:1 1 0px;min-height:0;transition:flex-grow .35s cubic-bezier(.4,0,.2,1)}
-#side .dsec.outras.open + .dspacer{flex-grow:0}
+#side:has(.dsec.outras.open) .dspacer{flex-grow:0}
 .melhor{background:color-mix(in srgb,#0f6b3f 10%,var(--panel))}
 /* melhor opção mais compacta (sem scroll no painel): número e nome da linha na mesma linha */
 .dsec.melhor .dcin > .row{flex-wrap:nowrap!important;align-items:flex-start!important}
@@ -226,3 +226,45 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 .sugdd button b{font-weight:600;font-size:15px;line-height:1.2}
 .sugdd button span{font-size:12.5px;color:var(--muted)}
 .sugdd button:hover,.sugdd button.on{background:#efeee8}
+.dtempo{margin:4px 0 2px;font-size:14px}
+.dpreco{margin-top:0}
+.dfonte{color:var(--muted,#6b6b6b);font-size:12px}
+/* melhor opção mais compacta (sem scroll) e as paragens da viagem, que abrem e fecham */
+.desttit{font-size:20px;margin-bottom:2px}
+.dsec.melhor .dcin{gap:4px}
+.dsec.melhor .passos{font-size:14px;line-height:1.3;gap:1px}
+.dsec.melhor .dtempo{margin:0;font-size:13.5px;line-height:1.3}
+.dpar{margin-top:1px}
+.dpar summary{cursor:pointer;color:var(--muted);font-size:12.5px;list-style:none;display:inline-flex;align-items:center;gap:4px}
+.dpar summary::-webkit-details-marker{display:none}
+.dpar summary::before{content:'▸';font-size:11px;transition:transform .2s}
+.dpar[open] summary::before{transform:rotate(90deg)}
+.dpar ol{margin:3px 0 2px;padding-left:18px;font-size:12.5px;line-height:1.35;color:var(--ink);max-height:180px;overflow:auto}
+.dpar ol li:first-child,.dpar ol li:last-child{font-weight:600}
+.desttemas{grid-template-columns:auto auto;justify-content:start;column-gap:28px;row-gap:6px}
+.desttemas label{font-size:13.5px;white-space:nowrap}
+/* o topo (separadores e cidades) fica exatamente no mesmo sitio que na Regiao, para nao se notar a troca; aperta-se so por baixo */
+#mapapp .side .sec:has(.destgrid){padding:16px 16px 8px;gap:12px}
+#mapapp .side .sec:has(.destgrid) .desttit{margin-top:-4px}
+#mapapp .side .sec:has(.destgrid) .destgrid{margin-top:0;row-gap:6px}
+#mapapp .side .dsec{padding-top:8px;padding-bottom:8px}
+/* botão «Ver as N paragens» */
+.dpar{margin-top:3px}
+.dpar summary.btn{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;min-height:0!important;height:auto!important;padding:3px 10px!important;font-size:11.5px!important;line-height:1.3!important;letter-spacing:.04em}
+.dpar summary.btn::before{content:'▾';font-size:11px;transition:transform .2s}
+.dpar[open] summary.btn::before{transform:rotate(180deg)}
+.dpar[open] summary.btn{background:var(--ink);color:var(--panel)}
+/* «Ver paragens» no fim do cartão: ligado fica escuro */
+.dsec.melhor .dverpar{align-self:flex-start;margin-top:4px;padding:6px 12px}
+/* o espaco da barra de scroll fica sempre reservado: assim nada salta para o lado quando a barra aparece ou desaparece */
+#mapapp .side{scrollbar-gutter:stable}
+/* secções que abrem e fecham: fechadas, o título fica ao meio da caixa (sem o espaço do conteúdo escondido) */
+#mapapp .side .dsec{gap:0}
+#mapapp .side .dsec .dcorpo > *{margin-top:8px}
+#mapapp .side .dsec .dtoggle{min-height:21px}
+#mapapp .side .dsec.melhor .dcorpo > .dcin{margin-top:0;padding-top:8px}
+#mapapp .side .dsec.melhor .dcorpo{overflow:hidden;min-height:0}
+#mapapp .side .dsec.melhor:not(.open) .dcin{padding-top:0;transition:padding-top .35s}
+#mapapp .side .dsec.melhor .dcin{transition:padding-top .35s}
+/* passo «Apanhar a …» numa só linha (se não couber, corta com …) */
+.dsec.melhor .passos .dumalinha{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

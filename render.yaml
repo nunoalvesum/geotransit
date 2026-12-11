@@ -1,0 +1,16 @@
+# Render (plano gratuito): um serviço web Docker com o MySQL e o servidor no mesmo contentor (ver Dockerfile).
+services:
+  - type: web
+    name: geotransit
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      # gerados uma vez pelo Render e guardados entre deploys (ninguém precisa de os copiar)
+      - key: VAPID_SEED      # chaves dos avisos push (trocá-la obriga todos os aparelhos a ativar de novo)
+        generateValue: true
+      - key: PUSH_TOKEN      # para a ingestão no PC poder pedir avisos (ver README)
+        generateValue: true

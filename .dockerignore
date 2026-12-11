@@ -1,0 +1,8 @@
+.git
+.vscode
+backend/ingestao/lib
+backend/ingestao/classes
+backend/ingestao/*.geojson
+backend/docs
+frontend/demonstracao/ferramentas
+**/*.class

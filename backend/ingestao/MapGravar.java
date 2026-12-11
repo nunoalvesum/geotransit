@@ -134,6 +134,15 @@ public class MapGravar {
         x(c, "INSERT INTO fornecimento(autoridade_id, tipo_fonte, simulado, estado) VALUES (?, 'mapa', 0, 'a_atualizar')", autId);
         return Long.parseLong(q(c, 1, "SELECT id FROM fornecimento WHERE autoridade_id = ? AND tipo_fonte = 'mapa' ORDER BY id LIMIT 1", autId).get(0)[0]);
     }
+    // DC7 / FUN-10: o gateway simulado tem o seu proprio fornecimento (simulado = 1), separado do real e do MAP
+    static long fornecimentoSimulado(Connection c, long autId) throws SQLException {
+        String sel = "SELECT id FROM fornecimento WHERE autoridade_id = ? AND tipo_fonte = 'gateway' AND simulado = 1 ORDER BY id LIMIT 1";
+        List<String[]> r = q(c, 1, sel, autId);
+        if (!r.isEmpty()) return Long.parseLong(r.get(0)[0]);
+        x(c, "INSERT INTO fornecimento(autoridade_id, tipo_fonte, simulado, endereco, formato, estado) VALUES (?, 'gateway', 1, 'gateway-simulado', 'GTFS-Realtime', 'a_atualizar')", autId);
+        return Long.parseLong(q(c, 1, sel, autId).get(0)[0]);
+    }
+    static boolean doGatewaySimulado(JsonNode m) { return "gateway-simulado".equals(m.path("fonte").asText()); }
     static long tema(Connection c, String codigo) throws SQLException {
         x(c, "INSERT INTO tema(codigo, nome) VALUES (?, ?) ON DUPLICATE KEY UPDATE nome = nome", cut(codigo, 40), cut(nomeBonito(codigo), 120));
         return Long.parseLong(q(c, 1, "SELECT id FROM tema WHERE codigo = ?", cut(codigo, 40)).get(0)[0]);
@@ -207,6 +216,7 @@ public class MapGravar {
         String aut = m.path("autoridade").asText(), rec = m.path("recurso").asText(), dataMsg = m.path("data").asText();
         String dm = dia(dataMsg);
         byte[] zip = Base64.getDecoder().decode(m.path("zipBase64").asText());
+        temTarifa(c);                 // antes da transacao: criar tabelas no MySQL fecha a transacao que estiver aberta
         c.setAutoCommit(false);
         try {
             long aid = autoridade(c, aut);
@@ -269,7 +279,7 @@ public class MapGravar {
                     }
                     if (!refeita) {
                         // mensagens antigas (de antes de a validacao dar regioes) gravaram os horarios sem regioes: completa-se agora, se a mensagem as trouxer
-                        String extra = completaRegioes(c, vv, m, rec);
+                        String extra = completaRegioes(c, vv, m, rec) + completaTarifas(c, vv, zip, rec);
                         log("horarios " + aut + " | " + rec + ": ja estava gravado" + extra);
                         c.commit(); return;
                     }
@@ -314,7 +324,9 @@ public class MapGravar {
             // ---- paragens
             Map<String, String> paragemFinal = new HashMap<>();       // stop_id do GTFS -> id_externo gravado
             int nPar = 0;
-            try (Lote l = new Lote(c, "INSERT INTO paragem(versao_id, id_externo, nome, posicao) VALUES (?, ?, ?, " + GEO + ")")) {
+            final boolean tz = temTarifa(c);      // zona tarifaria da paragem (db/06_tarifas.sql)
+            try (Lote l = new Lote(c, tz ? "INSERT INTO paragem(versao_id, id_externo, nome, zona, posicao) VALUES (?, ?, ?, ?, " + GEO + ")"
+                                         : "INSERT INTO paragem(versao_id, id_externo, nome, posicao) VALUES (?, ?, ?, " + GEO + ")")) {
                 List<Fx> todas = new ArrayList<>();
                 percorre(zip, "stops.txt", todas::add);
                 for (Fx f : todas) {
@@ -328,7 +340,9 @@ public class MapGravar {
                     }
                     paragemFinal.put(id, fin);
                     String nome = f.g("stop_name");
-                    l.add(vid, cut(fin, 64), cut(nome.isEmpty() ? id : nome, 200), "POINT(" + lon + " " + lat + ")");
+                    String zona = f.g("zone_id");
+                    if (tz) l.add(vid, cut(fin, 64), cut(nome.isEmpty() ? id : nome, 200), zona.isEmpty() ? null : cut(zona, 32), "POINT(" + lon + " " + lat + ")");
+                    else l.add(vid, cut(fin, 64), cut(nome.isEmpty() ? id : nome, 200), "POINT(" + lon + " " + lat + ")");
                     nPar++;
                 }
             }
@@ -463,6 +477,8 @@ public class MapGravar {
                     }
                 }
             }
+            // ---- tarifas (preco do bilhete), se o GTFS as tiver
+            String nTar = tarifas(c, vid, zip, pre);
             // ---- validade (FUN-11): fica a mais proxima das redes juntas; o painel e que compara com os 15 dias (regra 5.3)
             String val = data(m.path("validadeAte").asText());
             if (val != null && validadeAnt != null && validadeAnt.compareTo(val) < 0) val = validadeAnt;
@@ -477,7 +493,7 @@ public class MapGravar {
                 + (tt ? tracados.size() + " tracados, " : "")
                 + nVia + " viagens, " + hs[0] + " horarios" + (hs[1] > 0 ? " (" + hs[1] + " saltados)" : "")
                 + ", regioes: " + nPR + " paragens e " + nRR + " rotas" + (semRegiao > 0 ? " (" + semRegiao + " com regiao desconhecida)" : "")
-                + (viagSemRota > 0 ? ", " + viagSemRota + " viagens sem rota" : "") + "  [" + (System.currentTimeMillis() - t0) / 1000 + " s]");
+                + (viagSemRota > 0 ? ", " + viagSemRota + " viagens sem rota" : "") + nTar + "  [" + (System.currentTimeMillis() - t0) / 1000 + " s]");
         } catch (Exception e) { c.rollback(); throw e; }
     }
     /** Versao ja gravada sem regioes: junta as regioes de paragens e rotas que a mensagem traz (so se a versao ainda nao tem nenhuma). */
@@ -523,6 +539,67 @@ public class MapGravar {
         return temTracado;
     }
     static int b(String s) { return s.equals("1") ? 1 : 0; }
+
+    // a base tem as tarifas (db/06_tarifas.sql)? Se faltarem, criam-se aqui (as mesmas instrucoes do ficheiro).
+    static Boolean temTarifa = null;
+    static boolean temTarifa(Connection c) throws SQLException {
+        if (temTarifa != null) return temTarifa;
+        try {
+            x(c, "CREATE TABLE IF NOT EXISTS tarifa (versao_id BIGINT UNSIGNED NOT NULL, tarifa_id VARCHAR(64) NOT NULL, preco DECIMAL(7,2) NOT NULL, "
+                + "moeda CHAR(3) NOT NULL DEFAULT 'EUR', PRIMARY KEY (versao_id, tarifa_id), "
+                + "CONSTRAINT fk_tarifa_versao FOREIGN KEY (versao_id) REFERENCES conjunto_versao (id) ON DELETE CASCADE) ENGINE=InnoDB");
+            x(c, "CREATE TABLE IF NOT EXISTS tarifa_regra (versao_id BIGINT UNSIGNED NOT NULL, tarifa_id VARCHAR(64) NOT NULL, rota VARCHAR(64) NOT NULL DEFAULT '', "
+                + "origem VARCHAR(32) NOT NULL DEFAULT '', destino VARCHAR(32) NOT NULL DEFAULT '', contem VARCHAR(32) NOT NULL DEFAULT '', "
+                + "PRIMARY KEY (versao_id, tarifa_id, rota, origem, destino, contem), "
+                + "CONSTRAINT fk_tarifa_regra_versao FOREIGN KEY (versao_id) REFERENCES conjunto_versao (id) ON DELETE CASCADE) ENGINE=InnoDB");
+            if (n1(c, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'paragem' AND column_name = 'zona'") == 0)
+                x(c, "ALTER TABLE paragem ADD COLUMN zona VARCHAR(32) NULL AFTER nome");
+            temTarifa = true;
+        } catch (SQLException e) { log("  aviso: sem tabelas de tarifas (" + e.getMessage() + "); grava-se o resto"); temTarifa = false; }
+        return temTarifa;
+    }
+    /** Tarifas do GTFS (fare_attributes.txt e fare_rules.txt) da versao. Devolve o resumo para o registo. */
+    static String tarifas(Connection c, long vid, byte[] zip, String pre) throws Exception {
+        if (!temTarifa(c)) return "";
+        long[] n = { 0, 0 };
+        try (Lote l = new Lote(c, "INSERT IGNORE INTO tarifa(versao_id, tarifa_id, preco, moeda) VALUES (?, ?, ?, ?)")) {
+            percorre(zip, "fare_attributes.txt", f -> {
+                Double v = num(f.g("price"));
+                if (f.g("fare_id").isEmpty() || v == null) return;
+                try { l.add(vid, cut(f.g("fare_id"), 64), v, f.g("currency_type").isEmpty() ? "EUR" : cut(f.g("currency_type"), 3)); n[0]++; }
+                catch (SQLException e) { throw new RuntimeException(e); }
+            });
+        }
+        try (Lote l = new Lote(c, "INSERT IGNORE INTO tarifa_regra(versao_id, tarifa_id, rota, origem, destino, contem) VALUES (?, ?, ?, ?, ?, ?)")) {
+            percorre(zip, "fare_rules.txt", f -> {
+                if (f.g("fare_id").isEmpty()) return;
+                String r = f.g("route_id");
+                try { l.add(vid, cut(f.g("fare_id"), 64), r.isEmpty() ? "" : cut(pre + r, 64), cut(f.g("origin_id"), 32), cut(f.g("destination_id"), 32), cut(f.g("contains_id"), 32)); n[1]++; }
+                catch (SQLException e) { throw new RuntimeException(e); }
+            });
+        }
+        return n[0] == 0 ? "" : ", tarifas: " + n[0] + " (" + n[1] + " regras)";
+    }
+    /** Versao ja gravada antes de haver tarifas: junta as zonas das paragens e as tarifas que a mensagem traz. */
+    static String completaTarifas(Connection c, long vid, byte[] zip, String rec) throws Exception {
+        if (!temTarifa(c) || !VERIFICADOS.add("t|" + vid + "|" + rec + "|" + zip.length)) return "";
+        final String pre0 = "n" + sha1(rec).substring(0, 6) + ":";
+        Map<String, Long> semZona = mapa(c, "SELECT id, id_externo FROM paragem WHERE versao_id = ? AND zona IS NULL", vid);
+        long[] z = { 0 };
+        if (!semZona.isEmpty()) try (Lote l = new Lote(c, "UPDATE paragem SET zona = ? WHERE id = ?")) {
+            percorre(zip, "stops.txt", f -> {
+                String zo = f.g("zone_id"); if (zo.isEmpty()) return;
+                Long id = semZona.get(pre0 + f.g("stop_id")); if (id == null) id = semZona.get(f.g("stop_id"));
+                if (id == null) return;
+                try { l.add(cut(zo, 32), id); z[0]++; } catch (SQLException e) { throw new RuntimeException(e); }
+            });
+        }
+        long antes = n1(c, "SELECT COUNT(*) FROM tarifa_regra WHERE versao_id = ?", vid);
+        String t = tarifas(c, vid, zip, "");
+        long depois = n1(c, "SELECT COUNT(*) FROM tarifa_regra WHERE versao_id = ?", vid);
+        if (z[0] == 0 && depois == antes && t.isEmpty()) return "";
+        return " (juntei as tarifas: " + z[0] + " zonas de paragens" + (depois > antes ? ", " + (depois - antes) + " regras novas" : "") + ")";
+    }
 
     // ------------------------------------------------------------------ temas  ({0a.1.4.d}; FUN-05)
     static void tema(Connection c, JsonNode m) throws Exception {
@@ -648,10 +725,18 @@ public class MapGravar {
         try {
             List<Long> ids = new ArrayList<>();
             if (aut.equals("*")) for (String[] l : q(c, 1, "SELECT id FROM fornecimento WHERE tipo_fonte = 'mapa'")) ids.add(Long.parseLong(l[0]));
+            else if (doGatewaySimulado(m)) ids.add(fornecimentoSimulado(c, autoridade(c, aut)));      // o estado do gateway simulado nao mexe no fornecimento do MAP
             else ids.add(fornecimento(c, autoridade(c, aut)));
             boolean doValidador = !tipo.isEmpty() && !tipo.startsWith("tempo-real");
             String motivo = m.path("motivo").asText("");
+            List<String[]> avisos = new ArrayList<>();   // {tipo, autoridade, estado, motivo}: enviados depois do commit
             for (long id : ids) {
+                List<String[]> antes = q(c, 3, "SELECT f.estado, f.ultimo_erro, a.codigo FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id WHERE f.id = ?", id);
+                if (!antes.isEmpty()) {
+                    String[] a = antes.get(0);
+                    if (!est.equals(a[0])) avisos.add(new String[] { "estado", a[2], est, motivo });
+                    if (!motivo.isEmpty() && !motivo.equals(a[1]) && (doValidador || !est.equals("a_atualizar"))) avisos.add(new String[] { "erros", a[2], est, motivo });
+                }
                 x(c, "UPDATE fornecimento SET estado = ? WHERE id = ?", est, id);
                 if (est.equals("a_atualizar") && doValidador) {
                     x(c, "UPDATE fornecimento SET ultima_atualizacao_valida = ? WHERE id = ?", quando, id);
@@ -663,8 +748,26 @@ public class MapGravar {
                     x(c, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", motivo, quando, id);
             }
             c.commit();
+            for (String[] a : avisos) avisarServidor(a[0], a[1], a[2], a[3]);
             log("estado " + aut + (tipo.isEmpty() ? "" : " | " + tipo) + ": " + est + (motivo.isEmpty() ? "" : " (" + cut(motivo, 80) + ")"));
         } catch (Exception e) { c.rollback(); throw e; }
+    }
+
+    // Avisos push: se PUSH_URL e PUSH_TOKEN estiverem definidos (o endereço do servidor online e o token do Render),
+    // cada mudança de estado ou erro novo de um fornecimento é enviada para PUSH_URL/api/push/evento. Sem eles, não faz nada.
+    static final String PUSH_URL = System.getenv().getOrDefault("PUSH_URL", "").replaceAll("/+$", "");
+    static final String PUSH_TOKEN = System.getenv().getOrDefault("PUSH_TOKEN", "");
+    static void avisarServidor(String tipo, String autoridade, String estado, String motivo) {
+        if (PUSH_URL.isEmpty() || PUSH_TOKEN.isEmpty()) return;
+        try {
+            ObjectNode corpo = new ObjectMapper().createObjectNode().put("tipo", tipo).put("autoridade", autoridade).put("estado", estado).put("motivo", motivo);
+            java.net.http.HttpRequest r = java.net.http.HttpRequest.newBuilder(java.net.URI.create(PUSH_URL + "/api/push/evento"))
+                .timeout(java.time.Duration.ofSeconds(90))   // o Render gratuito pode estar a acordar
+                .header("Content-Type", "application/json").header("Authorization", "Bearer " + PUSH_TOKEN)
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corpo.toString())).build();
+            int cod = java.net.http.HttpClient.newHttpClient().send(r, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+            log("aviso push (" + tipo + " " + autoridade + "): " + (cod == 200 ? "enviado" : "o servidor respondeu " + cod));
+        } catch (Exception e) { log("aviso push falhou: " + e.getMessage()); }
     }
 
     // ------------------------------------------------------------------ tempo real  ({0a.2.1.d}; FUN-09, INT-06)
@@ -672,15 +775,18 @@ public class MapGravar {
         String aut = m.path("autoridade").asText(), tipo = m.path("tipo").asText();
         c.setAutoCommit(false);
         try {
-            long fid = fornecimento(c, autoridade(c, aut));
+            boolean sim = "simulado".equals(m.path("dado").asText());                       // vindo do gateway simulado: tipo "simulado", fornecimento proprio
+            String tp = sim ? "simulado" : "observado";
+            long fid = sim ? fornecimentoSimulado(c, autoridade(c, aut)) : fornecimento(c, autoridade(c, aut));
+            if (sim) x(c, "UPDATE fornecimento SET ultima_atualizacao_valida = ? WHERE id = ?", ts(m.get("recebidoEm")), fid);
             if (tipo.equals("veiculos")) {
                 int n = 0;
                 x(c, "CREATE TEMPORARY TABLE IF NOT EXISTS tmp_veiculo (veiculo_id VARCHAR(64) NOT NULL PRIMARY KEY)");
                 x(c, "DELETE FROM tmp_veiculo");
                 try (Lote l = new Lote(c, "INSERT INTO veiculo_posicao(fornecimento_id, veiculo_id, rota_id_externo, viagem_id_externo, proxima_paragem_id_externo, posicao, tipo, atualizada_em) "
-                        + "VALUES (?, ?, ?, ?, ?, " + GEO + ", 'observado', ?) ON DUPLICATE KEY UPDATE rota_id_externo = VALUES(rota_id_externo), "
+                        + "VALUES (?, ?, ?, ?, ?, " + GEO + ", '" + tp + "', ?) ON DUPLICATE KEY UPDATE rota_id_externo = VALUES(rota_id_externo), "
                         + "viagem_id_externo = VALUES(viagem_id_externo), proxima_paragem_id_externo = VALUES(proxima_paragem_id_externo), posicao = VALUES(posicao), "
-                        + "tipo = 'observado', atualizada_em = VALUES(atualizada_em)");
+                        + "tipo = '" + tp + "', atualizada_em = VALUES(atualizada_em)");
                      Lote t = new Lote(c, "INSERT IGNORE INTO tmp_veiculo(veiculo_id) VALUES (?)")) {
                     String recebido = ts(m.get("recebidoEm"));
                     for (JsonNode v : m.path("veiculos")) {
@@ -694,7 +800,7 @@ public class MapGravar {
                     }
                 }
                 // o feed e uma fotografia: o que ja nao aparece deixa de estar no mapa
-                x(c, "DELETE FROM veiculo_posicao WHERE fornecimento_id = ? AND tipo = 'observado' AND veiculo_id NOT IN (SELECT veiculo_id FROM tmp_veiculo)", fid);
+                x(c, "DELETE FROM veiculo_posicao WHERE fornecimento_id = ? AND tipo = '" + tp + "' AND veiculo_id NOT IN (SELECT veiculo_id FROM tmp_veiculo)", fid);
                 c.commit();
                 log("tempo real " + aut + ": " + n + " veiculos");
             } else if (tipo.equals("atrasos")) {

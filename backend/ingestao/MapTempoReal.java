@@ -71,13 +71,22 @@ public class MapTempoReal {
 
     static void log(String m) { System.out.println("[" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "] " + m); }
     static final Map<String, String> estadoAnterior = new HashMap<>();
+    static final Map<String, Long> falhaDesde = new HashMap<>();
+    static int cicloN = 0;
 
     // {0a.4.5.c} supervisao da ligacao: so avisa quando o estado muda (ok -> sem_ligacao -> ok ...). A idade dos dados ("desatualizado") e verificada na validacao (MapValidar).
     static void estado(ObjectMapper om, Feed f, String estado, String motivo) {
         String chave = f.aut + "|" + f.tipo;
-        if (estado.equals(estadoAnterior.get(chave))) return;
+        // Uma falha isolada (ex.: HTTP 429 de limite de pedidos) nao conta: so e sem_ligacao se falhar durante 60 s seguidos (FIA-03).
+        if (estado.equals("ok")) falhaDesde.remove(chave);
+        else {
+            long desde = falhaDesde.computeIfAbsent(chave, k -> System.currentTimeMillis());
+            if (System.currentTimeMillis() - desde < 60_000) return;
+        }
+        String ant = estadoAnterior.get(chave);
+        if (estado.equals(ant)) return;
         estadoAnterior.put(chave, estado);
-        if (estado.equals("ok")) return;
+        if (estado.equals("ok")) { if (ant != null) MapValidar.estadoRT.remove(chave); return; }     // a ligacao voltou: o validador volta a dizer em que estado esta o feed
         try {
             ObjectNode o = om.createObjectNode();
             o.put("fonte", f.fonte).put("autoridade", f.aut).put("tipo", "tempo-real:" + f.tipo).put("estado", estado).put("motivo", motivo).put("quando", Instant.now().toString());
@@ -87,7 +96,17 @@ public class MapTempoReal {
 
     // Receber: le cada feed e entrega-o, tal como chegou, ao Kafka (map.tempo-real). A validacao e o passo seguinte (MapValidar).
     static void ciclo(HttpClient http, ObjectMapper om, List<Feed> feeds) {
+        cicloN++;
         for (Feed f : feeds) {
+            // A MobiBus limita os pedidos (HTTP 429, uns 12 por minuto neste PC): veiculos de 15 em 15 s, atrasos de 30 em 30 s.
+            if (f.tipo.equals("atrasos") && cicloN % 2 == 0) continue;
+            // Sincroniza com a fonte: o feed so muda de 15 em 15 s (confirmado em teste). Sabendo a hora do ultimo feed (MapValidar), espera ate 3 s depois da proxima
+            // publicacao e so entao pede, para o dado chegar logo e nao ate 15 s depois. Continua a ser 1 pedido por 15 s.
+            Long ultimo = f.tipo.equals("veiculos") ? MapValidar.tsAnteriorRT.get(f.aut + "|" + f.tipo) : null;
+            if (ultimo != null) {
+                long espera = (ultimo + 18) * 1000 - System.currentTimeMillis();
+                if (espera > 0 && espera <= 15000) { try { Thread.sleep(espera); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); } }
+            }
             try {
                 HttpResponse<byte[]> resp = http.send(HttpRequest.newBuilder(URI.create(f.url)).header("User-Agent", "GeoTransit").timeout(Duration.ofSeconds(60)).GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());

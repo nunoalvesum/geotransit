@@ -1,0 +1,19 @@
+{
+  "name": "GeoTransit · Pentágono Urbano",
+  "short_name": "GeoTransit",
+  "description": "Autocarros do Minho: rotas, horários e a paragem mais perto de si.",
+  "lang": "pt-PT",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7",
+  "categories": ["travel", "navigation"],
+  "icons": [
+    { "src": "recursos/icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "recursos/icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "recursos/icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

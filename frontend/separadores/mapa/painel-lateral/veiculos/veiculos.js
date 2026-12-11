@@ -40,7 +40,7 @@ function irAoVeiculo(id) {
 }
 let ultimaParagem = 0;
 async function atualizarParagem() {
-  if (Date.now() - ultimaParagem < 5000) return;
+  if (Date.now() - ultimaParagem < 1000) return;
   ultimaParagem = Date.now();
   const id = S.stop, dia = S.day;
   const d = await consulta.paragem(id, dia);

@@ -1,0 +1,228 @@
+/* GeoTransit · Tema visual (estilo iOS). Carregado depois de todos os outros CSS e só muda o aspeto.
+   O mapa continua em cinzento (mapa.css); a cor fica para a interface: azul nas ações, verde/laranja/vermelho nos estados.
+   Contrastes de texto ≥ 4,5:1 sobre branco. */
+:root{
+  --paper:#f2f2f7; --panel:#ffffff; --ink:#1c1c1e; --muted:#6c6c70; --rule:#e5e5ea; --zone:#f2f2f7;
+  --accent:#0066cc; --accent-press:#0055aa; --accent-tint:rgba(0,102,204,.10); --focus:#0066cc;
+  --fill:rgba(118,118,128,.12);
+  --ok:#1f8a3b; --warn:#a35200; --warnbg:#fff4e5; --bad:#c9001d; --badbg:#ffeef0;
+  --body:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --cond:var(--body);
+  --r-s:10px; --r-m:14px; --r-l:18px;
+  --sombra:0 1px 2px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.06);
+  --sombra-flut:0 2px 6px rgba(0,0,0,.10),0 8px 24px rgba(0,0,0,.10);
+}
+html,body{background:var(--paper);color:var(--ink);font-family:var(--body);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+a,a:hover{color:var(--accent)}
+
+/* toque rápido: sem atraso de duplo toque nem clarão cinzento, e reação imediata ao carregar */
+button,a,[role=button],[data-sup],label,select,input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{transition:transform .12s ease,opacity .12s ease,background-color .15s ease,color .15s ease}
+button:active:not(:disabled){transform:scale(.97);opacity:.82}
+
+/* tipografia: sem MAIÚSCULAS forçadas nem letra estreita */
+.seg,.seg button,.btn,.lbl,.mchip,.linesbtn,.demo-flag,.tablebox th,.steps,.tablebox td::before,.brand small,.desttit,.tile b,.time,.badge{text-transform:none!important;letter-spacing:0!important}
+.lbl{font-family:var(--body);font-weight:600;font-size:13px;color:var(--muted)}
+.h1{font-family:var(--display);font-weight:700;letter-spacing:-.02em}
+.brand b{font-family:var(--display);font-weight:700;letter-spacing:-.01em}
+.brand small{font-family:var(--body);font-weight:500;color:var(--muted)}
+.time,.badge,.stat b{font-family:var(--display)}
+.muted{color:var(--muted)}
+
+/* cabeçalho */
+.top{background:rgba(255,255,255,.85);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);border-bottom:1px solid var(--rule)}
+.fcard{border-radius:var(--r-m);box-shadow:var(--sombra-flut)}
+
+/* botões */
+.btn{border-radius:var(--r-m);background:var(--accent);color:#fff;font-family:var(--body);font-weight:600;font-size:16px;min-height:48px;padding:12px 18px}
+.btn:hover{background:var(--accent-press)}
+.btn.light{background:var(--accent-tint);color:var(--accent);border:0}
+.btn.light:hover{background:rgba(0,102,204,.16)}
+.btn.small{min-height:36px;padding:8px 14px;font-size:14px;border-radius:var(--r-s)}
+.btn:disabled{opacity:.5}
+
+/* controlos segmentados (Região/Destino/Perto de mim, PT/EN, Geográfico/Esquema) */
+.seg,.fseg,.tabs3{border:0!important;border-radius:var(--r-s);background:var(--fill);padding:2px;gap:2px;font-family:var(--body);font-weight:600;font-size:14px}
+.fseg{border-radius:999px;background:rgba(255,255,255,.9);box-shadow:var(--sombra-flut)}
+.seg button,.tabs3 button,.fseg button{border:0!important;border-radius:8px;background:transparent;color:var(--ink)}
+.fseg button{border-radius:999px}
+.seg button[aria-pressed=true],.seg button[aria-selected=true],.tabs3 button[aria-selected=true],.tabs3 button[aria-pressed=true],.fseg button[aria-pressed=true]{background:#fff!important;color:var(--ink)!important;box-shadow:0 1px 3px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
+.fseg button[aria-pressed=true]{background:var(--accent)!important;color:#fff!important}
+
+/* chips */
+.chip{border:1px solid var(--rule);border-radius:999px;background:#fff;font-weight:500}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip.sug:hover{background:var(--accent-tint);color:var(--accent)}
+.mchip,.mchips .chip{border:0;border-radius:999px;background:#fff;box-shadow:var(--sombra-flut);font-family:var(--body);font-weight:600}
+.mchip.dark,.mchips .chip[aria-pressed=true]{background:var(--accent);color:#fff}
+.linesbtn{font-family:var(--body);font-weight:600;box-shadow:var(--sombra-flut)}
+.linesbtn[aria-pressed=true]{background:var(--accent);color:#fff}
+.desticon.on,.destmapa.on{background:var(--accent);color:#fff}
+
+/* controlos do mapa */
+.ctrl{border:0;border-radius:var(--r-m);box-shadow:var(--sombra-flut)}
+.ctrl button{color:var(--accent)}
+.ctrl button+button{border-top:1px solid var(--rule)}
+
+/* formulários */
+input[type=text],input[type=email],input[type=password],input[type=url],input[type=search],select,textarea{border:1px solid #d1d1d6;border-radius:var(--r-s);background:#fff;font-size:16px;min-height:44px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-tint)}
+label.chk input,.avtipo input{accent-color:var(--ok)}
+input[aria-invalid=true],textarea[aria-invalid=true]{border:1.5px solid var(--bad)}
+.err{color:var(--bad)}
+
+/* cartões e painéis */
+.card,.page aside,.stat,.tile,.tablebox{border:0!important;border-radius:var(--r-l);background:#fff;box-shadow:var(--sombra)}
+.card.strong{box-shadow:var(--sombra-flut)}
+.side{border-left:1px solid var(--rule)!important;background:#fff}
+.sec{border-bottom:1px solid var(--rule)}
+.list li{border-bottom:1px solid var(--rule)}
+.routerow.on{background:var(--accent-tint)}
+.tile:hover{box-shadow:var(--sombra-flut)}
+details.faq{border-top:1px solid var(--rule)}
+
+/* avisos e mensagens */
+.note{border:0!important;border-radius:var(--r-m)}
+.note.ok{background:#e9f7ee;color:#14532d}
+.note.warn{background:var(--warnbg);color:#6b3600}
+.note.bad{background:var(--badbg);color:#8a0014}
+.note.info{background:var(--accent-tint);color:#0b3d73}
+.toast{border-radius:999px;background:rgba(28,28,30,.92);color:#fff;padding:12px 20px;box-shadow:var(--sombra-flut);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+
+/* Fornecimentos (UC05) */
+.stat{padding:16px}
+.stat b{font-weight:700;font-size:34px}
+.tablebox{overflow:hidden}
+.tablebox th{background:#fff;color:var(--muted);font-family:var(--body);font-weight:600;font-size:13px;border-bottom:1px solid var(--rule)}
+.tablebox td{border-top:1px solid var(--rule)}
+.tablebox tr:first-child td{border-top:0}
+.tablebox tr.click:hover td{background:#f9f9fb}
+.tablebox tr.sel td{background:var(--accent-tint)}
+
+/* UC05: explicações dos termos */
+.sub{margin:8px 0 0;max-width:62ch;color:var(--muted);font-size:16px;line-height:1.45}
+.sub b{color:var(--ink);font-weight:600}
+.statdesc{display:block;margin-top:4px;color:var(--muted);font-size:13px;line-height:1.35}
+.kinddesc{font-size:12px}
+.glossario{background:#fff;border-radius:var(--r-l);box-shadow:var(--sombra);padding:4px 18px}
+.glossario summary{cursor:pointer;padding:14px 0;font-weight:600;color:var(--accent);list-style:none}
+.glossario summary::-webkit-details-marker{display:none}
+.glossario summary::after{content:" ›";display:inline-block;transition:transform .2s}
+.glossario[open] summary::after{transform:rotate(90deg)}
+.glossario dl{margin:0 0 14px;display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:10px 16px}
+.glossario dt{font-weight:600}
+.glossario dd{margin:0;color:var(--muted)}
+@media (max-width:760px){.glossario dl{grid-template-columns:1fr;gap:2px}.glossario dd{margin-bottom:10px}}
+
+/* Fontes de dados: passos do assistente */
+.steps{border:0!important;border-radius:var(--r-m);background:var(--fill);padding:3px;gap:3px;font-family:var(--body);font-weight:600}
+.steps li{border:0!important;border-radius:11px;background:transparent;color:var(--muted)}
+.steps li.done{background:transparent;color:var(--ok)}
+.steps li.cur{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* pentágono: nomes das cidades na letra do sistema */
+.pent .city{font-family:var(--display);font-weight:800;letter-spacing:-.01em}
+.pent .dot{border-color:var(--ink)}
+.regdot{border-color:var(--accent)}
+.rowbtn:hover .regdot{background:var(--accent)}
+
+/* navegação: «Mapa» e «Ajuda» são para todos; depois de um traço, a gestão do Pentágono Urbano (Fontes de dados, Fornecimentos) */
+#nav button.gestao{position:relative}
+#nav button[data-page=fontes]::before{content:"";position:absolute;left:-2px;top:22%;bottom:22%;width:1px;background:rgba(60,60,67,.25)}
+#nav button[data-page=fontes]{margin-left:8px}
+@media (max-width:760px){#nav button[data-page=fontes]{margin-left:0}#nav button[data-page=fontes]::before{left:-1px}}
+
+/* PT/EN: no computador fica no topo, logo a seguir à navegação */
+@media (min-width:761px){
+  .floattop .langfloat{position:static;right:auto;bottom:auto;font-size:13px;border-radius:999px;box-shadow:var(--sombra)}
+  .floattop .langfloat button{padding:9px 14px}
+}
+@media (min-width:761px) and (max-width:1100px){
+  body.nomap .floattop{max-width:calc(100vw / .8 - 40px)}
+  .floattop .langfloat{font-size:11px}
+  .floattop .langfloat button{padding:7px 10px}
+}
+
+/* ===================== COMPUTADOR E TABLET ===================== */
+@media (min-width:761px){
+  /* páginas (Fontes, Fornecimentos, Ajuda) em tamanho real: o texto estava reduzido a 80% (~12 px) */
+  .page{zoom:1}
+  #pageapp .page{padding:96px 32px 40px;max-width:1360px;margin:0 auto}
+}
+/* tablet e portátil pequeno: painel lateral mais estreito para o mapa ter espaço; nas páginas o painel lateral passa para baixo a toda a largura */
+@media (min-width:761px) and (max-width:1100px){
+  :root{--sidew:288px}
+  #mapapp .side{flex:0 0 360px!important;width:360px!important}
+  body.sideclosed #mapapp .side{margin-right:-360px}
+  .sidetoggle{right:288px}
+  .page main,.page aside{flex:1 1 100%;max-width:none}
+  #pageapp .page{padding-top:124px}   /* aqui o logótipo e os separadores ocupam duas linhas */
+  .stats{grid-template-columns:1fr 1fr}
+  .tablebox table{min-width:0}
+}
+
+/* ===================== TELEMÓVEL ===================== */
+@media (max-width:760px){
+  /* barra de separadores em baixo, como no iPhone: clara e translúcida, o separador ativo fica a azul */
+  .floattop #nav{background:rgba(255,255,255,.88)!important;-webkit-backdrop-filter:saturate(1.8) blur(20px)!important;backdrop-filter:saturate(1.8) blur(20px)!important;
+    border:1px solid rgba(0,0,0,.06)!important;border-radius:26px!important;box-shadow:var(--sombra-flut)!important}
+  .floattop #nav button{opacity:1!important;color:#8e8e93!important;font-family:var(--body)!important;font-weight:600!important;font-size:11px!important;text-transform:none!important;letter-spacing:0!important;background:transparent!important;box-shadow:none!important}
+  .floattop #nav button[aria-pressed=true]{color:var(--accent)!important;background:var(--accent-tint)!important}
+  .mtabs .tabs3{background:rgba(242,242,247,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:12px;box-shadow:var(--sombra-flut);padding:3px}
+  .mtabs .tabs3 button{border-radius:9px;font-weight:600}
+  .mtabs .tabs3 button+button{border-left:0!important}
+  .mtabs .tabs3 button[aria-selected=true]{background:#fff!important;color:var(--ink)!important}
+  #mapapp .side{border-top:1px solid var(--rule)!important;border-radius:var(--r-l) var(--r-l) 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.08)}
+  .tablebox{background:none!important;box-shadow:none!important}
+  .tablebox tr{border:0!important;border-radius:var(--r-m);box-shadow:var(--sombra)}
+  .tablebox tr.sel{background:#eaf2fc}
+  .tablebox td{border:0!important}
+  .tablebox td::before{font-family:var(--body);font-weight:500;font-size:12px}
+  /* páginas sem mapa: o logótipo fica numa barra translúcida, e o conteúdo passa por baixo dela em vez de por cima */
+  /* (o blur vai numa camada à parte: posto na própria barra, o backdrop-filter prendia a barra de separadores dentro dela) */
+  body.nomap .floattop::before{content:"";position:fixed;top:0;left:0;right:0;height:calc(92px + env(safe-area-inset-top));z-index:-1;pointer-events:none;
+    background:rgba(242,242,247,.86);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);border-bottom:1px solid rgba(0,0,0,.06)}
+  /* mensagens curtas por cima da barra de baixo, não atrás dela */
+  .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+@media (prefers-reduced-motion:reduce){
+  button{transition:none}
+  button:active:not(:disabled){transform:none}
+}
+
+/* mapa: o pentágono e as etiquetas não se selecionam nem arrastam com o rato (só os campos de texto) */
+#mapapp .pent,#mapapp .pentbg,#mapwrap{-webkit-user-select:none;user-select:none}
+#mapapp .pent img,#mapwrap img{-webkit-user-drag:none}
+
+@media (max-width:760px){
+  /* o painel do mapa reserva o espaço da barra de navegação, que no iPhone sobe por causa da zona do gesto */
+  #mapapp .side{padding-bottom:calc((66px + env(safe-area-inset-bottom)) / .8)!important}
+}
+
+/* aviso de versão nova (comum/atualizacao.js) */
+.novaversao{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:3000;display:flex;align-items:center;gap:14px;
+  background:rgba(28,28,30,.94);color:#fff;border-radius:999px;padding:8px 8px 8px 18px;box-shadow:var(--sombra-flut);font-size:15px;
+  max-width:calc(100vw - 24px);animation:novaversao .3s ease-out}
+.novaversao button{border:0;border-radius:999px;background:var(--accent);color:#fff;font:inherit;font-weight:600;padding:9px 16px;cursor:pointer;white-space:nowrap}
+.novaversao>span{white-space:nowrap}
+.novaversao .haptic{display:inline-flex;flex:none}
+@keyframes novaversao{from{opacity:0;transform:translate(-50%,12px)}}
+@media (max-width:760px){.novaversao{bottom:calc(84px + env(safe-area-inset-bottom));font-size:14px}}
+@media (prefers-reduced-motion:reduce){.novaversao{animation:none}}
+
+/* pentágono: o mapa geográfico está escondido, por isso aproximar, afastar e ver tudo não fazem nada; fica só a localização,
+   com texto, que abre «Perto de mim» */
+.zmetxt{display:none}
+.stage.pentagon #zin,.stage.pentagon #zout,.stage.pentagon #zfit{display:none}
+.stage.pentagon #zme{width:auto;padding:0 16px 0 12px;gap:8px;font-size:15px;font-weight:600}
+.stage.pentagon #zme .zmetxt{display:inline;white-space:nowrap}
+.stage.pentagon #zme svg circle{stroke:currentColor}
+.stage.pentagon #zme svg circle+circle{fill:currentColor}
+@media (max-width:760px){.stage.pentagon #zme{font-size:26px;padding:0 22px 0 16px;height:64px}}
+
+/* iPhone: ao tocar num campo com letra abaixo de 16 px o Safari aproxima a página. No telemóvel a interface
+   está reduzida a 80 % (zoom .8), por isso a letra dos campos sobe para 20 px, que fica nos 16 px reais */
+@media (max-width:760px){
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:20px!important}
+}

@@ -39,6 +39,8 @@ public class Ingestao extends RouteBuilder {
         if (!umaVez) from("timer:tempo-real?period=15000&delay=20000").routeId("tempo-real")
             .process(x -> {
                 try {
+                    try { GatewaySimulado.executar(); }                      // gateway de teste (horario + atrasos simulados): entra no mesmo canal e e validado como os outros
+                    catch (Exception e) { System.out.println("[Camel] gateway simulado: " + e.getClass().getSimpleName() + ": " + e.getMessage()); }
                     passo("MapTempoReal", MapTempoReal.executar(new String[0]));
                     passo("MapValidar", MapValidar.executarTempoReal(new String[0]));
                     passo("MapGravar", MapGravar.executar(new String[]{"so-tempo-real"}));

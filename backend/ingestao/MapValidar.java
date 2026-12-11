@@ -90,7 +90,7 @@ public class MapValidar {
             String k = ficheiro + "|" + motivo;
             r.rejeitados.merge(k, 1, Integer::sum);
             List<String> ex = r.exemplos.computeIfAbsent(k, x -> new ArrayList<>());
-            if (ex.size() < 5) ex.add("linha " + (linha + 2) + ": " + chave);
+            if (ex.size() < 5) ex.add(linha < 0 ? chave : "linha " + (linha + 2) + ": " + chave);   // linha < 0: o erro é do conjunto, não de uma linha
         }
     }
     static String g(String[] f, int i) { return i >= 0 && i < f.length ? f[i].trim() : ""; }
@@ -194,7 +194,7 @@ public class MapValidar {
             }
             List<String[]> ok = new ArrayList<>();
             for (Map.Entry<String, List<String[]>> e : porId.entrySet()) {
-                if (e.getValue().size() < 2) { c.rej("shapes.txt", 0, "tracado com menos de 2 pontos", e.getKey()); continue; }
+                if (e.getValue().size() < 2) { c.rej("shapes.txt", -1, "tracado com menos de 2 pontos", e.getKey()); continue; }
                 shapeIds.add(e.getKey()); ok.addAll(e.getValue());
             }
             mantidas.put("shapes.txt", ok);
@@ -240,6 +240,34 @@ public class MapValidar {
                 ok.add(f);
             }
             mantidas.put("stop_times.txt", ok);
+        }
+        // 4.6 · FIA-02: tarifas (preco do bilhete). Tarifa sem fare_id, repetida ou com preco invalido e rejeitada;
+        // regra de uma tarifa inexistente (ou rejeitada) e rejeitada. A zona de cada paragem (zone_id) segue tal como vem.
+        Set<String> fareIds = new HashSet<>();
+        Tabela fa = t.get("fare_attributes.txt");
+        if (fa != null) {
+            int a = fa.cab.indexOf("fare_id"), pr = fa.cab.indexOf("price");
+            List<String[]> ok = new ArrayList<>();
+            for (int i = 0; i < fa.linhas.size(); i++) {
+                String[] f = fa.linhas.get(i); String id = g(f, a);
+                if (id.isEmpty()) { c.rej("fare_attributes.txt", i, "sem fare_id", "(vazio)"); continue; }
+                Double v = num(g(f, pr));
+                if (v == null || v < 0 || v > 1000) { c.rej("fare_attributes.txt", i, "preco em falta ou invalido", id); continue; }
+                if (!fareIds.add(id)) { c.rej("fare_attributes.txt", i, "fare_id repetido", id); continue; }
+                ok.add(f);
+            }
+            mantidas.put("fare_attributes.txt", ok);
+        }
+        Tabela fr = t.get("fare_rules.txt");
+        if (fr != null) {
+            int a = fr.cab.indexOf("fare_id");
+            List<String[]> ok = new ArrayList<>();
+            for (int i = 0; i < fr.linhas.size(); i++) {
+                String[] f = fr.linhas.get(i); String id = g(f, a);
+                if (!fareIds.contains(id)) { c.rej("fare_rules.txt", i, "tarifa inexistente ou rejeitada", id.isEmpty() ? "(vazio)" : id); continue; }
+                ok.add(f);
+            }
+            mantidas.put("fare_rules.txt", ok);
         }
         // 4.6 / 4.4 · FUN-11: validade restante dos horarios = fim declarado do feed (feed_info) ou, se faltar,
         // fim dos calendarios dos servicos. Horarios expirados NAO sao rejeitados: ficam guardados e o painel (5.1) assinala (regra 5.3).
@@ -745,6 +773,23 @@ public class MapValidar {
     // "a atualizar" e o motivo dos dados recusados (FIA-03, FUN-11, DC4). Vai pelo topico map.estado.
     static void estadoFornecimento(ObjectMapper om, String aut, String tipo, String recurso, String data,
                                    String validadeAte, Map<String, Integer> erros) throws Exception {
+        estadoFornecimento(om, aut, tipo, recurso, data, validadeAte, erros, null);
+    }
+    // "ficheiro|motivo" + total + exemplos ("linha N: valor") -> "ficheiro, linha N: motivo [valor] (total)"
+    static String textoErro(String chave, int total, Map<String, List<String>> exemplos) {
+        String[] fm = chave.split("\\|", 2);
+        String linha = "", valor = "";
+        List<String> exs = exemplos == null ? null : exemplos.get(chave);
+        if (exs != null && !exs.isEmpty()) {
+            String x = exs.get(0);
+            if (x.startsWith("linha ") && x.contains(": ")) { linha = ", " + x.substring(0, x.indexOf(": ")); x = x.substring(x.indexOf(": ") + 2); }
+            if (!x.isBlank()) valor = " [" + x + "]";
+        }
+        return fm[0] + linha + ": " + (fm.length > 1 ? fm[1] : fm[0]) + valor + " (" + total + ")";
+    }
+    // ultimo erro no formato "ficheiro, linha N: motivo [valor] (total)"; o servidor separa-o em campos para o painel (UC05 passo 3, USA-04)
+    static void estadoFornecimento(ObjectMapper om, String aut, String tipo, String recurso, String data,
+                                   String validadeAte, Map<String, Integer> erros, Map<String, List<String>> exemplos) throws Exception {
         ObjectNode o = om.createObjectNode();
         o.put("fonte", "MAP").put("autoridade", aut).put("tipo", tipo).put("recurso", recurso).put("estado", "a_atualizar")
          .put("ultimaAtualizacaoValida", data).put("quando", Instant.now().toString());
@@ -754,7 +799,7 @@ public class MapValidar {
         for (var e : erros.entrySet()) {
             String[] fm = e.getKey().split("\\|", 2);
             ex.addObject().put("ficheiro", fm[0]).put("motivo", fm.length > 1 ? fm[1] : fm[0]).put("total", e.getValue());
-            if (ultimo == null) ultimo = fm[0] + ": " + (fm.length > 1 ? fm[1] : fm[0]) + " (" + e.getValue() + ")";
+            if (ultimo == null) ultimo = textoErro(e.getKey(), e.getValue(), exemplos);
         }
         if (ultimo != null) o.put("motivo", ultimo);                    // ultimo erro, para o painel (UC05 passo 3)
         Canal.enviar("map.estado", aut, om.writeValueAsString(o));
@@ -910,10 +955,10 @@ public class MapValidar {
         String chave = aut + "|" + tipo;
         if (estado.equals(estadoRT.get(chave))) return;
         estadoRT.put(chave, estado);
-        if (estado.equals("ok")) return;
         try {
+            // "ok" = o feed chega e esta atualizado: o fornecimento volta a "a_atualizar" (senao ficava para sempre em "desatualizado" ou "sem_ligacao" e o mapa deixava de mostrar posicoes observadas, UC02 A1)
             ObjectNode o = om.createObjectNode();
-            o.put("fonte", fonte).put("autoridade", aut).put("tipo", "tempo-real:" + tipo).put("estado", estado).put("motivo", motivo).put("quando", Instant.now().toString());
+            o.put("fonte", fonte).put("autoridade", aut).put("tipo", "tempo-real:" + tipo).put("estado", estado.equals("ok") ? "a_atualizar" : estado).put("motivo", motivo).put("quando", Instant.now().toString());
             Canal.enviar("map.estado", aut, om.writeValueAsString(o));
         } catch (Exception e) { logRT("(nao consegui registar o estado em map.estado)"); }
     }
@@ -959,8 +1004,8 @@ public class MapValidar {
                     Canal.enviar("map.rejeitados", aut, om.writeValueAsString(rj));
                 }
             }
-            ObjectNode ok = om.createObjectNode();                              // 4.6 · FUN-09 / CON-04: cada leitura fica marcada com o tipo de dado ("observado")
-            ok.put("autoridade", aut).put("tipo", tipo).put("dado", "observado").put("recurso", recurso).put("recebidoEm", j.path("recebidoEm").asText(Instant.now().toString()))
+            ObjectNode ok = om.createObjectNode();                              // 4.6 · FUN-09 / CON-04: cada leitura fica marcada com o tipo de dado ("observado", ou "simulado" se vier do gateway simulado)
+            ok.put("autoridade", aut).put("tipo", tipo).put("dado", fonte.equals("gateway-simulado") ? "simulado" : "observado").put("fonte", fonte).put("recurso", recurso).put("recebidoEm", j.path("recebidoEm").asText(Instant.now().toString()))
               .put("horaFeed", r.tsFeed).put("lidos", r.lidos).put("validos", r.itens.size()).put("rejeitados", r.rejeitados());
             ObjectNode mr = ok.putObject("motivosRejeicao");
             r.rej.forEach(mr::put);
@@ -1058,7 +1103,7 @@ public class MapValidar {
                     for (var e : rg.rota.entrySet()) { ArrayNode ar = rReg.putArray(e.getKey()); for (String x : e.getValue()) ar.add(x); }
                     ok.put("zipBase64", Base64.getEncoder().encodeToString(r.zip));
                     Canal.enviar("map.gtfs.validado", aut, om.writeValueAsString(ok));
-                    estadoFornecimento(om, aut, "horarios", m.path("recurso").asText(), m.path("data").asText(), r.validadeAte, r.rejeitados);
+                    estadoFornecimento(om, aut, "horarios", m.path("recurso").asText(), m.path("data").asText(), r.validadeAte, r.rejeitados, r.exemplos);
                 }
             }
             // ---- Temas (4.6 · FIA-02, DC2, DC10; objeto de dados 1.4 "dados de temas do MAP") ----

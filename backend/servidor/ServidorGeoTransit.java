@@ -85,13 +85,13 @@ public class ServidorGeoTransit {
                                     "#5d7a1f", "#8d5524", "#0f6b3f", "#b8336a" };
 
     // ------------------------------------------------------------------ catálogo em memória
-    static class Rota { long id, versao; boolean comTracado; String ext, curto, nome, aut, cor; Set<String> regioes = new LinkedHashSet<>(); List<String> paragens = new ArrayList<>(); List<double[]> geo = new ArrayList<>(); }
-    static class Paragem { String id, nome; double lat, lng; List<Long> db = new ArrayList<>(); Set<Long> rotas = new LinkedHashSet<>(); Set<String> regioes = new LinkedHashSet<>(); }
-    static class Viagem { long id, rota, versao; String ext, servico, destino, tracado; int sentido; long[] paragens; int[] chegada, partida; }
-    static class Ponto { String nome, tema, regiao; double lat, lng; }
-    static class Versao { long id; String aut, importada, validade; }
+    static class Rota implements Serializable { long id, versao; boolean comTracado; String ext, curto, nome, aut, cor; Set<String> regioes = new LinkedHashSet<>(); List<String> paragens = new ArrayList<>(); List<double[]> geo = new ArrayList<>(); }
+    static class Paragem implements Serializable { String id, nome; double lat, lng; List<Long> db = new ArrayList<>(); Set<Long> rotas = new LinkedHashSet<>(); Set<String> regioes = new LinkedHashSet<>(); }
+    static class Viagem implements Serializable { long id, rota, versao; String ext, servico, destino, tracado; int sentido; long[] paragens; int[] chegada, partida; }
+    static class Ponto implements Serializable { String nome, tema, regiao; double lat, lng; }
+    static class Versao implements Serializable { long id; String aut, importada, validade; }
 
-    static class Catalogo {
+    static class Catalogo implements Serializable {
         String assinatura, carregadoEm; int comTracado;
         Map<String, List<double[]>> tracados = new HashMap<>(); Map<Long, List<List<double[]>>> tracadosVersao = new HashMap<>();   // para desenhar o sentido de uma viagem concreta
         Map<Long, Versao> versoes = new HashMap<>();
@@ -107,6 +107,11 @@ public class ServidorGeoTransit {
         Map<String, Object[]> calendarioDatas = new HashMap<>();
         Map<String, Map<LocalDate, Integer>> excecoes = new HashMap<>();
         Map<String, String> autoridadeRegiao = new HashMap<>();
+        // tarifas do GTFS (db/06_tarifas.sql): zona de cada paragem (id na base), preco de cada tarifa e as regras
+        Map<Long, String> zona = new HashMap<>();
+        Map<Long, Map<String, Double>> tarifaPreco = new HashMap<>();             // versao -> tarifa -> preco
+        Map<Long, Map<String, Double>> tarifaOD = new HashMap<>();                // versao -> "rota|origem|destino" -> preco mais baixo
+        Map<Long, Map<String, Set<String>>> tarifaContem = new HashMap<>();       // versao -> tarifa -> zonas por onde pode passar
 
         boolean ativo(Viagem v, LocalDate d) {
             String k = v.versao + "|" + v.servico;
@@ -223,6 +228,20 @@ public class ServidorGeoTransit {
                 else if (r.geo.size() >= 2) r.geo = colar(r.geo, porVersao.getOrDefault(v.versao, List.of()));   // sem tracado: segue o de outras linhas
             }
             c.comTracado = (int) c.rotas.values().stream().filter(r -> r.comTracado).count();
+            // tarifas (so se a base ja as tiver: db/06_tarifas.sql)
+            if (!q(db, "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'tarifa_regra'").isEmpty()
+                && !q(db, "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'paragem' AND column_name = 'zona'").isEmpty()) {
+                for (String[] l : q(db, "SELECT p.id, p.zona FROM paragem p" + ativas.formatted("p") + "WHERE p.zona IS NOT NULL AND p.zona <> ''"))
+                    c.zona.put(Long.parseLong(l[0]), l[1]);
+                for (String[] l : q(db, "SELECT t.versao_id, t.tarifa_id, t.preco FROM tarifa t" + ativas.formatted("t")))
+                    c.tarifaPreco.computeIfAbsent(Long.parseLong(l[0]), k -> new HashMap<>()).put(l[1], Double.parseDouble(l[2]));
+                for (String[] l : q(db, "SELECT t.versao_id, t.tarifa_id, t.rota, t.origem, t.destino, t.contem FROM tarifa_regra t" + ativas.formatted("t"))) {
+                    long vv = Long.parseLong(l[0]); Double pr = c.tarifaPreco.getOrDefault(vv, Map.of()).get(l[1]);
+                    if (pr == null) continue;
+                    if (!l[3].isEmpty() && !l[4].isEmpty()) c.tarifaOD.computeIfAbsent(vv, k -> new HashMap<>()).merge(l[2] + "|" + l[3] + "|" + l[4], pr, Math::min);
+                    else if (!l[5].isEmpty()) c.tarifaContem.computeIfAbsent(vv, k -> new HashMap<>()).computeIfAbsent(l[1], k -> new HashSet<>()).add(l[5]);
+                }
+            }
             // calendários e exceções
             String[] dias = { "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" };
             for (String[] l : q(db, "SELECT s.versao_id, s.servico_id, s.segunda, s.terca, s.quarta, s.quinta, s.sexta, s.sabado, s.domingo, s.data_inicio, s.data_fim FROM servico_calendario s" + ativas.formatted("s"))) {
@@ -293,6 +312,13 @@ public class ServidorGeoTransit {
         return t;
     }
     static int seg(LocalDateTime t) { return t.toLocalTime().toSecondOfDay(); }
+    // as proximas (ate 4) partidas de hoje de uma linha na paragem de entrada escolhida, para o painel mostrar mais do que uma hora
+    static List<String> proximasPartidas(Map<String, TreeSet<Integer>> partidas, long rota, Object paragem) {
+        List<String> l = new ArrayList<>();
+        TreeSet<Integer> t = partidas.get(rota + "|" + (paragem instanceof Map<?, ?> m ? m.get("id") : null));
+        if (t != null) for (int h : t) { if (l.size() >= 4) break; l.add(hhmm(h)); }
+        return l;
+    }
     static String hhmm(int s) { s = Math.floorMod(s, 86400); return String.format("%02d:%02d", s / 3600, (s / 60) % 60); }
     static double metros(double la1, double lo1, double la2, double lo2) {
         double r = 6371000, f1 = Math.toRadians(la1), f2 = Math.toRadians(la2), df = f2 - f1, dl = Math.toRadians(lo2 - lo1);
@@ -563,14 +589,99 @@ public class ServidorGeoTransit {
             "buses", ehHoje ? proximosVeiculos(c, pg, t) : List.of());
     }
 
+    // O autocarro que acaba a viagem no terminal faz logo a seguinte (o feed so da a viagem que ele esta a acabar, no sentido contrario). Se esta paragem so e servida
+    // pela viagem seguinte da mesma linha, que parte do terminal onde a atual acaba, o veiculo conta para ela: {viagem seguinte, indice da paragem, tempo (s), metros}; null se nao for o caso.
+    static Object[] viagemSeguinte(Catalogo c, Viagem v, Map<Long, Integer> idx, double[] geo, int s, LocalDate d, Set<Long> usadas) {
+        Paragem fin = c.paragens.get(c.paragemDb.get(v.paragens[v.paragens.length - 1])); if (fin == null) return null;
+        Viagem melhor = null; Paragem ft = null;
+        for (Viagem t : c.viagens.values()) {
+            if (t.rota != v.rota || t == v || usadas.contains(t.id) || !idx.containsKey(t.id) || !c.ativo(t, d)) continue;
+            if (t.partida[0] < s - 120 || t.partida[0] > s + 1200 || idx.get(t.id) == t.paragens.length - 1) continue;
+            Paragem f0 = c.paragens.get(c.paragemDb.get(t.paragens[0])); if (f0 == null || metros(fin.lat, fin.lng, f0.lat, f0.lng) > 500) continue;   // o fim de uma viagem e o inicio da seguinte podem ser paragens diferentes (ate ~500 m)
+            if (melhor == null || t.partida[0] < melhor.partida[0]) { melhor = t; ft = f0; }
+        }
+        if (melhor == null) return null;
+        double dist = metros(geo[0], geo[1], ft.lat, ft.lng);      // so se vai chegar ao terminal a tempo de fazer a viagem seguinte (no maximo 10 min depois da hora)
+        if (dist > 4000 || s + dist * 1.3 / 5 > melhor.partida[0] + 600) return null;
+        int i2 = idx.get(melhor.id), sai = Math.max(melhor.partida[0], s + (int) (dist * 1.3 / 5));
+        double m = dist * 1.3; for (int q2 = 0; q2 < i2; q2++) m += distTroco(c, melhor, q2);
+        usadas.add(melhor.id);
+        return new Object[] { melhor, i2, sai + (melhor.chegada[i2] - melhor.partida[0]) - s, m };
+    }
+    static double distTroco(Catalogo c, Viagem v, int j) {   // metros entre a paragem j e a j+1 da viagem
+        Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[j])), b = c.paragens.get(c.paragemDb.get(v.paragens[j + 1]));
+        return a == null || b == null ? 0 : metros(a.lat, a.lng, b.lat, b.lng);
+    }
+    // onde o veiculo esta na viagem: {troco j (da paragem j a j+1), fracao t desse troco, distancia do veiculo a linha em m}; null se nao der
+    static double[] projetaNaViagem(Catalogo c, Viagem v, double lat, double lng) {
+        double kx = 83000, ky = 110540, melhor = Double.MAX_VALUE, bj = -1, bt = 0;
+        for (int j = 0; j < v.paragens.length - 1; j++) {
+            Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[j])), b = c.paragens.get(c.paragemDb.get(v.paragens[j + 1])); if (a == null || b == null) continue;
+            double ax = a.lng * kx, ay = a.lat * ky, dx = b.lng * kx - ax, dy = b.lat * ky - ay, l2 = dx * dx + dy * dy;
+            double t = l2 > 0 ? Math.max(0, Math.min(1, ((lng * kx - ax) * dx + (lat * ky - ay) * dy) / l2)) : 0;
+            double d = Math.hypot(lng * kx - (ax + t * dx), lat * ky - (ay + t * dy));
+            if (d < melhor) { melhor = d; bj = j; bt = t; }
+        }
+        return bj < 0 ? null : new double[] { bj, bt, melhor };
+    }
+    // tracado (pelas estradas) de cada viagem, guardado enquanto o catalogo for o mesmo
+    static Catalogo cacheGeoCat; static final Map<Long, List<double[]>> cacheGeoViagem = new HashMap<>();
+    @SuppressWarnings("unchecked")
+    static synchronized List<double[]> geoDaViagem(Catalogo c, Viagem v) {
+        if (cacheGeoCat != c) { cacheGeoViagem.clear(); cacheGeoCat = c; }
+        return cacheGeoViagem.computeIfAbsent(v.id, k -> (List<double[]>) caminhoViagem(c, v).get("geo"));
+    }
+    // ponto a fracao f do troco entre as paragens a e b, seguindo o tracado da viagem; sem tracado, a direito
+    // posicao (pelo tracado) que o horario da viagem da as `tt` segundos do dia; null se a viagem nao circula a essa hora.
+    // O gateway simulado envia a viagem e o atraso: aqui a posicao e posta nas estradas (tt = hora de agora menos o atraso).
+    static double[] posNoHorario(Catalogo c, Viagem v, int tt) {
+        int n = v.paragens.length; if (n < 2 || tt < v.partida[0] || tt > v.chegada[n - 1]) return null;
+        int i = 0; while (i < n - 1 && v.chegada[i + 1] <= tt) i++;
+        Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[i])), b = c.paragens.get(c.paragemDb.get(v.paragens[Math.min(i + 1, n - 1)]));
+        if (a == null || b == null) return null;
+        double f = 0; int dur = v.chegada[Math.min(i + 1, n - 1)] - v.partida[i];
+        if (tt > v.partida[i] && dur > 0) f = Math.min(1, (tt - v.partida[i]) / (double) dur);
+        return pontoNoTroco(c, v, a, b, f);
+    }
+    // proxima paragem (nome) que o horario da viagem da as `tt` segundos do dia: o gateway simulado envia o id externo da paragem, que aqui nao e o id da BD
+    // hora do dia (s) a que a posicao do gateway foi calculada (a da gravacao); se destoar muito da hora de agora, usa a de agora
+    static int horaPosicao(String atualizada, int agora) {
+        try { int h = java.time.LocalTime.parse(atualizada.substring(11)).toSecondOfDay(); return Math.abs(h - agora) <= 180 ? h : agora; }
+        catch (Exception e) { return agora; }
+    }
+    static String proximaNoHorario(Catalogo c, Viagem v, int tt) {
+        int n = v.paragens.length; if (n < 2 || tt < v.partida[0] || tt > v.chegada[n - 1]) return null;
+        int i = 0; while (i < n - 1 && v.chegada[i + 1] <= tt) i++;
+        Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[tt <= v.partida[i] ? i : Math.min(i + 1, n - 1)]));
+        return a == null ? null : a.nome;
+    }
+    // "planeado" = as horas do horario (nas paragens). Veiculos a mexer so ha observados (feed real) e simulados (gateway simulado); os calculados so do horario ficam desligados.
+    static final boolean VEICULOS_PLANEADOS = true;
+    static double[] pontoNoTroco(Catalogo c, Viagem v, Paragem a, Paragem b, double f) {
+        double[] reta = { a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f };
+        List<double[]> g = geoDaViagem(c, v); if (g == null || g.size() < 2 || a == b) return reta;
+        int ia = 0; double da = Double.MAX_VALUE;
+        for (int k = 0; k < g.size(); k++) { double d = colarDm(g.get(k), new double[] { a.lat, a.lng }); if (d < da) { da = d; ia = k; } }
+        int ib = -1; double db = Double.MAX_VALUE;
+        for (int k = ia + 1; k < g.size(); k++) { double d = colarDm(g.get(k), new double[] { b.lat, b.lng }); if (d < db) { db = d; ib = k; } }
+        if (ib <= ia || da > 150 || db > 150) return reta;
+        double total = 0; for (int k = ia; k < ib; k++) total += colarDm(g.get(k), g.get(k + 1));
+        double alvo = total * Math.max(0, Math.min(1, f)), feito = 0;
+        for (int k = ia; k < ib; k++) {
+            double seg = colarDm(g.get(k), g.get(k + 1));
+            if (feito + seg >= alvo) { double t = seg > 0 ? (alvo - feito) / seg : 0; return colarPonto(g.get(k), g.get(k + 1), t); }
+            feito += seg;
+        }
+        return g.get(ib);
+    }
     // UC02: por linha desta paragem, os 3 autocarros mais proximos a chegar (observado, simulado ou, sem dados dinamicos, planeado pelo horario).
-    // Com a viagem conhecida, o tempo vem do horario (mais o atraso, se o houver); sem ela, so se conta a distancia (a ~5 m/s) e nao se mostra tempo.
+    // Com a viagem e a proxima paragem conhecidas, o tempo conta-se a partir da posicao do veiculo (e do horario dai em diante); com a viagem mas sem a proxima paragem, vem do horario (mais o atraso); sem a viagem, so se conta a distancia (a ~5 m/s) e nao se mostra tempo.
     static List<Object> proximosVeiculos(Catalogo c, Paragem pg, LocalDateTime t) {
         LocalDate d = t.toLocalDate(); int s = seg(t);
         Map<Long, Integer> idx = new HashMap<>();                                  // viagem -> posicao desta paragem nessa viagem
         for (long pdb : pg.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) idx.putIfAbsent(pa[0], (int) pa[1]);
         List<Object[]> cand = new ArrayList<>();                                   // {rota, tempo estimado (s), tipo, objeto}
-        Set<Long> comDinamicos = new HashSet<>(); Set<String> comObservado = new HashSet<>();
+        Set<Long> comDinamicos = new HashSet<>(); Set<String> comObservado = new HashSet<>(); Set<Long> seguintes = new HashSet<>();
         // observados e simulados: so de fornecimentos a atualizar e com posicao de ha menos de 10 min (FUN-09, UC02 A1)
         try (Connection db = ligar()) {
             for (String[] l : q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
@@ -580,45 +691,68 @@ public class ServidorGeoTransit {
                 if (r == null || !pg.rotas.contains(r.id)) continue;
                 double[] geo = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) }; double m = metros(geo[0], geo[1], pg.lat, pg.lng);
                 Viagem v = null; for (Viagem x : c.viagens.values()) if (x.rota == r.id && x.ext.equals(l[3])) { v = x; break; }
+                if (v != null && "simulado".equals(l[7]) && l[8] != null) {                                 // gateway simulado: posicao do horario (menos o atraso) sobre o tracado
+                    double[] g2 = posNoHorario(c, v, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (g2 != null) { geo = g2; m = metros(geo[0], geo[1], pg.lat, pg.lng); }
+                }
                 Integer eta = null; String sentido = "\u2014";
                 if (v != null) {
                     comObservado.add(v.ext); sentido = c.destino(v);
-                    Integer i = idx.get(v.id); if (i == null || i == v.paragens.length - 1) continue;    // a viagem nao serve esta paragem (ou acaba nela)
+                    Integer i = idx.get(v.id); Integer eTerm = null;
+                    if (i == null) {   // a viagem nao serve esta paragem: talvez o veiculo esteja a acabar no terminal e va fazer a viagem seguinte, que a serve
+                        Object[] nx = viagemSeguinte(c, v, idx, geo, s, d, seguintes); if (nx == null) continue;
+                        v = (Viagem) nx[0]; i = (Integer) nx[1]; eTerm = (Integer) nx[2]; m = (Double) nx[3]; comObservado.add(v.ext); sentido = c.destino(v);
+                    }
+                    if (i == v.paragens.length - 1) continue;                                           // acaba nesta paragem
                     int k = -1; if (l[4] != null) for (int j = 0; j < v.paragens.length; j++) if (l[4].equals(String.valueOf(v.paragens[j]))) { k = j; break; }
                     if (k >= 0 && i < k) continue;                                                       // ja passou por esta paragem
                     int atraso = l[8] == null ? 0 : Integer.parseInt(l[8]);
-                    int e = v.chegada[i] - s + atraso;
+                    int e = eTerm != null ? eTerm : v.chegada[i] - s + atraso;
+                    // posicao real do veiculo ao longo da viagem: o tempo e a distancia contam-se pelo percurso ate esta paragem; se ja a passou ou chegou a beira dela, sai da lista
+                    double[] pr = eTerm != null ? null : projetaNaViagem(c, v, geo[0], geo[1]);
+                    if (pr != null && pr[2] <= 150) {
+                        int jj = (int) pr[0]; double tt = pr[1];
+                        boolean aEsperar = i == 0 && jj == 0 && m <= 150;           // no terminal, a espera de sair: ainda nao passou pela paragem de partida
+                        if (jj >= i && !aEsperar) continue;                        // ja passou por esta paragem
+                        double resta = aEsperar ? m : (1 - tt) * distTroco(c, v, jj);
+                        for (int q2 = jj + 1; q2 < i; q2++) resta += distTroco(c, v, q2);
+                        if (resta < 30 && !aEsperar) continue;                     // chegou a beira da paragem
+                        int dur = v.chegada[jj + 1] - v.partida[jj];
+                        e = aEsperar ? Math.max(0, v.partida[0] - s + atraso) : (int) Math.round((1 - tt) * dur + (v.chegada[i] - v.chegada[jj + 1]));
+                        m = resta;                                                 // distancia pelo percurso, a mesma que da o tempo
+                    }
                     if (k < 0 && e < -60) continue;                                                      // sem proxima paragem: se pelo horario ja devia ter passado, ignora
                     eta = Math.max(0, e);
                 }
                 int chave = eta != null ? eta : (int) (m / 5);
                 String prox = "\u2014"; if (l[4] != null) for (Paragem q2 : c.paragens.values()) if (q2.db.stream().anyMatch(x -> l[4].equals(String.valueOf(x)))) { prox = q2.nome; break; }
+                if (v != null && "simulado".equals(l[7]) && l[8] != null) { String pn = proximaNoHorario(c, v, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (pn != null) prox = pn; }
                 comDinamicos.add(r.id);
                 cand.add(new Object[] { r.id, chave, l[7], obj("route", "r" + r.id, "id", "o" + l[0] + ":" + l[1], "type", l[7], "etaMin", eta == null ? null : (int) Math.ceil(eta / 60.0),
                     "meters", Math.round(m / 10) * 10, "headsign", sentido, "geo", geo,
-                    "delay", l[8] == null ? null : Math.round(Integer.parseInt(l[8]) / 60.0), "nextStop", prox, "updated", l[9]) });
+                    "delay", l[8] == null ? null : Math.round(Integer.parseInt(l[8]) / 60.0), "nextStop", prox, "updated", l[9], "vehicle", l[1]) });
             }
         } catch (SQLException e) { System.out.println("proximosVeiculos: " + e.getMessage()); }
-        // planeados: pelo horario, so nas linhas que nao tem nenhum veiculo com dados dinamicos
+        // planeados (posicao calculada do horario, atualizada de 15 em 15 s como o feed real), so nas linhas que nao tem nenhum veiculo com dados dinamicos
+        final int sq = s - s % 15;   // a posicao simulada muda ao ritmo do feed real (15 s), nao a cada segundo
         for (Viagem v : c.viagens.values()) {
-            if (!pg.rotas.contains(v.rota) || comObservado.contains(v.ext) || comDinamicos.contains(v.rota)) continue;
+            if (!VEICULOS_PLANEADOS || !pg.rotas.contains(v.rota) || comObservado.contains(v.ext) || comDinamicos.contains(v.rota)) continue;
             Integer i = idx.get(v.id); if (i == null) continue;
             int n = v.paragens.length; if (i == n - 1) continue;
-            if (s < v.partida[0] || s > v.chegada[n - 1] || !c.ativo(v, d)) continue;
-            int j = 0; while (j < n - 1 && v.chegada[j + 1] <= s) j++;
-            int eta; if (i > j) eta = v.chegada[i] - s; else if (i == j && s <= v.partida[j]) eta = 0; else continue;      // ainda vai chegar a esta paragem
+            if (sq < v.partida[0] || sq > v.chegada[n - 1] || !c.ativo(v, d)) continue;
+            int j = 0; while (j < n - 1 && v.chegada[j + 1] <= sq) j++;
+            int eta; if (i > j) eta = v.chegada[i] - sq; else if (i == j && sq <= v.partida[j]) eta = 0; else continue;      // ainda vai chegar a esta paragem
             Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[j])), b = c.paragens.get(c.paragemDb.get(v.paragens[Math.min(j + 1, n - 1)]));
             double f = 0; int dur = v.chegada[Math.min(j + 1, n - 1)] - v.partida[j];
-            if (s > v.partida[j] && dur > 0) f = Math.min(1, (s - v.partida[j]) / (double) dur);
-            double[] geo = { a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f };
+            if (sq > v.partida[j] && dur > 0) f = Math.min(1, (sq - v.partida[j]) / (double) dur);
+            double[] geo = pontoNoTroco(c, v, a, b, f);   // sobre o tracado da viagem (pelas estradas), nao a direito
             cand.add(new Object[] { v.rota, eta, "planeado", obj("route", "r" + v.rota, "id", "v" + v.id, "type", "planeado", "etaMin", (int) Math.ceil(eta / 60.0),
                 "meters", Math.round(metros(geo[0], geo[1], pg.lat, pg.lng) / 10) * 10, "headsign", c.destino(v), "geo", geo,
-                "delay", null, "nextStop", j + 1 < n ? b.nome : a.nome, "updated", null) });
+                "delay", null, "nextStop", j + 1 < n ? b.nome : a.nome, "updated", null, "vehicle", null) });
         }
-        // por linha ficam os 3 que chegam primeiro (por ordem de chegada)
+        // por linha ficam os 3 reais que chegam primeiro; sem nenhum real, so o planeado que chega primeiro
         cand.sort(Comparator.comparingInt((Object[] x) -> (int) x[1]));
         Map<Long, Integer> porLinha = new HashMap<>(); List<Object> out = new ArrayList<>();
-        for (Object[] x : cand) { long r = (long) x[0]; int n = porLinha.merge(r, 1, Integer::sum); if (n <= 3) out.add(x[3]); }
+        for (Object[] x : cand) { long r = (long) x[0]; int n = porLinha.merge(r, 1, Integer::sum); if (n <= (comDinamicos.contains(r) ? 3 : 1)) out.add(x[3]); }
         return out;
     }
 
@@ -774,39 +908,92 @@ public class ServidorGeoTransit {
     }
 
     // percurso a pé pelas ruas (OpenStreetMap, perfil a pé); null se o serviço não responder (então usa-se a estimativa em linha reta x 1,3)
+    // caminho a pe pelas ruas: primeiro o OSRM (perfil a pe do OpenStreetMap); se nao responder, o Valhalla (tambem do OpenStreetMap, perfil peao).
+    // Se o OSRM falhar, durante 2 min vai-se logo ao Valhalla (para a pesquisa nao ficar a espera). Nada fica guardado (CON-06).
+    static volatile long osrmFalhou = 0;
     static Map<String, Object> andarReal(double la1, double ln1, double la2, double ln2) {
+        if (System.currentTimeMillis() - osrmFalhou > 120_000) {
+            Map<String, Object> r = andarOsrm(la1, ln1, la2, ln2);
+            if (r != null) return r;
+            osrmFalhou = System.currentTimeMillis();
+        }
+        return andarValhalla(la1, ln1, la2, ln2);
+    }
+    // distancias a pe da origem a varias paragens num so pedido (OSRM "table"): uma ida em vez de uma por paragem. null = o servico falhou (usa-se andarReal um a um)
+    static double[] andarTabela(double la, double ln, List<Paragem> ps) {
+        if (System.currentTimeMillis() - osrmFalhou <= 120_000) return null;
         try {
-            String u = String.format(Locale.ROOT, "https://routing.openstreetmap.de/routed-foot/route/v1/foot/%.6f,%.6f;%.6f,%.6f?overview=simplified&geometries=geojson", ln1, la1, ln2, la2);
-            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(4))
+            StringBuilder u = new StringBuilder(String.format(Locale.ROOT, "https://routing.openstreetmap.de/routed-foot/table/v1/foot/%.6f,%.6f", ln, la));
+            StringBuilder dst = new StringBuilder();
+            for (int i = 0; i < ps.size(); i++) { u.append(String.format(Locale.ROOT, ";%.6f,%.6f", ps.get(i).lng, ps.get(i).lat)); dst.append(i == 0 ? "" : ";").append(i + 1); }
+            u.append("?sources=0&destinations=").append(dst).append("&annotations=distance");
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(u.toString())).timeout(Duration.ofSeconds(5))
                 .header("User-Agent", "GeoTransit/1.0 (projeto academico, Universidade do Minho)").GET().build(), HttpResponse.BodyHandlers.ofString());
-            if (r.statusCode() != 200) return null;
+            if (r.statusCode() != 200) { System.out.println("distancias a pe (tabela): o servico respondeu " + r.statusCode()); return null; }
+            List<Object> linhas = lista(lerJson(r.body()).get("distances")); if (linhas.isEmpty()) return null;
+            List<Object> l0 = lista(linhas.get(0)); if (l0.size() != ps.size()) return null;
+            double[] out = new double[ps.size()];
+            for (int i = 0; i < out.length; i++) { if (l0.get(i) == null) return null; out[i] = Double.parseDouble(String.valueOf(l0.get(i))); }
+            return out;
+        } catch (Exception e) { System.out.println("distancias a pe (tabela): " + e.getClass().getSimpleName()); return null; }
+    }
+    static Map<String, Object> andarValhalla(double la1, double ln1, double la2, double ln2) {
+        try {
+            String q = String.format(Locale.ROOT, "{\"locations\":[{\"lat\":%.6f,\"lon\":%.6f},{\"lat\":%.6f,\"lon\":%.6f}],\"costing\":\"pedestrian\",\"directions_options\":{\"units\":\"kilometers\"}}", la1, ln1, la2, ln2);
+            String u = "https://valhalla1.openstreetmap.de/route?json=" + java.net.URLEncoder.encode(q, StandardCharsets.UTF_8);
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(5))
+                .header("User-Agent", "GeoTransit/1.0 (projeto academico, Universidade do Minho)").GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 200) { System.out.println("caminho a pe (Valhalla): codigo " + r.statusCode()); return null; }
+            Map<String, Object> trip = mapa(lerJson(r.body()).get("trip"));
+            Map<String, Object> sum = mapa(trip.get("summary"));
+            List<double[]> pts = new ArrayList<>();
+            for (Object lg : lista(trip.get("legs"))) pts.addAll(polyline6(str(mapa(lg), "shape")));
+            return obj("m", Double.parseDouble(str(sum, "length")) * 1000, "s", Double.parseDouble(str(sum, "time")), "geo", pts);
+        } catch (Exception e) { System.out.println("caminho a pe (Valhalla): " + e.getClass().getSimpleName()); return null; }
+    }
+    static List<double[]> polyline6(String enc) {   // formato de linha codificada do Valhalla (precisao 6)
+        List<double[]> pts = new ArrayList<>(); int i = 0; long la = 0, lo = 0;
+        while (i < enc.length()) {
+            long[] v = new long[2];
+            for (int k = 0; k < 2; k++) { long res = 0; int sh = 0, b; do { b = enc.charAt(i++) - 63; res |= (long) (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); v[k] = (res & 1) != 0 ? ~(res >> 1) : (res >> 1); }
+            la += v[0]; lo += v[1]; pts.add(new double[] { la / 1e6, lo / 1e6 });
+        }
+        return pts;
+    }
+    static Map<String, Object> andarOsrm(double la1, double ln1, double la2, double ln2) {
+        try {
+            String u = String.format(Locale.ROOT, "https://routing.openstreetmap.de/routed-foot/route/v1/foot/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson", ln1, la1, ln2, la2);
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(5))
+                .header("User-Agent", "GeoTransit/1.0 (projeto academico, Universidade do Minho)").GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 200) { System.out.println("caminho a pe: o servico respondeu " + r.statusCode()); return null; }
             List<Object> rs = lista(lerJson(r.body()).get("routes")); if (rs.isEmpty()) return null;
             Map<String, Object> r0 = mapa(rs.get(0)); List<double[]> pts = new ArrayList<>();
             for (Object cobj : lista(mapa(r0.get("geometry")).get("coordinates"))) { List<Object> cc = lista(cobj); if (cc.size() >= 2) pts.add(new double[] { Double.parseDouble(String.valueOf(cc.get(1))), Double.parseDouble(String.valueOf(cc.get(0))) }); }
             return obj("m", Double.parseDouble(str(r0, "distance")), "s", Double.parseDouble(str(r0, "duration")), "geo", pts);
-        } catch (Exception e) { return null; }
+        } catch (Exception e) { System.out.println("caminho a pe: " + e.getClass().getSimpleName()); return null; }
+    }
+    // a melhor opcao sem o caminho a pe (o servico falhou nos pedidos em paralelo): pede outra vez, um de cada vez e com mais tempo
+    static void caminhoQueFalta(Map<String, Object> o, double[] og, double[] dest) {
+        double[] e = geoDe(o.get("stop")), s = geoDe(o.get("destStop"));
+        if (o.get("walkIn") == null) { Map<String, Object> a = andarRealDeNovo(og[0], og[1], e[0], e[1]);
+            if (a != null) { o.put("walkIn", a.get("geo")); o.put("walkInSecs", Math.round((Double) a.get("s"))); o.put("meters", Math.round((Double) a.get("m") / 10) * 10); } }
+        if (o.get("walkOut") == null) { Map<String, Object> b = andarRealDeNovo(s[0], s[1], dest[0], dest[1]);
+            if (b != null) { o.put("walkOut", b.get("geo")); o.put("walkOutSecs", Math.round((Double) b.get("s"))); o.put("destMeters", Math.round((Double) b.get("m") / 10) * 10); } }
+    }
+    static Map<String, Object> andarRealDeNovo(double la1, double ln1, double la2, double ln2) {
+        return andarReal(la1, ln1, la2, ln2);
     }
     static double[] geoDe(Object paragemJson) { return (double[]) mapa(paragemJson).get("geo"); }
     // mede a pé (pelas ruas) as melhores candidatas, em paralelo, e descarta as que não compensam face a ir a pé até ao destino
+    // ordena as candidatas pela estimativa a pe (linha reta x 1,3) e descarta as que nao compensam face a ir a pe ate ao destino.
+    // O caminho pelas ruas pede-se depois, so para a melhor opcao, um pedido de cada vez (muitos pedidos juntos o servico recusa).
     static List<Map<String, Object>> refinarAPe(List<Map<String, Object>> ops, double[] og, double[] dest, double diretoEst) {
-        List<Map<String, Object>> top = new ArrayList<>(ops.subList(0, Math.min(6, ops.size())));
-        var fd = java.util.concurrent.CompletableFuture.supplyAsync(() -> andarReal(og[0], og[1], dest[0], dest[1]));
-        List<java.util.concurrent.CompletableFuture<Map<String, Object>>> f1 = new ArrayList<>(), f2 = new ArrayList<>();
-        for (Map<String, Object> o : top) {
-            double[] e = geoDe(o.get("stop")), s = geoDe(o.get("destStop"));
-            f1.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> andarReal(og[0], og[1], e[0], e[1])));
-            f2.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> andarReal(s[0], s[1], dest[0], dest[1])));
-        }
-        Map<String, Object> dir = fd.join(); double direto = dir != null ? (Double) dir.get("m") : diretoEst;
         List<Map<String, Object>> out = new ArrayList<>();
-        for (int i = 0; i < top.size(); i++) {
-            Map<String, Object> o = top.get(i), a = f1.get(i).join(), b = f2.get(i).join();
-            double am = a != null ? (Double) a.get("m") : ((Number) o.get("meters")).doubleValue(), bm = b != null ? (Double) b.get("m") : ((Number) o.get("destMeters")).doubleValue();
-            double as = a != null ? (Double) a.get("s") : am / 1.3, bs = b != null ? (Double) b.get("s") : bm / 1.3;
-            if (am + bm >= direto) continue;
-            o.put("meters", Math.round(am / 10) * 10); o.put("destMeters", Math.round(bm / 10) * 10);
-            if (a != null) o.put("walkIn", a.get("geo")); if (b != null) o.put("walkOut", b.get("geo"));
-            o.put("_c", as + ((Number) o.get("espera")).doubleValue() + bs); out.add(o);
+        for (Map<String, Object> o : ops) {
+            double am = ((Number) o.get("meters")).doubleValue(), bm = ((Number) o.get("destMeters")).doubleValue();
+            if (am + bm >= diretoEst) continue;
+            o.put("walkInSecs", Math.round(am / 1.3)); o.put("walkOutSecs", Math.round(bm / 1.3));
+            o.put("_c", am / 1.3 + ((Number) o.get("espera")).doubleValue() + bm / 1.3); out.add(o);
         }
         out.sort(Comparator.comparingDouble(o -> (Double) o.get("_c"))); for (Map<String, Object> o : out) o.remove("_c");
         return out;
@@ -831,31 +1018,63 @@ public class ServidorGeoTransit {
             double melhor = Double.MAX_VALUE; Map<String, Object> res = null; Viagem vMelhor = null;
             double direto = metros(lat, lng, g[0], g[1]) * RODEIO_A_PE;   // a pé da origem ao destino, com o mesmo rodeio
             Map<Long, Double> custoRota = new HashMap<>(); Map<Long, Map<String, Object>> opcaoRota = new HashMap<>(); Map<Long, Viagem> viagemRota = new HashMap<>();   // a melhor opção direta de cada rota
+            // paragem de entrada: a mais perto A PE (pelas ruas) com autocarro que de para apanhar; so entram as que ficam a menos de 25 m a pe dessa
+            final boolean comOrigem = p.get("hoje") != null;
+            Map<String, TreeSet<Integer>> partidas = new HashMap<>();   // por linha e paragem de entrada: as partidas de hoje que se apanham (para mostrar as proximas, nao so a primeira)
+            Map<Paragem, Double> pe = new HashMap<>();
+            if (comOrigem) {
+                List<Paragem> viaveis = new ArrayList<>();
+                for (Paragem e : entradas) {
+                    double a0 = metros(lat, lng, e.lat, e.lng) * RODEIO_A_PE; boolean ok = false;
+                    busca:
+                    for (long pdb : e.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) {
+                        Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
+                        for (int k = i + 1; k < v.paragens.length; k++) if (destinos.contains(v.paragens[k])) { j = k; break; }
+                        if (j < 0 || !(c.ativo(v, d) && v.partida[i] >= s + a0 / 1.3)) continue;
+                        Paragem pd0 = c.paragens.get(c.paragemDb.get(v.paragens[j]));
+                        if (a0 + (pd0 == null ? 0 : metros(g[0], g[1], pd0.lat, pd0.lng) * RODEIO_A_PE) >= direto) continue;
+                        ok = true; break busca;
+                    }
+                    if (ok) { viaveis.add(e); if (viaveis.size() >= 3) break; }   // as mais perto em linha reta que servem
+                }
+                Map<Paragem, Double> reais = new HashMap<>(); double minReal = Double.MAX_VALUE;
+                double[] tab = viaveis.isEmpty() ? null : andarTabela(lat, lng, viaveis);   // todas as distancias num so pedido
+                for (int vi = 0; vi < viaveis.size(); vi++) {   // se a tabela falhar, um pedido de cada vez; se o servico de rotas falhar, fica a estimativa
+                    Paragem e = viaveis.get(vi); double m;
+                    if (tab != null) m = tab[vi];
+                    else { Map<String, Object> r = andarReal(lat, lng, e.lat, e.lng); m = r != null ? (Double) r.get("m") : metros(lat, lng, e.lat, e.lng) * RODEIO_A_PE; }
+                    reais.put(e, m); minReal = Math.min(minReal, m);
+                }
+                for (Paragem e : viaveis) if (reais.get(e) <= minReal + 25) pe.put(e, reais.get(e));
+            }
             for (Paragem e : entradas) {
-                double andar = metros(lat, lng, e.lat, e.lng) * RODEIO_A_PE;   // a pé não se vai em linha reta
+                if (comOrigem && !pe.isEmpty() && !pe.containsKey(e)) continue;   // so a paragem mais perto a pe (e as quase iguais)
+                double andar = pe.containsKey(e) ? pe.get(e) : metros(lat, lng, e.lat, e.lng) * RODEIO_A_PE;   // a pé não se vai em linha reta
                 for (long pdb : e.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) {
                     Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
                     for (int k = i + 1; k < v.paragens.length; k++) if (destinos.contains(v.paragens[k])) { j = k; break; }
                     if (j < 0) continue;
-                    boolean hoje = c.ativo(v, d) && v.partida[i] >= s;
+                    boolean hoje = c.ativo(v, d) && v.partida[i] >= s + andar / 1.3;   // so conta o autocarro se der tempo de chegar a paragem a pe
                     if (!hoje && p.get("hoje") != null) continue;   // a melhor opção do Destino só tem viagens que ainda partem hoje
-                    double espera = hoje ? (v.partida[i] - s) : 4 * 3600;   // sem partida hoje: fica atras das que tem
+                    double espera = hoje ? (v.partida[i] - s - andar / 1.3) : 4 * 3600;   // sem partida hoje: fica atras das que tem
                     Paragem pd = c.paragens.get(c.paragemDb.get(v.paragens[j]));
                     double depois = pd == null ? 0 : metros(g[0], g[1], pd.lat, pd.lng) * RODEIO_A_PE;
                     if (p.get("hoje") != null && andar + depois >= direto) continue;   // se a pé até ao destino é menos do que andar até à paragem e da saída ao destino, o autocarro não compensa
+                    if (hoje) partidas.computeIfAbsent(v.rota + "|" + e.id, k -> new TreeSet<>()).add(v.partida[i]);
                     double custo = andar / 1.3 + espera + depois / 1.3;      // segundos: a pe a ~1,3 m/s (ate a paragem e da paragem ao destino)
                     Double ant = custoRota.get(v.rota);
                     if (ant == null || custo < ant) {
                         custoRota.put(v.rota, custo); viagemRota.put(v.rota, v);
                         opcaoRota.put(v.rota, obj("route", "r" + v.rota, "headsign", c.destino(v), "stop", paragemJson(e), "destStop", paragemJson(pd),
                             "meters", Math.round(andar / 10) * 10, "next", hoje ? hhmm(v.partida[i]) : null, "arrive", hoje ? hhmm(v.chegada[j]) : null,
-                            "destMeters", Math.round(depois / 10) * 10, "espera", espera, "_rid", v.rota));
+                            "destMeters", Math.round(depois / 10) * 10, "espera", espera, "_rid", v.rota,
+                            "busSecs", v.chegada[j] - v.partida[i], "fare", bilhete(c, v, i, j)));
                     }
                     if (custo < melhor) {
                         melhor = custo; vMelhor = v;
                         res = obj("place", lugar, "route", "r" + v.rota, "headsign", c.destino(v), "stop", paragemJson(e), "destStop", paragemJson(pd),
                             "meters", Math.round(andar / 10) * 10, "next", hoje ? hhmm(v.partida[i]) : null, "arrive", hoje ? hhmm(v.chegada[j]) : null,
-                            "destMeters", Math.round(depois / 10) * 10);
+                            "destMeters", Math.round(depois / 10) * 10, "busSecs", v.chegada[j] - v.partida[i], "fare", bilhete(c, v, i, j));
                     }
                 }
             }
@@ -865,13 +1084,14 @@ public class ServidorGeoTransit {
                 ops = refinarAPe(ops, new double[] { lat, lng }, g, direto);
                 if (ops.isEmpty()) continue;   // com os percursos reais nenhuma compensa: alarga a procura
                 Map<String, Object> mb = ops.get(0); long rm = ((Number) mb.get("_rid")).longValue();
-                Map<String, Object> out = obj("place", lugar); out.putAll(mb); out.remove("_rid"); out.remove("espera");
+                caminhoQueFalta(mb, new double[] { lat, lng }, g);   // o servico de rotas recusa muitos pedidos seguidos: a melhor opcao volta a pedir o que faltou
+                Map<String, Object> out = obj("place", lugar); out.putAll(mb); out.remove("_rid"); out.remove("espera"); out.put("nexts", proximasPartidas(partidas, rm, mb.get("stop")));
                 out.put("path", caminhoViagem(c, viagemRota.get(rm)));
                 List<Object> outras = new ArrayList<>();
                 for (Map<String, Object> o : ops.subList(1, ops.size())) {
                     long rid = ((Number) o.get("_rid")).longValue(); o.remove("_rid"); o.remove("espera");
                     if (o.get("next") == null || outras.size() >= 15) continue;
-                    o.put("path", caminhoViagem(c, viagemRota.get(rid)));
+                    o.put("path", caminhoViagem(c, viagemRota.get(rid))); o.put("nexts", proximasPartidas(partidas, rid, o.get("stop")));
                     Rota r = c.rotas.get(rid); o.put("info", rotaJson(c, r, r.regioes.isEmpty() ? "" : r.regioes.iterator().next())); outras.add(o);
                 }
                 out.put("outras", outras); return out;
@@ -890,6 +1110,51 @@ public class ServidorGeoTransit {
         }
         Map<String, Object> dst = destino(p);
         return obj("place", lugar, "none", true, "routes", dst.getOrDefault("routes", List.of()));
+    }
+
+    // Preco do bilhete inteiro (de bordo) da viagem v, entrando na paragem i e saindo na j. Null se nao houver informacao (nada se inventa).
+    //  - GTFS com tarifas (Braga, CIM do Cavado, Barcelos, CIM do Ave): pela zona de entrada e de saida, ou pelas zonas por onde passa;
+    //  - Guimaraes (o GTFS nao as tem): tabela tarifaria 2026 da Guimabus, por km (guimabus.pt/tarifarios);
+    //  - Famalicao (o GTFS nao as tem): tarifario 2026 aprovado pela Camara, por numero de zonas (as zonas vem do GTFS).
+    static final double[][] GUIMABUS_KM = { { 2, 1.25 }, { 4, 1.70 }, { 6, 2.25 }, { 8, 2.50 }, { 10, 2.65 }, { 12, 2.75 }, { 14, 2.90 },
+        { 16, 3.05 }, { 18, 3.30 }, { 20, 3.50 }, { 22, 3.80 }, { 24, 4.00 }, { 28, 4.25 } };
+    static Map<String, Object> bilhete(Catalogo c, Viagem v, int i, int j) {
+        Versao ve = c.versoes.get(v.versao); String aut = ve == null ? "" : ve.aut;
+        String zi = c.zona.get(v.paragens[i]), zj = c.zona.get(v.paragens[j]);
+        Map<String, Double> od = c.tarifaOD.get(v.versao);
+        if (od != null && zi != null && zj != null) {
+            Rota r = c.rotas.get(v.rota);
+            Double pr = r == null ? null : od.get(r.ext + "|" + zi + "|" + zj);
+            if (pr == null) pr = od.get("|" + zi + "|" + zj);
+            if (pr != null) return obj("price", pr, "source", "GTFS " + nomeAutoridade(aut));
+        }
+        Set<String> zonas = new LinkedHashSet<>();
+        for (int k = i; k <= j; k++) { String z = c.zona.get(v.paragens[k]); if (z != null) zonas.add(z); }
+        Map<String, Set<String>> ct = c.tarifaContem.get(v.versao);
+        if (ct != null && !zonas.isEmpty()) {
+            Double exata = null, cobre = null;
+            for (Map.Entry<String, Set<String>> e : ct.entrySet()) {
+                Double pr = c.tarifaPreco.get(v.versao).get(e.getKey()); if (pr == null || !e.getValue().containsAll(zonas)) continue;
+                if (e.getValue().equals(zonas)) exata = exata == null ? pr : Math.min(exata, pr);
+                else cobre = cobre == null ? pr : Math.min(cobre, pr);
+            }
+            Double pr = exata != null ? exata : cobre;
+            if (pr != null) return obj("price", pr, "source", "GTFS " + nomeAutoridade(aut));
+        }
+        if (aut.equals("cm-guimaraes")) {
+            double m = 0;
+            for (int k = i; k < j; k++) {
+                Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[k])), b = c.paragens.get(c.paragemDb.get(v.paragens[k + 1]));
+                if (a == null || b == null) return null;
+                m += metros(a.lat, a.lng, b.lat, b.lng);
+            }
+            double km = Math.ceil(m / 1000);
+            for (double[] f : GUIMABUS_KM) if (km <= f[0]) return obj("price", f[1], "source", "Tabela tarif\u00e1ria Guimabus 2026 (por km)");
+            return null;
+        }
+        if (aut.equals("cm-vila-nova-de-famalicao") && !zonas.isEmpty() && zi != null && zj != null)
+            return obj("price", zonas.size() <= 2 ? 1.55 : 2.05, "source", "Tarif\u00e1rio 2026 da C\u00e2mara de Famalic\u00e3o");
+        return null;
     }
 
     // a origem escrita no Destino: o mesmo que a pesquisa de lugares
@@ -922,12 +1187,12 @@ public class ServidorGeoTransit {
         return obj("place", obj("name", nome, "geo", new double[] { lat, lng }, "kind", "ponto", "region", reg));
     }
 
-    // UC02: veículos das rotas pedidas. "planeado" = posição calculada do horário; "observado" = posição recebida (veiculo_posicao)
+    // UC02: veículos das rotas pedidas. "planeado" = posição calculada do horário, sem atrasos; "simulado" = do gateway de teste (horário + atrasos simulados); "observado" = posição recebida (veiculo_posicao)
     static List<Object> veiculos(Map<String, String> p) {
         Catalogo c = cat; Set<Long> rotas = new HashSet<>();
         for (String r : p.getOrDefault("rotas", "").split(",")) if (r.startsWith("r")) rotas.add(Long.parseLong(r.substring(1)));
         LocalDateTime t = agora(p); LocalDate d = t.toLocalDate(); int s = seg(t);
-        List<Object> out = new ArrayList<>(); Set<String> comObservado = new HashSet<>();
+        List<Object> out = new ArrayList<>(); Set<String> comObservado = new HashSet<>(); Set<Long> rotasComReais = new HashSet<>(); Map<Long, Object[]> planeado = new LinkedHashMap<>();
         // observados: só de fornecimentos a atualizar e com posição de há menos de 10 min (FUN-09, UC02 A1)
         try (Connection db = ligar()) {
             for (String[] l : q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
@@ -935,24 +1200,31 @@ public class ServidorGeoTransit {
                     + "JOIN autoridade a ON a.id = f.autoridade_id WHERE f.estado = 'a_atualizar' AND vp.atualizada_em >= NOW() - INTERVAL 10 MINUTE")) {
                 Rota r = null; for (Rota x : c.rotas.values()) if (x.aut.equals(l[0]) && x.ext.equals(l[2])) { r = x; break; }
                 if (r == null || !rotas.contains(r.id)) continue;
-                String sentido = "\u2014"; for (Viagem v : c.viagens.values()) if (v.rota == r.id && v.ext.equals(l[3])) { sentido = c.destino(v); comObservado.add(v.ext); break; }
+                String sentido = "\u2014"; Viagem vv = null; for (Viagem v : c.viagens.values()) if (v.rota == r.id && v.ext.equals(l[3])) { sentido = c.destino(v); comObservado.add(v.ext); vv = v; break; }
+                double[] posV = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) };
+                if (vv != null && "simulado".equals(l[7]) && l[8] != null) { double[] g2 = posNoHorario(c, vv, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (g2 != null) posV = g2; }   // gateway simulado: sobre o tracado
                 String prox = "\u2014"; if (l[4] != null) for (Paragem pg : c.paragens.values()) if (pg.db.stream().anyMatch(x -> l[4].equals(String.valueOf(x)))) { prox = pg.nome; break; }
+                if (vv != null && "simulado".equals(l[7]) && l[8] != null) { String pn = proximaNoHorario(c, vv, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (pn != null) prox = pn; }
+                rotasComReais.add(r.id);
                 out.add(obj("id", "o" + l[0] + ":" + l[1], "route", "r" + r.id, "headsign", sentido, "type", l[7], "delay", l[8] == null ? null : Math.round(Integer.parseInt(l[8]) / 60.0),
-                    "geo", new double[] { Double.parseDouble(l[5]), Double.parseDouble(l[6]) }, "nextStop", prox, "updated", l[9]));
+                    "geo", posV, "nextStop", prox, "updated", l[9], "vehicle", l[1]));
             }
         } catch (SQLException e) { System.out.println("veiculos: " + e.getMessage()); }
+        final int sq = s - s % 15;   // a posicao simulada muda ao ritmo do feed real (15 s)
         for (Viagem v : c.viagens.values()) {
-            if (!rotas.contains(v.rota) || comObservado.contains(v.ext)) continue;
+            if (!VEICULOS_PLANEADOS || !rotas.contains(v.rota) || comObservado.contains(v.ext) || rotasComReais.contains(v.rota)) continue;      // linha com veiculos reais: nao se mostram os planeados dela
             int n = v.paragens.length;
-            if (s < v.partida[0] || s > v.chegada[n - 1] || !c.ativo(v, d)) continue;
-            int i = 0; while (i < n - 1 && v.chegada[i + 1] <= s) i++;
+            if (sq < v.partida[0] || sq > v.chegada[n - 1] || !c.ativo(v, d)) continue;
+            int i = 0; while (i < n - 1 && v.chegada[i + 1] <= sq) i++;
             Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[i])), b = c.paragens.get(c.paragemDb.get(v.paragens[Math.min(i + 1, n - 1)]));
             double f = 0; int dur = v.chegada[Math.min(i + 1, n - 1)] - v.partida[i];
-            if (s > v.partida[i] && dur > 0) f = Math.min(1, (s - v.partida[i]) / (double) dur);
-            double[] pos = { a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f };
-            out.add(obj("id", "v" + v.id, "route", "r" + v.rota, "headsign", c.destino(v), "type", "planeado", "delay", null, "geo", pos,
-                "nextStop", i + 1 < n ? b.nome : a.nome, "updated", null));
+            if (sq > v.partida[i] && dur > 0) f = Math.min(1, (sq - v.partida[i]) / (double) dur);
+            double[] pos = pontoNoTroco(c, v, a, b, f);   // sobre o tracado da viagem (pelas estradas), nao a direito
+            Object[] ant = planeado.get(v.rota);                         // por linha so um planeado: a viagem que arrancou mais recentemente
+            if (ant == null || v.partida[0] > (int) ant[0]) planeado.put(v.rota, new Object[] { v.partida[0], obj("id", "v" + v.id, "route", "r" + v.rota, "headsign", c.destino(v), "type", "planeado", "delay", null, "geo", pos,
+                "nextStop", i + 1 < n ? b.nome : a.nome, "updated", null) });
         }
+        for (Object[] x : planeado.values()) out.add(x[1]);
         return out;
     }
 
@@ -980,10 +1252,18 @@ public class ServidorGeoTransit {
                 out.add(obj("id", "f" + l[0], "kind", mapa ? "MAP" : sim ? "Gateway simulado" : "Gateway", "name", mapa ? "MAP \u00b7 rotas, paragens, hor\u00e1rios e temas" : "Gateway",
                     "authority", l[1], "authorityName", nomeAutoridade(l[1]), "simulated", sim, "url", l[4], "state", estadoTexto(l[5]),
                     "last", l[6] == null ? "\u2014" : l[6], "lastIso", l[11], "validity", l[7] == null ? "\u2014" : l[7], "validityWarn", nota != null, "validityNote", nota,
-                    "lastError", l[9] == null ? null : obj("when", l[10], "reason", l[9])));
+                    "lastError", l[9] == null ? null : ultimoErro(l[10], l[9])));
             }
         }
         return out;
+    }
+    // UC05 passo 3 / USA-04: a ingestão grava "ficheiro, linha N: motivo [valor] (total)"; o painel mostra cada parte no seu campo
+    static final java.util.regex.Pattern ERRO = java.util.regex.Pattern.compile("^([\\w.-]+\\.(?:txt|csv|json|geojson|zip))(?:, linha (\\d+))?: (.+?)(?: \\[(.*)\\])?(?: \\((\\d+)\\))?$");
+    static Map<String, Object> ultimoErro(String quando, String texto) {
+        java.util.regex.Matcher m = ERRO.matcher(texto.trim());
+        if (!m.matches()) return obj("when", quando, "reason", texto);
+        return obj("when", quando, "file", m.group(1), "line", m.group(2), "value", m.group(4), "reason", m.group(3),
+            "count", m.group(5) == null ? null : Integer.parseInt(m.group(5)));
     }
     static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
 
@@ -1063,6 +1343,327 @@ public class ServidorGeoTransit {
         return out;
     }
 
+    // ================================================================== NOTIFICAÇÕES PUSH (Web Push: RFC 8291 aes128gcm + VAPID RFC 8292, só com o JDK)
+    // Protótipo sem login: cada aparelho é um assinante anónimo; as preferências (tipos de aviso) vão com a assinatura.
+    // As chaves VAPID derivam de VAPID_SEED (no Render é gerada uma vez): ficam iguais entre deploys. Sem seed, o push fica desligado.
+    static final String PUSH_TOKEN = env("PUSH_TOKEN", "");
+    static final String VAPID_SUBJECT = env("VAPID_SUBJECT", "https://github.com/geotransit-g3/geotransit");
+    static final List<String> TIPOS_AVISO = List.of("estado", "erros", "validade");
+    static final java.util.concurrent.ExecutorService FILA_PUSH = Executors.newFixedThreadPool(4);
+
+    static final class Recusado extends RuntimeException { final int codigo; Recusado(int c, String m) { super(m); codigo = c; } }
+
+    static final class Push {
+        static final java.security.spec.ECParameterSpec P256;
+        static final java.math.BigInteger P, A, N;
+        static final java.security.spec.ECPoint G, INF = java.security.spec.ECPoint.POINT_INFINITY;
+        static {
+            try {
+                java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("EC");
+                kpg.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+                P256 = ((java.security.interfaces.ECPublicKey) kpg.generateKeyPair().getPublic()).getParams();
+            } catch (Exception e) { throw new IllegalStateException(e); }
+            P = ((java.security.spec.ECFieldFp) P256.getCurve().getField()).getP(); A = P256.getCurve().getA(); N = P256.getOrder(); G = P256.getGenerator();
+        }
+        static java.security.interfaces.ECPrivateKey privada; static String publicaB64;
+        static boolean ligado() { return privada != null; }
+
+        static void iniciar(String seed) {
+            if (seed == null || seed.isBlank()) { privada = null; publicaB64 = null; return; }
+            try {
+                java.math.BigInteger d = new java.math.BigInteger(1, sha256(("geotransit-vapid|" + seed).getBytes(StandardCharsets.UTF_8))).mod(N.subtract(java.math.BigInteger.ONE)).add(java.math.BigInteger.ONE);
+                java.security.KeyFactory kf = java.security.KeyFactory.getInstance("EC");
+                privada = (java.security.interfaces.ECPrivateKey) kf.generatePrivate(new java.security.spec.ECPrivateKeySpec(d, P256));
+                publicaB64 = b64(ponto(mul(G, d)));
+            } catch (Exception e) { System.out.println("push desligado: " + e.getMessage()); privada = null; }
+        }
+
+        // aritmética da curva P-256 em coordenadas afins (só para derivar a chave pública da seed)
+        static java.security.spec.ECPoint soma(java.security.spec.ECPoint p, java.security.spec.ECPoint q) {
+            if (p.equals(INF)) return q; if (q.equals(INF)) return p;
+            java.math.BigInteger l;
+            if (p.getAffineX().equals(q.getAffineX())) {
+                if (p.getAffineY().add(q.getAffineY()).mod(P).signum() == 0) return INF;
+                l = p.getAffineX().pow(2).multiply(java.math.BigInteger.valueOf(3)).add(A).multiply(p.getAffineY().shiftLeft(1).modInverse(P)).mod(P);
+            } else l = q.getAffineY().subtract(p.getAffineY()).multiply(q.getAffineX().subtract(p.getAffineX()).modInverse(P)).mod(P);
+            java.math.BigInteger x = l.pow(2).subtract(p.getAffineX()).subtract(q.getAffineX()).mod(P);
+            return new java.security.spec.ECPoint(x, l.multiply(p.getAffineX().subtract(x)).subtract(p.getAffineY()).mod(P));
+        }
+        static java.security.spec.ECPoint mul(java.security.spec.ECPoint p, java.math.BigInteger k) {
+            java.security.spec.ECPoint r = INF;
+            for (int i = k.bitLength() - 1; i >= 0; i--) { r = soma(r, r); if (k.testBit(i)) r = soma(r, p); }
+            return r;
+        }
+        static byte[] fixo32(java.math.BigInteger v) { byte[] b = v.toByteArray(), o = new byte[32]; System.arraycopy(b, Math.max(0, b.length - 32), o, Math.max(0, 32 - b.length), Math.min(32, b.length)); return o; }
+        static byte[] ponto(java.security.spec.ECPoint q) { byte[] o = new byte[65]; o[0] = 4; System.arraycopy(fixo32(q.getAffineX()), 0, o, 1, 32); System.arraycopy(fixo32(q.getAffineY()), 0, o, 33, 32); return o; }
+        static java.security.interfaces.ECPublicKey chavePublica(byte[] b) throws Exception {
+            if (b.length != 65 || b[0] != 4) throw new IllegalArgumentException("chave p256dh inválida");
+            java.security.spec.ECPoint q = new java.security.spec.ECPoint(new java.math.BigInteger(1, Arrays.copyOfRange(b, 1, 33)), new java.math.BigInteger(1, Arrays.copyOfRange(b, 33, 65)));
+            return (java.security.interfaces.ECPublicKey) java.security.KeyFactory.getInstance("EC").generatePublic(new java.security.spec.ECPublicKeySpec(q, P256));
+        }
+
+        static byte[] sha256(byte[] b) { try { return java.security.MessageDigest.getInstance("SHA-256").digest(b); } catch (Exception e) { throw new IllegalStateException(e); } }
+        static byte[] hmac(byte[] chave, byte[]... partes) throws Exception {
+            javax.crypto.Mac m = javax.crypto.Mac.getInstance("HmacSHA256"); m.init(new javax.crypto.spec.SecretKeySpec(chave, "HmacSHA256"));
+            for (byte[] p : partes) m.update(p); return m.doFinal();
+        }
+        static byte[] txt(String s) { return s.getBytes(StandardCharsets.ISO_8859_1); }
+        static String b64(byte[] b) { return Base64.getUrlEncoder().withoutPadding().encodeToString(b); }
+        static byte[] de64(String s) { return Base64.getUrlDecoder().decode(s.replace('+', '-').replace('/', '_').replace("=", "")); }
+
+        // chaves de conteúdo (RFC 8291 sec. 3.4 e RFC 8188): iguais na cifra e na decifra
+        static byte[][] chaves(byte[] ecdh, byte[] auth, byte[] uaPub, byte[] asPub, byte[] salt) throws Exception {
+            byte[] ikm = hmac(hmac(auth, ecdh), txt("WebPush: info\0"), uaPub, asPub, new byte[] { 1 });
+            byte[] prk = hmac(salt, ikm);
+            return new byte[][] { Arrays.copyOf(hmac(prk, txt("Content-Encoding: aes128gcm\0"), new byte[] { 1 }), 16), Arrays.copyOf(hmac(prk, txt("Content-Encoding: nonce\0"), new byte[] { 1 }), 12) };
+        }
+        static byte[] cifrar(byte[] texto, byte[] uaPub, byte[] auth) throws Exception {
+            java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("EC"); kpg.initialize(P256);
+            java.security.KeyPair as = kpg.generateKeyPair();
+            byte[] asPub = ponto(((java.security.interfaces.ECPublicKey) as.getPublic()).getW());
+            javax.crypto.KeyAgreement ka = javax.crypto.KeyAgreement.getInstance("ECDH"); ka.init(as.getPrivate()); ka.doPhase(chavePublica(uaPub), true);
+            byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
+            byte[][] k = chaves(ka.generateSecret(), auth, uaPub, asPub, salt);
+            javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(k[0], "AES"), new javax.crypto.spec.GCMParameterSpec(128, k[1]));
+            byte[] claro = Arrays.copyOf(texto, texto.length + 1); claro[texto.length] = 2;   // delimitador do último registo
+            byte[] ct = c.doFinal(claro);
+            java.nio.ByteBuffer out = java.nio.ByteBuffer.allocate(16 + 4 + 1 + 65 + ct.length);
+            out.put(salt).putInt(4096).put((byte) 65).put(asPub).put(ct);
+            return out.array();
+        }
+        // só para o teste: decifra como o browser faria, com a chave privada do aparelho
+        static byte[] decifrar(byte[] corpo, java.security.PrivateKey uaPriv, byte[] uaPub, byte[] auth) throws Exception {
+            byte[] salt = Arrays.copyOf(corpo, 16); int idlen = corpo[20] & 0xff; byte[] asPub = Arrays.copyOfRange(corpo, 21, 21 + idlen);
+            javax.crypto.KeyAgreement ka = javax.crypto.KeyAgreement.getInstance("ECDH"); ka.init(uaPriv); ka.doPhase(chavePublica(asPub), true);
+            byte[][] k = chaves(ka.generateSecret(), auth, uaPub, asPub, salt);
+            javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(javax.crypto.Cipher.DECRYPT_MODE, new javax.crypto.spec.SecretKeySpec(k[0], "AES"), new javax.crypto.spec.GCMParameterSpec(128, k[1]));
+            byte[] claro = c.doFinal(corpo, 21 + idlen, corpo.length - 21 - idlen);
+            int fim = claro.length - 1; while (fim >= 0 && claro[fim] == 0) fim--;
+            return Arrays.copyOf(claro, fim);   // tira o delimitador 2
+        }
+
+        static String jwt(String aud, long agoraS) throws Exception {
+            String cab = b64(txt("{\"typ\":\"JWT\",\"alg\":\"ES256\"}"));
+            String corpo = b64(json(obj("aud", aud, "exp", agoraS + 12 * 3600, "sub", VAPID_SUBJECT)).getBytes(StandardCharsets.UTF_8));
+            java.security.Signature s = java.security.Signature.getInstance("SHA256withECDSAinP1363Format"); s.initSign(privada);
+            s.update(txt(cab + "." + corpo));
+            return cab + "." + corpo + "." + b64(s.sign());
+        }
+
+        // envia a um aparelho; devolve o código HTTP do serviço de push (201 = entregue, 404/410 = assinatura morta)
+        static final ThreadLocal<String> ULTIMO_MOTIVO = ThreadLocal.withInitial(() -> "");   // «reason» que a Apple escreve na resposta
+        static int enviar(String endpoint, String p256dh, String auth, String payload, int ttl, String urgencia, String topico) throws Exception {
+            URI u = URI.create(endpoint);
+            String aud = u.getScheme() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
+            HttpRequest.Builder rb = HttpRequest.newBuilder(u).timeout(Duration.ofSeconds(10))
+                .header("TTL", String.valueOf(ttl)).header("Urgency", urgencia).header("Content-Encoding", "aes128gcm").header("Content-Type", "application/octet-stream")
+                .header("Authorization", "vapid t=" + jwt(aud, System.currentTimeMillis() / 1000) + ", k=" + publicaB64)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(cifrar(payload.getBytes(StandardCharsets.UTF_8), de64(p256dh), de64(auth))));
+            if (topico != null && !topico.isEmpty()) rb.header("Topic", topico);
+            HttpResponse<String> r = HTTP.send(rb.build(), HttpResponse.BodyHandlers.ofString());
+            String m = r.body() == null ? "" : r.body().replaceAll("(?s).*\"reason\"\\s*:\\s*\"([^\"]{1,60})\".*", "$1");
+            ULTIMO_MOTIVO.set(m.length() <= 60 ? m : "");
+            return r.statusCode();
+        }
+    }
+
+    // ---- regras puras (testadas em testarPush)
+    static String urlSegura(String u) { return u != null && u.startsWith("/") && !u.startsWith("//") && !u.contains("\\") ? u : "/"; }
+    static String topico(String s) { String t = (s == null ? "" : s).replaceAll("[^A-Za-z0-9_-]", "-"); return t.length() > 32 ? t.substring(0, 32) : t; }
+    static Map<String, Object> prefsValidas(Object o) {
+        Map<String, Object> in = mapa(o), out = new LinkedHashMap<>();
+        for (String t : TIPOS_AVISO) out.put(t, !Boolean.FALSE.equals(in.get(t)));   // ligados por defeito
+        return out;
+    }
+    static boolean querAviso(String prefsJson, String tipo) { return !Boolean.FALSE.equals(prefsValidas(lerJson(prefsJson == null ? "{}" : prefsJson)).get(tipo)); }
+    static Map<String, Object> aviso(String titulo, String corpo, String url, String tag) { return obj("title", titulo, "body", corpo, "url", urlSegura(url), "tag", tag); }
+    static String hashEndpoint(String e) { StringBuilder sb = new StringBuilder(); for (byte b : Push.sha256(e.getBytes(StandardCharsets.UTF_8))) sb.append(String.format("%02x", b)); return sb.toString(); }
+    static final java.util.regex.Pattern B64URL = java.util.regex.Pattern.compile("^[A-Za-z0-9_-]+={0,2}$");
+    static Map<String, Object> subscricaoValida(Map<String, Object> b) {
+        Map<String, Object> s = mapa(b.get("subscription")), k = mapa(s.get("keys"));
+        String e = str(s, "endpoint"), p = str(k, "p256dh"), a = str(k, "auth");
+        if (!e.startsWith("https://") || e.length() > 2048) throw new Recusado(400, "Endereço de push inválido.");
+        if (!B64URL.matcher(p).matches() || !B64URL.matcher(a).matches() || p.length() > 200 || a.length() > 64) throw new Recusado(400, "Chaves de push inválidas.");
+        return obj("endpoint", e, "p256dh", p, "auth", a);
+    }
+
+    static void garantirTabelasPush() {
+        try (Connection db = ligar()) {
+            x(db, "CREATE TABLE IF NOT EXISTS push_subscricao (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, endpoint_hash CHAR(64) NOT NULL, endpoint TEXT NOT NULL, "
+                + "p256dh VARCHAR(200) NOT NULL, auth VARCHAR(64) NOT NULL, user_agent VARCHAR(300) NULL, prefs JSON NULL, criada_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), "
+                + "atualizada_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3), ultimo_sucesso_em DATETIME(3) NULL, "
+                + "PRIMARY KEY (id), UNIQUE KEY uk_push_endpoint (endpoint_hash)) ENGINE=InnoDB");
+            x(db, "CREATE TABLE IF NOT EXISTS push_enviado (chave VARCHAR(120) NOT NULL, enviado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), PRIMARY KEY (chave)) ENGINE=InnoDB");
+        } catch (SQLException e) { System.out.println("aviso (tabelas de push): " + e.getMessage()); }
+    }
+
+    // limite simples por IP para as rotas de push abertas a todos
+    static final Map<String, long[]> PEDIDOS_IP = new java.util.concurrent.ConcurrentHashMap<>();
+    static String ipDe(HttpExchange ex) { String f = ex.getRequestHeaders().getFirst("X-Forwarded-For"); return f != null ? f.split(",")[0].trim() : ex.getRemoteAddress().getAddress().getHostAddress(); }
+    static void verificarPedidoPush(HttpExchange ex) {
+        String origem = ex.getRequestHeaders().getFirst("Origin"), host = ex.getRequestHeaders().getFirst("Host");
+        if (origem != null && host != null) {
+            String de; try { de = URI.create(origem).getAuthority(); } catch (Exception e) { de = null; }
+            if (de == null || !de.equalsIgnoreCase(host)) throw new Recusado(403, "Origem não permitida.");
+        }
+        long agora = System.currentTimeMillis() / 60000;
+        long[] c = PEDIDOS_IP.compute(ipDe(ex), (k, v) -> v == null || v[0] != agora ? new long[] { agora, 1 } : new long[] { agora, v[1] + 1 });
+        if (c[1] > 30) throw new Recusado(429, "Demasiados pedidos. Tente daqui a um minuto.");
+    }
+
+    static Map<String, Object> pushInfo() { return obj("publicKey", Push.ligado() ? Push.publicaB64 : null, "ligado", Push.ligado(), "tipos", TIPOS_AVISO); }
+
+    static Map<String, Object> guardarSubscricao(Map<String, Object> b, HttpExchange ex) throws SQLException {
+        Map<String, Object> s = subscricaoValida(b);
+        String ua = Objects.toString(ex.getRequestHeaders().getFirst("User-Agent"), ""); if (ua.length() > 300) ua = ua.substring(0, 300);
+        String prefs = json(prefsValidas(b.get("prefs")));
+        try (Connection db = ligar()) {
+            x(db, "INSERT INTO push_subscricao(endpoint_hash, endpoint, p256dh, auth, user_agent, prefs) VALUES (?, ?, ?, ?, ?, ?) "
+                + "ON DUPLICATE KEY UPDATE p256dh = VALUES(p256dh), auth = VALUES(auth), user_agent = VALUES(user_agent), prefs = VALUES(prefs)",
+                hashEndpoint((String) s.get("endpoint")), s.get("endpoint"), s.get("p256dh"), s.get("auth"), ua, prefs);
+        }
+        return obj("ok", true, "prefs", lerJson(prefs));
+    }
+    static Map<String, Object> apagarSubscricao(Map<String, Object> b) throws SQLException {
+        String e = str(b, "endpoint"); if (e.isEmpty()) throw new Recusado(400, "Falta o endereço de push.");
+        try (Connection db = ligar()) { return obj("ok", x(db, "DELETE FROM push_subscricao WHERE endpoint_hash = ?", hashEndpoint(e)) > 0); }
+    }
+
+    // um envio a uma assinatura; trata o resultado (sucesso, morta, erro) e nunca lança
+    static boolean enviarA(String[] s, Map<String, Object> payload, int ttl, String urgencia, String topico) {
+        int c = enviarCodigo(s, payload, ttl, urgencia, topico); return c >= 200 && c < 300;
+    }
+    // devolve o código do serviço de push (-1 se nem chegou a responder); 404/410 apaga a inscrição morta
+    static int enviarCodigo(String[] s, Map<String, Object> payload, int ttl, String urgencia, String topico) {
+        try {
+            int c = Push.enviar(s[1], s[2], s[3], json(payload), ttl, urgencia, topico);
+            try (Connection db = ligar()) {
+                if (c == 404 || c == 410) x(db, "DELETE FROM push_subscricao WHERE id = ?", Long.parseLong(s[0]));
+                if (c >= 200 && c < 300) { x(db, "UPDATE push_subscricao SET ultimo_sucesso_em = NOW(3) WHERE id = ?", Long.parseLong(s[0])); return c; }
+            }
+            System.out.println("push: o serviço respondeu " + c + " " + Push.ULTIMO_MOTIVO.get() + " (" + URI.create(s[1]).getHost() + ")");
+            return c;
+        } catch (Exception e) { System.out.println("push: " + e.getMessage()); return -1; }
+    }
+    // envia a todos os aparelhos que querem este tipo de aviso, menos o que fez a ação; em segundo plano, nunca lança
+    static void enviarPush(Map<String, Object> payload, String tipo, String excluirEndpoint, int ttl, String urgencia, String topico) {
+        if (!Push.ligado()) return;
+        String excluir = excluirEndpoint == null || excluirEndpoint.isEmpty() ? "" : hashEndpoint(excluirEndpoint);
+        FILA_PUSH.submit(() -> {
+            try (Connection db = ligar()) {
+                for (String[] s : q(db, "SELECT id, endpoint, p256dh, auth, prefs, endpoint_hash FROM push_subscricao")) {
+                    if (s[5].equals(excluir) || !querAviso(s[4], tipo)) continue;
+                    FILA_PUSH.submit(() -> enviarA(s, payload, ttl, urgencia, topico));
+                }
+            } catch (Exception e) { System.out.println("push: " + e.getMessage()); }
+        });
+    }
+    static Map<String, Object> pushTeste(Map<String, Object> b) throws SQLException {
+        if (!Push.ligado()) throw new Recusado(503, "Os avisos estão desligados neste servidor.");
+        String e = str(b, "endpoint");
+        try (Connection db = ligar()) {
+            List<String[]> l = q(db, "SELECT id, endpoint, p256dh, auth FROM push_subscricao WHERE endpoint_hash = ?", hashEndpoint(e));
+            if (l.isEmpty()) throw new Recusado(404, "Este aparelho não está inscrito. Ative os avisos outra vez.");
+            int c = enviarCodigo(l.get(0), aviso("GeoTransit", "Os avisos estão a funcionar neste aparelho.", "/?p=fornecimentos", "teste"), 600, "high", "teste");
+            // 400/403: a inscrição foi feita com outra chave (VapidPkHashMismatch) ou o aparelho já não a aceita: a app faz uma nova
+            return obj("ok", c >= 200 && c < 300, "codigo", c, "motivo", Push.ULTIMO_MOTIVO.get(), "morta", c == 400 || c == 403 || c == 404 || c == 410);
+        }
+    }
+
+    // textos dos avisos do UC05
+    static Map<String, Object> avisoEstado(String codigoAut, String estado, String url) {
+        String aut = nomeAutoridade(codigoAut);
+        return switch (estado) {
+            case "sem_ligacao" -> aviso("Fornecimento sem ligação", aut + ": os dados deixaram de chegar. Toque para ver o último erro.", url, "estado-" + codigoAut);
+            case "desatualizado" -> aviso("Fornecimento desatualizado", aut + ": há mais de 60 s sem dados válidos.", url, "estado-" + codigoAut);
+            case "desligado" -> aviso("Fornecimento desligado", aut + ": a rede passa a mostrar horários planeados.", url, "estado-" + codigoAut);
+            default -> aviso("Fornecimento a atualizar", aut + ": os dados voltaram a chegar.", url, "estado-" + codigoAut);
+        };
+    }
+    static String cortar(String s, int n) { return s.length() <= n ? s : s.substring(0, n - 1) + "…"; }
+
+    // depois de ligar/desligar online (UC04/UC05): avisa os outros aparelhos
+    static void avisarMudanca(String idFornecimento, String estado, String aparelho) {
+        try (Connection db = ligar()) {
+            List<String[]> l = q(db, "SELECT a.codigo FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id WHERE f.id = ?", Long.parseLong(idFornecimento.substring(1)));
+            if (l.isEmpty()) return;
+            enviarPush(avisoEstado(l.get(0)[0], estado, "/?p=fornecimentos&f=" + idFornecimento), "estado", aparelho, 3600, "high", topico("estado-" + l.get(0)[0]));
+        } catch (Exception e) { System.out.println("push: " + e.getMessage()); }
+    }
+
+    // a ingestão (no PC) avisa que um fornecimento mudou de estado ou teve um erro novo
+    static Map<String, Object> pushEvento(Map<String, Object> b, HttpExchange ex) {
+        String token = Objects.toString(ex.getRequestHeaders().getFirst("Authorization"), "");
+        if (PUSH_TOKEN.isEmpty() || !java.security.MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), ("Bearer " + PUSH_TOKEN).getBytes(StandardCharsets.UTF_8)))
+            throw new Recusado(403, "Token em falta ou errado.");
+        String tipo = str(b, "tipo"), aut = str(b, "autoridade"), url = "/?p=fornecimentos&a=" + java.net.URLEncoder.encode(aut, StandardCharsets.UTF_8);
+        if (tipo.equals("estado")) enviarPush(avisoEstado(aut, str(b, "estado"), url), "estado", null, 6 * 3600, "high", topico("estado-" + aut));
+        else if (tipo.equals("erros")) enviarPush(aviso("Erro novo na importação", nomeAutoridade(aut) + ": " + cortar(str(b, "motivo"), 120), url, "erro-" + aut), "erros", null, 12 * 3600, "normal", topico("erro-" + aut));
+        else throw new Recusado(400, "Tipo de aviso desconhecido: " + tipo);
+        return obj("ok", true);
+    }
+
+    // de manhã (cron): horários a acabar. Um só aviso por dia, nos dias 15, 7, 3, 1 e 0 antes do fim (e se já expiraram).
+    static final Set<Integer> DIAS_AVISO = Set.of(15, 7, 3, 1, 0);
+    static Map<String, Object> verificarValidade() throws SQLException {
+        Map<Integer, List<String>> porDias = new TreeMap<>(); Map<Integer, String> fimDe = new HashMap<>();
+        try (Connection db = ligar()) {
+            for (String[] l : q(db, "SELECT a.codigo, DATEDIFF(f.validade_horarios_ate, CURDATE()), DATE_FORMAT(f.validade_horarios_ate, '%d-%m-%Y') FROM fornecimento f "
+                    + "JOIN autoridade a ON a.id = f.autoridade_id WHERE f.estado <> 'desligado' AND f.validade_horarios_ate IS NOT NULL AND DATEDIFF(f.validade_horarios_ate, CURDATE()) <= 15")) {
+                int d = Integer.parseInt(l[1]);
+                if (d >= 0 && !DIAS_AVISO.contains(d)) continue;
+                int k = Math.max(d, -1);
+                porDias.computeIfAbsent(k, z -> new ArrayList<>()).add(nomeAutoridade(l[0])); fimDe.putIfAbsent(k, l[2]);
+            }
+            if (porDias.isEmpty()) return obj("enviado", false, "motivo", "nada a avisar hoje");
+            if (x(db, "INSERT IGNORE INTO push_enviado(chave) VALUES (?)", "validade|" + LocalDate.now(FUSO)) == 0) return obj("enviado", false, "motivo", "já avisado hoje");
+        }
+        int d = porDias.keySet().iterator().next(); List<String> auts = porDias.get(d);
+        String quem = auts.size() == 1 ? auts.get(0) : auts.size() + " redes";
+        String corpo = d < 0 ? "Os horários de " + quem + " já expiraram. Só o MAP os pode atualizar."
+                     : d == 0 ? "Os horários de " + quem + " acabam hoje."
+                     : "Os horários de " + quem + " acabam a " + fimDe.get(d) + " (daqui a " + d + (d == 1 ? " dia)." : " dias).");
+        enviarPush(aviso("Horários a acabar", corpo, "/?p=fornecimentos", "validade"), "validade", null, 24 * 3600, "normal", "validade");
+        return obj("enviado", true, "texto", corpo);
+    }
+
+    // Teste das regras de push sem browser:  ... ServidorGeoTransit.java testar-push
+    static void testarPush() throws Exception {
+        List<String> falhas = new ArrayList<>();
+        java.util.function.BiConsumer<String, Boolean> ver = (n, ok) -> { System.out.println((ok ? "  ok    " : "  FALHA ") + n); if (!ok) falhas.add(n); };
+        ver.accept("url segura: caminho do site", urlSegura("/?p=fornecimentos&f=f3").equals("/?p=fornecimentos&f=f3"));
+        ver.accept("url segura: outro site vai para o inicio", urlSegura("https://mau.pt/x").equals("/") && urlSegura("//mau.pt").equals("/") && urlSegura(null).equals("/"));
+        ver.accept("topic: so [A-Za-z0-9_-] e max. 32", topico("estado cm-braga!!").equals("estado-cm-braga--") && topico("x".repeat(40)).length() == 32);
+        ver.accept("prefs: ligadas por defeito", prefsValidas(null).equals(obj("estado", true, "erros", true, "validade", true)));
+        ver.accept("prefs: respeita o desligado", !querAviso("{\"erros\":false}", "erros") && querAviso("{\"erros\":false}", "estado") && querAviso(null, "validade"));
+        boolean recusou = false; try { subscricaoValida(obj("subscription", obj("endpoint", "http://x", "keys", obj("p256dh", "a", "auth", "b")))); } catch (Recusado r) { recusou = r.codigo == 400; }
+        ver.accept("subscricao: recusa endpoint sem https", recusou);
+        recusou = false; try { subscricaoValida(obj("subscription", obj("endpoint", "https://x", "keys", obj("p256dh", "a b", "auth", "c")))); } catch (Recusado r) { recusou = r.codigo == 400; }
+        ver.accept("subscricao: recusa chaves que nao sao base64url", recusou);
+        ver.accept("aviso: url de fora fica no inicio", aviso("t", "c", "https://mau.pt", "x").get("url").equals("/"));
+        // cifra: o que o servidor envia decifra-se com a chave do aparelho (como no browser)
+        java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("EC"); kpg.initialize(Push.P256);
+        java.security.KeyPair ua = kpg.generateKeyPair(); byte[] uaPub = Push.ponto(((java.security.interfaces.ECPublicKey) ua.getPublic()).getW());
+        byte[] auth = new byte[16]; new java.security.SecureRandom().nextBytes(auth);
+        String texto = json(aviso("Fornecimento sem ligação", "CIM do Ave: os dados deixaram de chegar.", "/", "t"));
+        byte[] cifrado = Push.cifrar(texto.getBytes(StandardCharsets.UTF_8), uaPub, auth);
+        ver.accept("cifra aes128gcm: decifra igual", new String(Push.decifrar(cifrado, ua.getPrivate(), uaPub, auth), StandardCharsets.UTF_8).equals(texto));
+        ver.accept("cifra aes128gcm: cabecalho rs=4096 e idlen=65", java.nio.ByteBuffer.wrap(cifrado, 16, 4).getInt() == 4096 && cifrado[20] == 65);
+        // VAPID: chave derivada da seed é estável e a assinatura verifica com a chave pública anunciada
+        Push.iniciar("seed-de-teste"); String k1 = Push.publicaB64; Push.iniciar("seed-de-teste");
+        ver.accept("VAPID: a mesma seed da a mesma chave", k1 != null && k1.equals(Push.publicaB64) && Push.de64(k1).length == 65);
+        String t = Push.jwt("https://fcm.googleapis.com", 1_800_000_000L); String[] p = t.split("\\.");
+        java.security.Signature s = java.security.Signature.getInstance("SHA256withECDSAinP1363Format"); s.initVerify(Push.chavePublica(Push.de64(k1)));
+        s.update(Push.txt(p[0] + "." + p[1]));
+        ver.accept("VAPID: JWT ES256 verifica com a chave publica", s.verify(Push.de64(p[2])));
+        Push.iniciar("");
+        ver.accept("VAPID: sem seed o push fica desligado", !Push.ligado() && pushInfo().get("publicKey") == null);
+        System.out.println(falhas.isEmpty() ? "TUDO CERTO." : falhas.size() + " FALHA(S).");
+        System.exit(falhas.isEmpty() ? 0 : 1);
+    }
+
     // ================================================================== HTTP
     static Map<String, String> parametros(URI u) {
         Map<String, String> m = new HashMap<>(); String q = u.getRawQuery(); if (q == null) return m;
@@ -1093,12 +1694,14 @@ public class ServidorGeoTransit {
         String caminho = ex.getRequestURI().getPath(), metodo = ex.getRequestMethod();
         Map<String, String> p = parametros(ex.getRequestURI());
         try {
-            if (metodo.equals("OPTIONS")) { ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST"); ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type"); responder(ex, 204, "text/plain", new byte[0]); return; }
+            if (metodo.equals("OPTIONS")) { ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, DELETE"); ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, X-Aparelho, Authorization"); responder(ex, 204, "text/plain", new byte[0]); return; }
             if (cat == null) { responderJson(ex, 503, obj("erro", "O servidor ainda est\u00e1 a carregar os dados da base. Tente daqui a uns segundos.")); return; }
-            Map<String, Object> b = metodo.equals("POST") ? lerJson(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)) : Map.of();
+            Map<String, Object> b = metodo.equals("POST") || metodo.equals("DELETE") ? lerJson(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)) : Map.of();
             if (caminho.startsWith("/api/gestao/") && metodo.equals("POST") && !GESTAO_ABERTA && !daMaquina(ex)) {
                 responderJson(ex, 403, obj("erro", "A gest\u00e3o de fontes s\u00f3 est\u00e1 aberta a partir do computador do servidor (falta a autentica\u00e7\u00e3o do gestor).")); return;
             }
+            if (caminho.equals("/api/push/subscricoes") || caminho.equals("/api/push/teste")) verificarPedidoPush(ex);
+            String aparelho = Objects.toString(ex.getRequestHeaders().getFirst("X-Aparelho"), "");
             Object r = switch (caminho) {
                 case "/api/estado" -> obj("ok", true, "carregadoEm", cat.carregadoEm, "rotas", cat.rotas.size(), "paragens", cat.paragens.size(), "viagens", cat.viagens.size());
                 case "/api/consulta/inicio" -> inicio();
@@ -1112,24 +1715,32 @@ public class ServidorGeoTransit {
                 case "/api/consulta/lugares" -> lugares();
                 case "/api/gestao/fornecimentos" -> fornecimentos();
                 case "/api/gestao/testar" -> testar(str(b, "kind"), str(b, "authority"), str(b, "url"));
-                case "/api/gestao/ativar" -> ativar(b);
-                case "/api/gestao/desligar" -> mudarEstado(str(b, "id"), "desligado");
-                case "/api/gestao/ligar" -> mudarEstado(str(b, "id"), "a_atualizar");
+                case "/api/gestao/ativar" -> { var m = ativar(b); if (m.get("id") != null) avisarMudanca((String) m.get("id"), "a_atualizar", aparelho); yield m; }
+                case "/api/gestao/desligar" -> { var m = mudarEstado(str(b, "id"), "desligado"); avisarMudanca(str(b, "id"), "desligado", aparelho); yield m; }
+                case "/api/gestao/ligar" -> { var m = mudarEstado(str(b, "id"), "a_atualizar"); avisarMudanca(str(b, "id"), "a_atualizar", aparelho); yield m; }
                 case "/api/gestao/novoTeste" -> novoTeste(str(b, "id"));
                 case "/api/suporte/pedido" -> abrirPedido(b);
                 case "/api/suporte/ajuda" -> ajuda(p.getOrDefault("idioma", "pt"));
+                case "/api/push" -> pushInfo();
+                case "/api/push/subscricoes" -> metodo.equals("DELETE") ? apagarSubscricao(b) : metodo.equals("POST") ? guardarSubscricao(b, ex) : null;
+                case "/api/push/teste" -> metodo.equals("POST") ? pushTeste(b) : null;
+                case "/api/push/evento" -> metodo.equals("POST") ? pushEvento(b, ex) : null;
+                case "/api/push/verificar" -> verificarValidade();
                 default -> null;
             };
             if (r == null) responderJson(ex, 404, obj("erro", "Pedido desconhecido: " + caminho));
             else responderJson(ex, 200, r);
+        } catch (Recusado e) {
+            responderJson(ex, e.codigo, obj("erro", e.getMessage()));
         } catch (Exception e) {
             e.printStackTrace();
             responderJson(ex, 500, obj("erro", "Erro no servidor: " + e.getMessage()));
         }
     }
 
-    static final Map<String, String> TIPOS = Map.of("html", "text/html; charset=utf-8", "js", "text/javascript; charset=utf-8", "css", "text/css; charset=utf-8",
-        "png", "image/png", "svg", "image/svg+xml", "woff2", "font/woff2", "json", "application/json", "md", "text/plain; charset=utf-8", "map", "application/json");
+    static final Map<String, String> TIPOS = Map.ofEntries(Map.entry("html", "text/html; charset=utf-8"), Map.entry("js", "text/javascript; charset=utf-8"), Map.entry("css", "text/css; charset=utf-8"),
+        Map.entry("png", "image/png"), Map.entry("svg", "image/svg+xml"), Map.entry("woff2", "font/woff2"), Map.entry("json", "application/json"), Map.entry("md", "text/plain; charset=utf-8"),
+        Map.entry("map", "application/json"), Map.entry("webmanifest", "application/manifest+json"), Map.entry("ico", "image/x-icon"));
 
     // a interface: ficheiros da pasta frontend/. No index.html troca os dados fictícios pelos dados reais.
     static void ficheiros(HttpExchange ex) throws IOException {
@@ -1138,7 +1749,9 @@ public class ServidorGeoTransit {
         Path f = pastaApp.resolve(caminho.substring(1)).normalize();
         if (!f.startsWith(pastaApp) || !Files.isRegularFile(f)) { responder(ex, 404, "text/plain; charset=utf-8", "N\u00e3o encontrado".getBytes(StandardCharsets.UTF_8)); return; }
         String nome = f.getFileName().toString(), ext = nome.substring(nome.lastIndexOf('.') + 1);
+        if (nome.equals("index.html") && cat == null) f = pastaApp.resolve("a-carregar.html");   // sem dados reais ainda: nunca mostrar os fictícios
         byte[] corpo = Files.readAllBytes(f);
+        if (nome.equals("index.html") && cat == null) ex.getResponseHeaders().set("Cache-Control", "no-store");
         if (nome.equals("index.html") && cat != null) {
             String html = new String(corpo, StandardCharsets.UTF_8);
             String reais = "<script>window.GT_INICIO = " + json(inicio()) + ";</script>\n<script src=\"ligacao-ao-servidor/servidores-reais.js?v=" + ex.hashCode() % 1000 + "\"></script>";
@@ -1147,6 +1760,7 @@ public class ServidorGeoTransit {
             corpo = html.getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().set("Cache-Control", "no-store");
         }
+        if (nome.equals("sw.js")) ex.getResponseHeaders().set("Cache-Control", "no-cache, no-store, must-revalidate");
         if (!ex.getResponseHeaders().containsKey("Cache-Control")) ex.getResponseHeaders().set("Cache-Control", "no-cache");   // o browser confirma se o ficheiro mudou
         responder(ex, 200, TIPOS.getOrDefault(ext, "application/octet-stream"), corpo);
     }
@@ -1159,6 +1773,17 @@ public class ServidorGeoTransit {
         if (!Files.isDirectory(pastaApp)) { System.out.println("N\u00e3o encontrei a pasta frontend/. Corra o servidor na pasta do reposit\u00f3rio."); System.exit(1); }
 
         if (args.length > 0 && args[0].equals("testar")) { testarTudo(); return; }
+        if (args.length > 0 && args[0].equals("testar-push")) { testarPush(); return; }
+        // no build da imagem (Dockerfile): calcula o catálogo uma vez e grava-o, para o arranque no Render não ter de o fazer
+        if (args.length > 1 && args[0].equals("gerar-catalogo")) {
+            Catalogo c = carregar();
+            try (ObjectOutputStream o = new ObjectOutputStream(new BufferedOutputStream(Files.newOutputStream(Paths.get(args[1]))))) { o.writeObject(c); }
+            System.out.println("Catálogo gravado em " + args[1] + " (" + Files.size(Paths.get(args[1])) / 1024 + " KB).");
+            return;
+        }
+        Push.iniciar(env("VAPID_SEED", ""));
+        garantirTabelasPush();
+        System.out.println(Push.ligado() ? "Avisos push: ligados." : "Avisos push: desligados (falta VAPID_SEED).");
 
         HttpServer srv = HttpServer.create(new InetSocketAddress(PORTA), 0);
         srv.createContext("/api/", ex -> { try { api(ex); } finally { ex.close(); } });
@@ -1167,7 +1792,20 @@ public class ServidorGeoTransit {
         srv.start();
         System.out.println("GeoTransit a correr em http://localhost:" + PORTA + "  (Ctrl+C para parar)");
         System.out.println("Base de dados: " + DB_URL + " (utilizador " + DB_USER + ")");
-        try { cat = carregar(); }
+        // no Render o catálogo já vem calculado no ficheiro CATALOGO (gerado no build); localmente lê-se da base
+        String ficheiroCatalogo = env("CATALOGO", "");
+        if (!ficheiroCatalogo.isEmpty() && Files.isRegularFile(Paths.get(ficheiroCatalogo))) {
+            long t0 = System.currentTimeMillis();
+            try (ObjectInputStream i = new ObjectInputStream(new BufferedInputStream(Files.newInputStream(Paths.get(ficheiroCatalogo)), 1 << 16))) {
+                Catalogo c = (Catalogo) i.readObject();
+                c.carregadoEm = LocalDateTime.now(FUSO).format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm"));
+                cat = c;
+                System.out.printf("Catálogo lido de %s em %.1f s: %d rotas, %d paragens, %d viagens.%n", ficheiroCatalogo,
+                    (System.currentTimeMillis() - t0) / 1000.0, c.rotas.size(), c.paragens.size(), c.viagens.size());
+            } catch (Exception e) { System.out.println("aviso: não consegui ler " + ficheiroCatalogo + " (" + e + "); a carregar da base."); }
+        }
+        // se a base tiver versões mais novas do que o ficheiro, o verificador de 5 em 5 minutos (em baixo) volta a carregar
+        if (cat == null) try { cat = carregar(); }
         catch (SQLException e) { System.out.println("ERRO a ler a base de dados: " + e.getMessage() + "\nO MySQL est\u00e1 ligado? A password \u00e9 a mesma da ingest\u00e3o (DB_PASS)?"); System.exit(1); }
         // de 5 em 5 minutos: se a ingestão ativou versões novas, volta a carregar
         Executors.newSingleThreadScheduledExecutor().scheduleWithFixedDelay(() -> {

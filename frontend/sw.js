@@ -1,10 +1,11 @@
 /* GeoTransit · Service worker da PWA (cache sem rede + avisos push).
-   - Tudo do próprio site vai primeiro à rede: depois de um deploy nunca se serve JS/CSS antigo.
-     A cópia guardada só se usa sem rede (e a página offline quando nem isso há).
+   - A página (index.html) e a API vão primeiro à rede: depois de um deploy a página nova pede os ficheiros novos.
+   - JS/CSS/HTML com versão (?v=N) e os recursos fixos (recursos/) vêm da cache: a app abre logo, sem esperar pela rede.
+     Ao mudar um destes ficheiros, subir o ?v= dele (no index.html, ou o VERSAO_MODELOS no modelos.js).
    - Mosaicos do mapa: guardados à medida que se veem, até um limite.
    - Em localhost não interceta nada (só recebe push, para testar avisos no computador).
    Ao mudar a lista de ficheiros pré-guardados, subir VERSAO. */
-const VERSAO = 'gt-v2';
+const VERSAO = 'gt-v3';
 const CACHE_APP = VERSAO + '-app';
 const CACHE_MAPA = 'gt-mosaicos';
 const MAX_MOSAICOS = 400;
@@ -36,6 +37,15 @@ async function redePrimeiro(req) {
   }
 }
 
+async function cachePrimeiro(req) {
+  const cache = await caches.open(CACHE_APP);
+  const guardada = await cache.match(req);
+  if (guardada) return guardada;
+  const r = await fetch(req);
+  if (r.ok) cache.put(req, r.clone());
+  return r;
+}
+
 async function mosaico(req) {
   const cache = await caches.open(CACHE_MAPA);
   const guardado = await cache.match(req);
@@ -54,7 +64,11 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin) { e.respondWith(redePrimeiro(req)); return; }
+  if (url.origin === self.location.origin) {
+    const fixo = /[?&]v=/.test(url.search) || url.pathname.startsWith('/recursos/');
+    e.respondWith(fixo ? cachePrimeiro(req).catch(() => redePrimeiro(req)) : redePrimeiro(req));
+    return;
+  }
   if (/tile|basemaps|openstreetmap|cartocdn/.test(url.hostname)) e.respondWith(mosaico(req).catch(() => Response.error()));
 });
 

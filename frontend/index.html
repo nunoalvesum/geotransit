@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f8f7f3">
+<meta name="theme-color" content="#f2f2f7">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,13 +14,14 @@
 <meta name="claude:search" content="Protótipo navegável de uma aplicação de mapa de transportes públicos para a região do Minho, com dados fictícios. Começa num símbolo em pentágono com cinco cidades, anima para um mapa esquemático a 45 graus ao estilo metro, e deixa filtrar rotas por região ou destino, ver horários de paragens, veículos em movimento, a paragem mais próxima, ligar fontes de dados e acompanhar fornecimentos.">
 <link rel="icon" href="recursos/imagens/pentagono-urbano.png">
 <link rel="stylesheet" href="recursos/bibliotecas/leaflet/leaflet.css">
-<link rel="stylesheet" href="comum/base.css?v=41">
-<link rel="stylesheet" href="separadores/mapa/mapa.css?v=41">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=42">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=42">
-<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=41">
-<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=41">
-<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=41">
+<link rel="stylesheet" href="comum/base.css?v=50">
+<link rel="stylesheet" href="separadores/mapa/mapa.css?v=50">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=50">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=50">
+<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=50">
+<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=50">
+<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=50">
+<link rel="stylesheet" href="comum/tema.css?v=50">
 </head>
 <body>
 <header class="floattop" aria-label="GeoTransit">
@@ -46,23 +47,23 @@
 
 <script src="recursos/bibliotecas/leaflet/leaflet.js"></script>
 <!-- modelos HTML de cada separador (tem de ser o primeiro script do GeoTransit) -->
-<script src="comum/modelos.js?v=41"></script>
+<script src="comum/modelos.js?v=50"></script>
 <!-- dados fictícios e servidores simulados (a trocar pelos servidores reais do M2) -->
-<script src="demonstracao/dados-ficticios.js?v=40"></script>
-<script src="demonstracao/servidores-simulados.js?v=40"></script>
+<script src="demonstracao/dados-ficticios.js?v=50"></script>
+<script src="demonstracao/servidores-simulados.js?v=50"></script>
 <!-- desenho do mapa (Geográfico e Esquema 45°) e tradução para inglês -->
-<script src="separadores/mapa/desenho-do-mapa.js?v=40"></script>
-<script src="comum/traducao/ingles.js?v=40"></script>
+<script src="separadores/mapa/desenho-do-mapa.js?v=50"></script>
+<script src="comum/traducao/ingles.js?v=50"></script>
 <!-- interface: núcleo, mapa e painel lateral (a ordem importa) -->
-<script src="comum/estado-e-navegacao.js?v=40"></script>
-<script src="separadores/mapa/mapa.js?v=42"></script>
-<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=42"></script>
-<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=42"></script>
-<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=40"></script>
-<script src="separadores/fornecimentos/fornecimentos.js?v=40"></script>
-<script src="separadores/ajuda/ajuda.js?v=40"></script>
-<script src="comum/notificacoes.js?v=1"></script>
-<script src="comum/vibracao.js?v=1"></script>
-<script src="comum/arranque.js?v=40"></script>
+<script src="comum/estado-e-navegacao.js?v=50"></script>
+<script src="separadores/mapa/mapa.js?v=50"></script>
+<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=50"></script>
+<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=50"></script>
+<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=50"></script>
+<script src="separadores/fornecimentos/fornecimentos.js?v=50"></script>
+<script src="separadores/ajuda/ajuda.js?v=50"></script>
+<script src="comum/notificacoes.js?v=50"></script>
+<script src="comum/vibracao.js?v=50"></script>
+<script src="comum/arranque.js?v=50"></script>
 </body>
 </html>

@@ -81,13 +81,13 @@ public class ServidorGeoTransit {
                                     "#5d7a1f", "#8d5524", "#0f6b3f", "#b8336a" };
 
     // ------------------------------------------------------------------ catálogo em memória
-    static class Rota { long id, versao; boolean comTracado; String ext, curto, nome, aut, cor; Set<String> regioes = new LinkedHashSet<>(); List<String> paragens = new ArrayList<>(); List<double[]> geo = new ArrayList<>(); }
-    static class Paragem { String id, nome; double lat, lng; List<Long> db = new ArrayList<>(); Set<Long> rotas = new LinkedHashSet<>(); Set<String> regioes = new LinkedHashSet<>(); }
-    static class Viagem { long id, rota, versao; String ext, servico, destino, tracado; int sentido; long[] paragens; int[] chegada, partida; }
-    static class Ponto { String nome, tema, regiao; double lat, lng; }
-    static class Versao { long id; String aut, importada, validade; }
+    static class Rota implements Serializable { long id, versao; boolean comTracado; String ext, curto, nome, aut, cor; Set<String> regioes = new LinkedHashSet<>(); List<String> paragens = new ArrayList<>(); List<double[]> geo = new ArrayList<>(); }
+    static class Paragem implements Serializable { String id, nome; double lat, lng; List<Long> db = new ArrayList<>(); Set<Long> rotas = new LinkedHashSet<>(); Set<String> regioes = new LinkedHashSet<>(); }
+    static class Viagem implements Serializable { long id, rota, versao; String ext, servico, destino, tracado; int sentido; long[] paragens; int[] chegada, partida; }
+    static class Ponto implements Serializable { String nome, tema, regiao; double lat, lng; }
+    static class Versao implements Serializable { long id; String aut, importada, validade; }
 
-    static class Catalogo {
+    static class Catalogo implements Serializable {
         String assinatura, carregadoEm; int comTracado;
         Map<Long, Versao> versoes = new HashMap<>();
         Map<Long, Rota> rotas = new LinkedHashMap<>();
@@ -1335,6 +1335,13 @@ public class ServidorGeoTransit {
 
         if (args.length > 0 && args[0].equals("testar")) { testarTudo(); return; }
         if (args.length > 0 && args[0].equals("testar-push")) { testarPush(); return; }
+        // no build da imagem (Dockerfile): calcula o catálogo uma vez e grava-o, para o arranque no Render não ter de o fazer
+        if (args.length > 1 && args[0].equals("gerar-catalogo")) {
+            Catalogo c = carregar();
+            try (ObjectOutputStream o = new ObjectOutputStream(new BufferedOutputStream(Files.newOutputStream(Paths.get(args[1]))))) { o.writeObject(c); }
+            System.out.println("Catálogo gravado em " + args[1] + " (" + Files.size(Paths.get(args[1])) / 1024 + " KB).");
+            return;
+        }
         Push.iniciar(env("VAPID_SEED", ""));
         garantirTabelasPush();
         System.out.println(Push.ligado() ? "Avisos push: ligados." : "Avisos push: desligados (falta VAPID_SEED).");
@@ -1346,7 +1353,20 @@ public class ServidorGeoTransit {
         srv.start();
         System.out.println("GeoTransit a correr em http://localhost:" + PORTA + "  (Ctrl+C para parar)");
         System.out.println("Base de dados: " + DB_URL + " (utilizador " + DB_USER + ")");
-        try { cat = carregar(); }
+        // no Render o catálogo já vem calculado no ficheiro CATALOGO (gerado no build); localmente lê-se da base
+        String ficheiroCatalogo = env("CATALOGO", "");
+        if (!ficheiroCatalogo.isEmpty() && Files.isRegularFile(Paths.get(ficheiroCatalogo))) {
+            long t0 = System.currentTimeMillis();
+            try (ObjectInputStream i = new ObjectInputStream(new BufferedInputStream(Files.newInputStream(Paths.get(ficheiroCatalogo)), 1 << 16))) {
+                Catalogo c = (Catalogo) i.readObject();
+                c.carregadoEm = LocalDateTime.now(FUSO).format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm"));
+                cat = c;
+                System.out.printf("Catálogo lido de %s em %.1f s: %d rotas, %d paragens, %d viagens.%n", ficheiroCatalogo,
+                    (System.currentTimeMillis() - t0) / 1000.0, c.rotas.size(), c.paragens.size(), c.viagens.size());
+            } catch (Exception e) { System.out.println("aviso: não consegui ler " + ficheiroCatalogo + " (" + e + "); a carregar da base."); }
+        }
+        // se a base tiver versões mais novas do que o ficheiro, o verificador de 5 em 5 minutos (em baixo) volta a carregar
+        if (cat == null) try { cat = carregar(); }
         catch (SQLException e) { System.out.println("ERRO a ler a base de dados: " + e.getMessage() + "\nO MySQL est\u00e1 ligado? A password \u00e9 a mesma da ingest\u00e3o (DB_PASS)?"); System.exit(1); }
         // de 5 em 5 minutos: se a ingestão ativou versões novas, volta a carregar
         Executors.newSingleThreadScheduledExecutor().scheduleWithFixedDelay(() -> {

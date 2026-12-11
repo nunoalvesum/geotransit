@@ -68,7 +68,7 @@ Fica igual ao guia: MySQL 8.0 em `localhost:3306` (root / geotransit), já com o
 
 - O `Dockerfile` junta num só contentor o MySQL 8.0, com os dados de `deploy/geotransit.sql.gz`, e o servidor Java. O `render.yaml` cria o serviço gratuito no Render, que volta a publicar a cada push para o `main`.
 - **Atualizar os dados online:** correr a ingestão no PC, depois `deploy/exportar-dados.ps1`, commit de `deploy/geotransit.sql.gz` e push.
-- No plano gratuito o serviço adormece ao fim de 15 minutos sem visitas. A primeira visita a seguir mostra «A abrir o GeoTransit» durante cerca de 2 minutos e depois entra sozinha.
+- No plano gratuito o serviço adormece ao fim de 15 minutos sem visitas. A primeira visita a seguir (e cada deploy) mostra «A abrir o GeoTransit» durante cerca de 40 s e depois entra sozinha: o catálogo das rotas já vem calculado na imagem (`catalogo.bin`, gerado no build), por isso o arranque só tem de o ler.
 - **Sempre acordado:** o [cron-job.org](https://cron-job.org) chama `/api/estado` de 10 em 10 minutos (o serviço não adormece; cabe nas 750 horas grátis por mês) e `/api/push/verificar` todos os dias às 9h (aviso de horários a acabar).
 - Os pedidos de suporte e as mudanças de fornecimentos feitos online perdem-se quando o serviço reinicia: a base online é sempre a do último `geotransit.sql.gz`.
 - PWA: `frontend/manifest.webmanifest`, `frontend/sw.js` (funciona sem rede com a última cópia) e os ícones em `frontend/recursos/icones/`. O service worker vai sempre primeiro à rede, por isso um deploy nunca deixa a app com ficheiros antigos.

@@ -4,9 +4,9 @@
 # 1) compilar o servidor
 FROM eclipse-temurin:17-jdk AS compilar
 WORKDIR /src
-COPY backend/servidor/ServidorGeoTransit.java .
+COPY backend/servidor/*.java .
 COPY backend/ingestao/mysql-connector-j-26.10.0.jar mysql-connector-j.jar
-RUN javac --release 17 -encoding UTF-8 -nowarn -cp mysql-connector-j.jar -d classes ServidorGeoTransit.java
+RUN javac --release 17 -encoding UTF-8 -nowarn -cp mysql-connector-j.jar -d classes *.java
 
 # 2) MySQL 8.0 com os dados já carregados + Java 17
 FROM mysql:8.0

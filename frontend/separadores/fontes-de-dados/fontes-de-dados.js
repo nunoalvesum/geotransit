@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Gestao de fontes
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 4.1, 4.2 (o 4.3 foi fundido no 4.1)
+ Objetos proprios:  {0a.4.1.i} gestao de fontes, {0a.4.2.i} teste de ligacao
+ De outros UC:      {0a.4.1.i} (opcao de desligar do 4.3)
+ Requisitos (M1):  FUN-07, USA-03
+ Decisoes (M2):    DC11
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · UC04 · Ligar uma fonte de dados (assistente) e lista de fontes ligadas.
    Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
    4SRS: UC04 {0a.4.1.i} {0a.4.2.i}. */

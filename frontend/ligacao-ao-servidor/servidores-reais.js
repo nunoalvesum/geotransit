@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   transversal
+ Papel (pattern):  Cliente HTTP da camada de apresentacao: chama os controlos do servidor (backend/servidor)
+ UC folha (M2 s.10): 1.1 a 1.4, 2.1, 3.1, 3.2, 4.1, 4.2, 5.1, 6.1, 6.2
+ Objetos proprios:  chama {0a.1.1.c}, {0a.1.2.c}, {0a.1.4.c}, {0a.2.1.c}, {0a.3.1.c}, {0a.3.2.c}, {0a.4.1.c}, {0a.4.2.c}, {0a.5.1.c}, {0a.6.1.c}, {0a.6.2.c}
+ De outros UC:      -
+ Requisitos (M1):  DES-03, DES-01, INT-12
+ Decisoes (M2):    DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · ligação aos servidores reais (consulta, gestão e suporte do M2, em backend/servidor/ServidorGeoTransit.java).
    Tem as mesmas funções que servidores-simulados.js, por isso o resto da interface não muda.
    Este ficheiro só é usado quando a interface é aberta pelo servidor (http://localhost:8080): o servidor põe no
@@ -174,7 +183,7 @@
       const d = await get('consulta/perto', { lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region, hoje: 1 });
       if (d.notFound || d.none) return null;
       if (d.place.region) await loadRegion(d.place.region);
-      const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, arrive: o.arrive, destMeters: o.destMeters, path: o.path, walkIn: o.walkIn, walkOut: o.walkOut, walkInSecs: o.walkInSecs, walkOutSecs: o.walkOutSecs, busSecs: o.busSecs, fare: o.fare });
+      const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, nexts: o.nexts, arrive: o.arrive, destMeters: o.destMeters, path: o.path, walkIn: o.walkIn, walkOut: o.walkOut, walkInSecs: o.walkInSecs, walkOutSecs: o.walkOutSecs, busSecs: o.busSecs, fare: o.fare });
       const melhor = opc(d); melhor.outras = (d.outras || []).map(o => { addRoute(o.info); return opc(o); }); 
       usarSentido(melhor);
       return melhor;
@@ -188,14 +197,14 @@
       await loadRegion(region);
       const place = withXY(d.place);
       if (d.none) return { place, none: true, routes: (d.routes || []).map(r => addRoute(r)) };
-      const res = { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, d.place.region || region), meters: d.meters, next: d.next,
+      const res = { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, d.place.region || region), meters: d.meters, next: d.next, nexts: d.nexts,
         arrive: d.arrive, destMeters: d.destMeters, path: d.path, walkIn: d.walkIn, walkOut: d.walkOut, walkInSecs: d.walkInSecs, walkOutSecs: d.walkOutSecs, busSecs: d.busSecs, fare: d.fare };
       usarSentido(res);   // a linha é desenhada no sentido em que se viaja
       return res;
     },
     async veiculos(routeIds) {           // UC02: o servidor calcula as posições planeadas e junta as observadas
       const key = routeIds.join(',');
-      if (key === vehCache.key && Date.now() - vehCache.at < 5000) return vehCache.data;
+      if (key === vehCache.key && Date.now() - vehCache.at < 1000) return vehCache.data;
       vehCache.key = key; vehCache.at = Date.now();
       const vs = await get('consulta/veiculos', { rotas: key }).catch(() => []);
       vehCache.data = vs.filter(v => routesById[v.route]).map(v => Object.assign(v, { xy: toXY(v.geo[0], v.geo[1]), dir: 0, updated: v.updated ? new Date(v.updated) : null }));

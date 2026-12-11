@@ -1,6 +1,6 @@
 # Servidores do GeoTransit
 
-Um só programa, `ServidorGeoTransit.java`, faz de servidor de **consulta** (UC01, UC02, UC03), de **gestão** (UC04, UC05) e de **suporte** (UC06), como no M2. Também serve a interface (`frontend/`), por isso abre-se tudo em `http://localhost:8080`.
+Um só programa (vários ficheiros, um por pacote do M2: `ServidorConsulta`, `ServidorVeiculos`, `ServidorParagem`, `ServidorGestao`, `ServidorSuporte`, `ServidorPush`, `ServidorBase` e `ServidorGeoTransit` com o arranque e o HTTP) faz de servidor de **consulta** (UC01, UC02, UC03), de **gestão** (UC04, UC05) e de **suporte** (UC06), como no M2. Também serve a interface (`frontend/`), por isso abre-se tudo em `http://localhost:8080`.
 
 ## Arrancar
 

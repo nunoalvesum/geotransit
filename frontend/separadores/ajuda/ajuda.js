@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Ajuda e suporte
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 6.1, 6.2
+ Objetos proprios:  {0a.6.1.i} ajuda, {0a.6.2.i} pedido de suporte
+ De outros UC:      -
+ Requisitos (M1):  FUN-14, USA-05, CON-06 (email de contacto opcional)
+ Decisoes (M2):    -
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · UC06 · Ajuda (perguntas frequentes) e abrir pedido de suporte.
    Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
    4SRS: UC06 {0a.6.1.i} {0a.6.2.i}. */

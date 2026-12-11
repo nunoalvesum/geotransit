@@ -5,14 +5,8 @@
       "label": "GeoTransit: servidor",
       "detail": "Arranca a interface e os servidores em http://localhost:8080 (precisa do MySQL ligado)",
       "type": "process",
-      "command": "java",
-      "args": [
-        "-Dfile.encoding=UTF-8",
-        "-Dstdout.encoding=UTF-8",
-        "-cp",
-        "${workspaceFolder}/backend/ingestao/*",
-        "backend/servidor/ServidorGeoTransit.java"
-      ],
+      "command": "${workspaceFolder}/backend/servidor/iniciar-servidor.bat",
+      "args": [],
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -23,15 +17,8 @@
       "label": "GeoTransit: testar servidor",
       "detail": "Chama cada servico com os dados reais e escreve backend/servidor/teste-servidor.txt",
       "type": "process",
-      "command": "java",
-      "args": [
-        "-Dfile.encoding=UTF-8",
-        "-Dstdout.encoding=UTF-8",
-        "-cp",
-        "${workspaceFolder}/backend/ingestao/*",
-        "backend/servidor/ServidorGeoTransit.java",
-        "testar"
-      ],
+      "command": "${workspaceFolder}/backend/servidor/iniciar-servidor.bat",
+      "args": ["testar"],
       "options": {
         "cwd": "${workspaceFolder}"
       },

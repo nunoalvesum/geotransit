@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Consulta do mapa; Veiculos em movimento; Paragem de entrada (aloja as interfaces destes pacotes)
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 1.1, 1.4, 2.1, 3.1
+ Objetos proprios:  {0a.1.1.i} pesquisa no mapa, {0a.1.4.i} temas do MAP, {0a.2.1.i} veiculos no mapa, {0a.3.1.i} perto de mim
+ De outros UC:      {0a.1.1.i} faz tambem de interface do 1.2 (destino); {0a.3.1.i} faz tambem de interface do 3.2 (paragem de entrada)
+ Requisitos (M1):  FUN-03, FUN-04, FUN-05, FUN-08, FUN-12, INT-12, DES-03, USA-05
+ Decisoes (M2):    DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · Página do Mapa: pentágono inicial, desenho da página e do painel lateral, eventos do painel e controlos sobre o mapa.
    Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
    4SRS: página que aloja as interfaces de UC01 {0a.1.1.i} {0a.1.4.i}, UC02 {0a.2.1.i} e UC03 {0a.3.1.i}. */
@@ -127,7 +136,7 @@ function renderMapPage() {
     if (op && consulta.usarSentido) consulta.usarSentido(op);   // a linha é desenhada no sentido em que se viaja
     const pr = og && idOp ? paragensDaLinha(idOp) : null;
     if (op) { o.markers.walkGeo = op.walkIn; o.markers.walkOutGeo = op.walkOut; }   // a pé pelas ruas (quando o serviço de rotas respondeu)   // entrada e saída da linha escolhida (ou da melhor)
-    if (og && og.xy && pr && pr.entry) { o.markers.entry = pr.entry; o.markers.walk = [og.xy, [pr.entry.x, pr.entry.y]]; if (pr.exit) o.markers.exit = pr.exit; if (S.selRoute) o.keepRoutes = [S.selRoute]; }   // «Ver esta linha no mapa» ou escolher uma linha: aparecem a linha e a paragem de saída, mesmo com as linhas escondidas
+    if (og && og.xy && pr && pr.entry) { o.markers.entry = pr.entry; o.markers.walk = [og.xy, [pr.entry.x, pr.entry.y]]; if (pr.exit) o.markers.exit = pr.exit; if (S.selRoute) o.keepRoutes = [S.selRoute]; if (S.dest.res && S.dest.res.place && pr.exit && pr.entry.geo && pr.exit.geo) o.troco = { id: idOp, a: pr.entry.geo, b: pr.exit.geo }; }   // «Ver esta linha no mapa» ou escolher uma linha: aparecem a linha e a paragem de saída, mesmo com as linhas escondidas
     if (S.dest.marcar) { o.marking = true; o.onMapClick = xy => escolherOrigemNoMapa(xy); }
     if (S.dest.marcarDest) { o.marking = true; o.onMapClick = xy => escolherDestinoNoMapa(xy); }   // o destino também se escolhe clicando no mapa
   }
@@ -135,8 +144,8 @@ function renderMapPage() {
     o.markers.dest = S.dest.res.place;
     if (S.dest.res.routes.length) o.highlight = S.dest.res.routes.map(r => r.id);
     else { o.highlight = []; o.near = S.dest.res.nearest.map(n => n.stop); o.showStops = true; o.onlyStops = o.near.map(n => n.id); }   // sem linhas: só as paragens mais próximas, não todas
-    if (!S.selRoute && S.dest.origem && S.dest.melhor && S.dest.melhor.route) o.highlight = [S.dest.melhor.route.id];   // com origem: destaca a melhor linha
-    if (S.selRoute && (S.dest.res.routes.some(r => r.id === S.selRoute) || opcaoDaLinha(S.selRoute))) { o.highlight = [S.selRoute]; o.routes = [S.selRoute]; o.keepRoutes = [S.selRoute]; o.stopRoute = S.selRoute; o.showStops = !S.hideLines; const opL = opcaoDaLinha(S.selRoute); if (opL && opL.path && opL.path.stops) o.onlyStops = opL.path.stops; }   // linha escolhida no destino: ela e as suas paragens (escondidas com as linhas)
+    if (!S.selRoute && S.dest.origem && S.dest.melhor && S.dest.melhor.route) { o.highlight = [S.dest.melhor.route.id]; o.keepRoutes = [S.dest.melhor.route.id]; if (!(o.routes || []).includes(S.dest.melhor.route.id)) o.routes = [...(o.routes || []), S.dest.melhor.route.id]; }   // com origem: destaca a melhor linha
+    if (S.selRoute && (S.dest.res.routes.some(r => r.id === S.selRoute) || opcaoDaLinha(S.selRoute))) { o.highlight = [S.selRoute]; o.routes = [S.selRoute]; o.keepRoutes = [S.selRoute]; o.stopRoute = S.selRoute; o.showStops = !S.hideLines && !S.dest.origem; const opL = opcaoDaLinha(S.selRoute); if (opL && opL.path && opL.path.stops) o.onlyStops = opL.path.stops; }   // linha escolhida no destino: ela e as suas paragens (escondidas com as linhas)
     if (S.dest.verParagens && S.dest.origem && S.dest.melhor && S.dest.melhor.route && (!S.selRoute || S.selRoute === S.dest.melhor.route.id)) {   // «Ver paragens»: só as paragens da viagem, da entrada à saída
       const ps = temposViagem(S.dest.melhor).paragens; if (ps.length) { o.showStops = true; o.onlyStops = ps.map(p => p.id); }
     }

@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Gestao de fontes
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 5.1 (o 5.2 foi fundido no 5.1)
+ Objetos proprios:  {0a.5.1.i} painel de fornecimentos
+ De outros UC:      {0a.5.1.i} (detalhe do erro do 5.2); usa {0a.4.2.i} (teste)
+ Requisitos (M1):  FUN-11, USA-04
+ Decisoes (M2):    DC12
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · UC05 · Acompanhar os fornecimentos (estado, erros, teste da vigilância).
    Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
    4SRS: UC05 {0a.5.1.i}. */

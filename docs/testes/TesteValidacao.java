@@ -38,7 +38,7 @@ public class TesteValidacao {
         if (!ok) falhas++;
         if (motivoEsperado != null) {
             String texto = MapValidar.textoErro(chave, r.rejeitados.get(chave), r.exemplos);
-            Map<String, Object> campos = ServidorGeoTransit.ultimoErro("11-12-2026 10:00", texto);
+            Map<String, Object> campos = ServidorGestao.ultimoErro("11-12-2026 10:00", texto);
             boolean ok2 = ficheiro.equals(campos.get("file")) && campos.get("line") != null && motivoEsperado.equals(campos.get("reason")) && campos.get("value") != null;
             System.out.printf("      gravado: \"%s\"%n      painel:  %s  %s%n", texto, campos, ok2 ? "PASSA" : "FALHA");
             if (!ok2) falhas++;
@@ -51,7 +51,7 @@ public class TesteValidacao {
         caso("3. viagem de uma rota inexistente", "trips.txt", "R9,SV,T2,0\n", "rota inexistente ou rejeitada");
         caso("4. hora invalida no horario", "stop_times.txt", "T1,8h20,08:20:00,S2,3\n", "hora invalida");
         caso("5. calendario com inicio depois do fim", "calendar.txt", "SV2,1,1,1,1,1,0,0,20261231,20261201\n", "inicio depois do fim");
-        Map<String, Object> antigo = ServidorGeoTransit.ultimoErro("10-12-2026 21:22", "shapes.txt: tracado com menos de 2 pontos (11)");
+        Map<String, Object> antigo = ServidorGestao.ultimoErro("10-12-2026 21:22", "shapes.txt: tracado com menos de 2 pontos (11)");
         boolean ok3 = "shapes.txt".equals(antigo.get("file")) && antigo.get("line") == null && Integer.valueOf(11).equals(antigo.get("count"));
         System.out.println((ok3 ? "PASSA" : "FALHA") + " 6. erro ja gravado em producao (formato antigo): " + antigo); if (!ok3) falhas++;
         String sh = MapValidar.textoErro("shapes.txt|tracado com menos de 2 pontos", 11, Map.of("shapes.txt|tracado com menos de 2 pontos", List.of("SH7")));

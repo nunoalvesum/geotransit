@@ -41,7 +41,7 @@
     'Ver veículos': 'Show vehicles', 'Esconder veículos': 'Hide vehicles', 'Paragem': 'Stop',
     'Dias úteis': 'Weekdays', 'Sábados': 'Saturdays', 'Domingos': 'Sundays',
     'Autocarros mais próximos': 'Nearest buses', 'Chega': 'Arrives', 'Autocarro': 'Bus', 'Posição': 'Position', 'a chegar': 'arriving', 'tempo real': 'live', 'planeado': 'planned', 'simulado': 'simulated',
-    'Nenhum autocarro a circular nas linhas desta paragem agora. Mostram-se as próximas partidas.': 'No bus is running on the lines at this stop right now. The next departures are shown.',
+    'Nenhum autocarro a caminho desta paragem neste momento. Mostram-se as próximas partidas do horário.': 'No bus is on its way to this stop right now. The scheduled next departures are shown.',
     'Próximas partidas': 'Next departures', 'Primeiras partidas': 'First departures', 'Linha': 'Line', 'Sentido': 'Direction', 'Horas': 'Times',
     'Ambos os sentidos': 'Both directions', 'Sem mais partidas hoje': 'No more departures today',
     'Sem horários publicados: mostram-se só as paragens e o itinerário dessa linha.': 'No published timetables: only the stops and the itinerary of that line are shown.',

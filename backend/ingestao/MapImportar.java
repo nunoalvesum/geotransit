@@ -13,6 +13,16 @@ import java.time.LocalTime;
 import java.util.*;
 import java.util.zip.*;
 
+// ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+// Pacote (M2):     Ingestao de dados (nos: no de ingestao / importador do MAP / canais de mensagens)
+// Papel (pattern): Data source + Filter (importacao do MAP, pull periodico de 6 h)
+// Objeto(s) 4SRS:  {0a.4.4.i} interface com a API do MAP; {0a.4.4.c} importacao do MAP
+// UC folha (M2):   4.4
+// Requisitos:      FUN-01, FUN-02, SUP-02, FIA-01, FIA-06, FUN-11, INT-14
+// Decisoes:        DC1, DC2, DC6, DC8, DC9
+// Entrada (pipe):  API do MAP (CKAN), sistema externo; so leitura
+// Saida (pipe):    map.gtfs, map.temas, map.regioes, map.estado
+// ----------------------------------------------------------------------------------------------------------------------
 // Objeto 4.4 do 4SRS: "importar dados do MAP" ({0a.4.4.c}); a ligacao a API do MAP e a parte {0a.4.4.i}.
 // Vai buscar ao MAP, pela API e periodicamente (FUN-01), os conjuntos mais recentes de cada autoridade:
 //   horarios GTFS (rotas, paragens, horarios) e temas (carregadores, estacionamento).

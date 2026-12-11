@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Consulta do mapa; Veiculos em movimento; Paragem de entrada (desenha o mapa destas interfaces)
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 1.1, 1.4, 2.1, 3.1
+ Objetos proprios:  {0a.1.1.i}, {0a.1.4.i}, {0a.2.1.i}, {0a.3.1.i} (desenho: regioes, paragens, linhas, veiculos)
+ De outros UC:      -
+ Requisitos (M1):  FUN-03, FUN-05, FUN-08, FUN-09, INT-06, INT-12
+ Decisoes (M2):    DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* Desenho do mapa: esquema a 45° (SVG) ou traçado geográfico sobre OpenStreetMap (Leaflet).
    Apoio gráfico de UC01, UC02 e UC03 (sem objeto próprio do 4SRS). */
 (function () {
@@ -232,9 +241,11 @@
       : `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="url(#simpat)" stroke="#0b6bcb" stroke-width="2.5"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#fffefb" stroke-width="3">${r.short}</text><rect x="-27" y="14" width="54" height="15" fill="#0b6bcb"/><text y="25" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="11" fill="#fffefb">SIMULADO</text>`;
     return `<g class="veh" data-veh="${v.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${f === 1 ? '' : ` scale(${f.toFixed(4)})`}" role="button" aria-label="Veículo da linha ${r.short}, ${v.type}">${sel ? '<circle r="26" fill="none" stroke="#0b6bcb" stroke-width="3"/>' : ''}${box}</g>`;
   }
+  // com uma paragem aberta e um autocarro escolhido, o mapa mostra so esse autocarro (a lista do painel continua completa)
+  function vistos() { const vs = opts.vehicles || []; return opts.selectedVehicle && typeof S !== 'undefined' && S && !S.vehOn && S.stop ? vs.filter(v => v.id === opts.selectedVehicle) : vs; }
   function drawVehiclesSchema() {
     const L = svg.querySelector('#vehlayer'); if (!L) return;
-    const vs = opts.vehicles || [];
+    const vs = vistos();
     L.innerHTML = '<defs><pattern id="simpat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fffefb"/><rect width="3" height="6" fill="#0b6bcb"/></pattern></defs>' + vs.map(v => vehSvg(v, v.id === opts.selectedVehicle)).join('');
     L.querySelectorAll('[data-veh]').forEach(g => g.addEventListener('click', e => { e.stopPropagation(); opts.onVehicle && opts.onVehicle(g.dataset.veh); }));
   }
@@ -248,7 +259,7 @@
   const estilo = z => z >= 16 ? { w: 4, e: 5 } : z >= 15 ? { w: 3.2, e: 4 } : z >= 14 ? { w: 2.6, e: 3.2 } : z >= 13 ? { w: 2, e: 2.6 } : { w: 1.6, e: 2 };
   const carris = new Map();
   function calcularCarris(rs) {
-    const chave = rs.map(r => r.id).join(','); if (carris.has(chave)) return carris.get(chave);
+    const chave = rs.map(r => r.id + ':' + (r.geo || []).length).join(','); if (carris.has(chave)) return carris.get(chave);
     const kx = 111320 * Math.cos(41.5 * Math.PI / 180), ky = 110540, TOL = 15, CEL = 40, ANG = 0.4;
     const P = rs.map(r => (r.geo || []).map(([la, lo]) => [lo * kx, la * ky]));
     const segs = [], grelha = new Map();
@@ -356,11 +367,33 @@
       L.polyline(r.geo, { color: r.color, weight: real ? 1.5 : 4, opacity: real ? (opts.highlight ? .1 : .3) : .8, className: 'gt-route gt-a-' + r.authority }).bindTooltip(`${regName(r.region)} · ${r.short} · ${r.name}`, { className: 'gt-tip-lenta' }).addTo(ctxLyr);
     }
   }
+  function trocoDaLinha(geo, a, b) {   // parte da linha entre a paragem de entrada (a) e a de saida (b), cortada a altura de cada uma; null se nao der
+    if (!geo || geo.length < 2 || !a || !b) return null;
+    const kx = 83000, ky = 110540;
+    const proj = p => {   // ponto da linha mais perto de p: segmento k e posicao t (0..1) nele
+      let best = { d: Infinity, k: 0, t: 0, pt: geo[0] };
+      for (let k = 0; k < geo.length - 1; k++) {
+        const ax = geo[k][1] * kx, ay = geo[k][0] * ky, dx = geo[k + 1][1] * kx - ax, dy = geo[k + 1][0] * ky - ay, l2 = dx * dx + dy * dy;
+        const t = l2 ? Math.max(0, Math.min(1, ((p[1] * kx - ax) * dx + (p[0] * ky - ay) * dy) / l2)) : 0;
+        const d = Math.hypot(p[1] * kx - (ax + t * dx), p[0] * ky - (ay + t * dy));
+        if (d < best.d) best = { d, k, t, pt: [geo[k][0] + t * (geo[k + 1][0] - geo[k][0]), geo[k][1] + t * (geo[k + 1][1] - geo[k][1])] };
+      }
+      return best;
+    };
+    const A = proj(a), B = proj(b), pos = x => x.k + x.t; if (Math.abs(pos(A) - pos(B)) < 1e-6) return null;
+    const frente = (X, Y) => [X.pt].concat(geo.slice(X.k + 1, Y.k + 1), [Y.pt]);   // de X ate Y, no sentido da linha (X antes de Y)
+    if (pos(A) < pos(B)) return frente(A, B);
+    if (Math.hypot((geo[0][0] - geo[geo.length - 1][0]) * ky, (geo[0][1] - geo[geo.length - 1][1]) * kx) < 60)   // circuito: segue ate ao fim e volta ao inicio
+      return [A.pt].concat(geo.slice(A.k + 1), geo.slice(1, B.k + 1), [B.pt]);
+    return frente(B, A).reverse();                                                                              // linha desenhada ao contrario
+  }
   function drawGeo() {
     ensureLeaflet(); lyr.clearLayers(); drawContext();
     const o = opts; const on = new Set(o.routes || []); const hi = o.highlight ? new Set(o.highlight) : null;
     const keep = new Set(o.keepRoutes || []); const rs = D.routes.filter(r => on.has(r.id) && r.geo && r.geo.length && (!o.hideLines || keep.has(r.id)));
     if (hi) rs.sort((a, b) => hi.has(a.id) - hi.has(b.id));              // a linha escolhida fica por cima das outras, sempre com a mesma cor
+    // com origem e destino, a linha da viagem desenha-se so entre a paragem de entrada e a de saida
+    if (o.troco) for (let i = 0; i < rs.length; i++) if (rs[i].id === o.troco.id) { const g = trocoDaLinha(rs[i].geo, o.troco.a, o.troco.b); if (g) rs[i] = Object.assign({}, rs[i], { geo: g }); }
     linhasGeo = [];
     if (real()) {                        // dados reais: linhas finas, sem contorno, as que partilham a rua lado a lado
       const c = rs.length > 1 ? calcularCarris(rs.slice().sort((a, b) => (o.routes || []).indexOf(a.id) - (o.routes || []).indexOf(b.id))) : {};
@@ -403,6 +436,7 @@
     requestAnimationFrame(arrumarLegendas);
     if (m.walk) L.polyline(m.walkGeo && m.walkGeo.length > 1 ? m.walkGeo : [xyToLL(...m.walk[0]), xyToLL(...m.walk[1])], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // a pé: pelas ruas, se o servidor as mediu
     if (m.walkOutGeo && m.walkOutGeo.length > 1) L.polyline(m.walkOutGeo, { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // da saída ao destino
+    else if (m.exit && m.exit.geo && m.dest && m.dest.geo) L.polyline([m.exit.geo, m.dest.geo], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // sem o caminho pelas ruas (outras rotas): em linha reta, como a entrada
     drawVehiclesGeo();
     setTimeout(() => lmap.invalidateSize(), 50);
   }
@@ -435,7 +469,7 @@
   function drawVehiclesGeo() {
     if (!vlyr) return;
     const vivos = new Set();
-    for (const v of opts.vehicles || []) {
+    for (const v of vistos()) {
       const r = routesById[v.route]; vivos.add(v.id);
       const st = v.type === 'observado' ? 'background:#1b2026;color:#fffefb' : v.type === 'planeado' ? 'background:#fffefb;color:#1b2026;border:2.5px dashed #1b2026' : 'background:repeating-linear-gradient(45deg,#0b6bcb 0 3px,#fffefb 3px 6px);color:#1b2026;border:2.5px solid #0b6bcb';
       const tag = v.type === 'simulado' ? '<div style="background:#0b6bcb;color:#fffefb;font:700 10px \'Barlow Condensed\';padding:1px 4px;margin-top:2px;text-align:center">SIMULADO</div>' : '';

@@ -1,3 +1,13 @@
+// ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+// Pacote (M2):     Ingestao de dados (nos: no de ingestao / importador do MAP / canais de mensagens)
+// Papel (pattern): Pipe (Message Channel): adaptador Camel/Kafka usado por todos os filters
+// Objeto(s) 4SRS:  nenhum proprio (os canais nao sao objetos do 4SRS: realizam as associacoes {0a.4.4.c}->{0a.4.6.c} e {0a.4.5.c}->{0a.4.6.c}, M2 9.3)
+// UC folha (M2):   4.4, 4.5, 4.6 (os pipes ligam-nos)
+// Requisitos:      FIA-04, DES-02, DES-04
+// Decisoes:        DC1, DC9
+// Entrada (pipe):  kafka:<canal> (Leitor)
+// Saida (pipe):    kafka:<canal> (enviar)
+// ----------------------------------------------------------------------------------------------------------------------
 // Canal.java  -  a ligacao da ingestao ao Kafka, feita com Apache Camel (componente camel-kafka).
 //
 // DC9: "Java, com Apache Camel para as rotas do pipeline e a integracao com o MAP e os gateways, e Apache Kafka para os canais de mensagens".

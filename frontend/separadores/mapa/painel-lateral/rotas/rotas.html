@@ -71,7 +71,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideStop-11 -->
-<p class="muted">Nenhum autocarro a circular nas linhas desta paragem agora. Mostram-se as próximas partidas.</p>
+<p class="muted">Nenhum autocarro a caminho desta paragem neste momento. Mostram-se as próximas partidas do horário.</p>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideStop-4 -->
@@ -193,7 +193,7 @@
   <div class="dcorpo"><div class="dcin"><button type="button" class="dlinha" data-route="${b.route.id}" title="Ver esta linha no mapa" aria-pressed="${S.selRoute === b.route.id}">${badge(b.route)}<b style="font-weight:600">${esc(b.route.name)}</b></button>
   <ol class="passos">
     <li><b>${b.meters} m a pé</b> (~${t.pe1} min) até à paragem <b>${esc(b.stop.name)}</b>${t.sair ? ` · sair até às <b>${t.sair}</b>` : ''}</li>
-    <li title="Apanhar a ${esc(b.route.short)} sentido ${esc(b.headsign)}"><span class="dumalinha">Apanhar a <b>${esc(b.route.short)}</b>${b.next ? ` às <b>${b.next}</b>` : ' <span class="muted">(sem mais partidas hoje)</span>'} · sentido ${esc(nomeBonito(b.headsign))}</span></li>
+    <li title="Apanhar a ${esc(b.route.short)} sentido ${esc(b.headsign)}"><span class="dumalinha">Apanhar a <b>${esc(b.route.short)}</b>${b.next ? ` às <b>${b.next}</b>${b.nexts && b.nexts.length > 1 ? ` <span class="muted">(depois ${b.nexts.slice(1).join(', ')})</span>` : ''}` : ' <span class="muted">(sem mais partidas hoje)</span>'} · sentido ${esc(nomeBonito(b.headsign))}</span></li>
     <li>Sair em <b>${esc(b.destStop.name)}</b>${t.bus != null ? ` · ~${t.bus} min de autocarro` : ''}</li>
     ${b.destMeters > 30 ? `<li><b>${b.destMeters >= 1000 ? (b.destMeters / 1000).toFixed(1).replace('.', ',') + ' km' : b.destMeters + ' m'} a pé</b> (~${t.pe2} min) até ao destino</li>` : ''}
   </ol>
@@ -201,7 +201,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-9 -->
-<div class="sec dsec outras ${S.dest.outrasAbertas ? 'open' : ''}"><button type="button" class="dtoggle" data-act="dest-outras-toggle" aria-expanded="${!!S.dest.outrasAbertas}"><span class="lbl">Ver outras rotas que passam no destino · ${rs.length}</span><span class="tchev" aria-hidden="true">▾</span></button>
-  <div class="dcorpo"><ul class="list">${rs.map(({ x, m }) => `<li class="routerow${S.selRoute === x.id ? ' on' : ''}"><button class="rowbtn" data-route="${x.id}" aria-pressed="${S.selRoute === x.id}">${badge(x)}<span class="grow"><b style="font-weight:600">${esc(x.name)}</b><br><span class="muted">${m == null ? '' : 'a ' + (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : m + ' m') + ' da origem · '}sair em ${esc(x.stopName)}</span></span><span class="time">${x.timetable ? (x.next || '—') : '<span class="muted">Sem horários</span>'}</span></button></li>`).join('')}</ul></div></div>
+<div class="sec dsec outras ${S.dest.outrasAbertas ? 'open' : ''}"><button type="button" class="dtoggle" data-act="dest-outras-toggle" aria-expanded="${!!S.dest.outrasAbertas}"><span class="lbl">Ver outras rotas que passam no destino · ${rs.filter(r => !r.x.melhor).length}</span><span class="tchev" aria-hidden="true">▾</span></button>
+  <div class="dcorpo"><ul class="list">${rs.map(({ x, m }) => `<li class="routerow${S.selRoute === x.id ? ' on' : ''}"><button class="rowbtn" data-route="${x.id}" aria-pressed="${S.selRoute === x.id}">${badge(x)}<span class="grow"><b style="font-weight:600">${esc(x.name)}</b><br><span class="muted">${m == null ? '' : 'a ' + (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : m + ' m') + ' da origem · '}sair em ${esc(x.stopName)}${x.melhor ? ' · <b>melhor opção</b>' : ''}</span></span><span class="time" style="text-align:right;line-height:1.35">${x.timetable ? (x.nexts && x.nexts.length ? x.nexts.map((t, i) => i ? `<span class="muted">${t}</span>` : t).join('<br>') : (x.next || '—')) : '<span class="muted">Sem horários</span>'}</span></button></li>`).join('')}</ul></div></div>
 <!-- /@@ -->
 <!-- /@@ -->

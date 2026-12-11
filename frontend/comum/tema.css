@@ -133,6 +133,17 @@ details.faq{border-top:1px solid var(--rule)}
 #nav button[data-page=fontes]{margin-left:8px}
 @media (max-width:760px){#nav button[data-page=fontes]{margin-left:0}#nav button[data-page=fontes]::before{left:-1px}}
 
+/* PT/EN: no computador fica no topo, logo a seguir à navegação */
+@media (min-width:761px){
+  .floattop .langfloat{position:static;right:auto;bottom:auto;font-size:13px;border-radius:999px;box-shadow:var(--sombra)}
+  .floattop .langfloat button{padding:9px 14px}
+}
+@media (min-width:761px) and (max-width:1100px){
+  body.nomap .floattop{max-width:calc(100vw / .8 - 40px)}
+  .floattop .langfloat{font-size:11px}
+  .floattop .langfloat button{padding:7px 10px}
+}
+
 /* ===================== COMPUTADOR E TABLET ===================== */
 @media (min-width:761px){
   /* páginas (Fontes, Fornecimentos, Ajuda) em tamanho real: o texto estava reduzido a 80% (~12 px) */

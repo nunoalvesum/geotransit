@@ -31,6 +31,7 @@ import java.util.zip.*;
 public class GravarEstado extends GravarSql {
 
     // ------------------------------------------------------------------ estado do fornecimento  ({0a.4.1.d}; UC05, FUN-11)
+    static void aviso(List<String[]> l, String[] a) { for (String[] z : l) if (Arrays.equals(z, a)) return; l.add(a); }      // um aviso so, mesmo que o estado va para duas linhas (MAP e gateway)
     static final Set<String> ESTADOS = Set.of("a_atualizar", "desatualizado", "sem_ligacao", "desligado");
     static void estado(Connection c, JsonNode m) throws Exception {
         String aut = m.path("autoridade").asText(), est = m.path("estado").asText(), tipo = m.path("tipo").asText("");
@@ -42,6 +43,7 @@ public class GravarEstado extends GravarSql {
             if (aut.equals("*")) for (String[] l : q(c, 1, "SELECT id FROM fornecimento WHERE tipo_fonte = 'mapa'")) ids.add(Long.parseLong(l[0]));
             else if (doGatewaySimulado(m)) ids.add(fornecimentoSimulado(c, autoridade(c, aut)));      // o estado do gateway simulado nao mexe no fornecimento do MAP
             else ids.add(fornecimento(c, autoridade(c, aut)));
+            if (m.hasNonNull("fornecimentoId") && !ids.contains(m.get("fornecimentoId").asLong())) ids.add(m.get("fornecimentoId").asLong());   // gateway configurado: tambem a sua linha
             boolean doValidador = !tipo.isEmpty() && !tipo.startsWith("tempo-real");
             String motivo = m.path("motivo").asText("");
             List<String[]> avisos = new ArrayList<>();   // {tipo, autoridade, estado, motivo}: enviados depois do commit
@@ -49,8 +51,8 @@ public class GravarEstado extends GravarSql {
                 List<String[]> antes = q(c, 3, "SELECT f.estado, f.ultimo_erro, a.codigo FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id WHERE f.id = ?", id);
                 if (!antes.isEmpty()) {
                     String[] a = antes.get(0);
-                    if (!est.equals(a[0])) avisos.add(new String[] { "estado", a[2], est, motivo });
-                    if (!motivo.isEmpty() && !motivo.equals(a[1]) && (doValidador || !est.equals("a_atualizar"))) avisos.add(new String[] { "erros", a[2], est, motivo });
+                    if (!est.equals(a[0])) aviso(avisos, new String[] { "estado", a[2], est, motivo });
+                    if (!motivo.isEmpty() && !motivo.equals(a[1]) && (doValidador || !est.equals("a_atualizar"))) aviso(avisos, new String[] { "erros", a[2], est, motivo });
                 }
                 x(c, "UPDATE fornecimento SET estado = ? WHERE id = ?", est, id);
                 if (est.equals("a_atualizar") && doValidador) {

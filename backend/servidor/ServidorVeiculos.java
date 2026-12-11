@@ -169,6 +169,14 @@ class ServidorVeiculos extends ServidorBase {
     static final int LISTA_MAX_S = 1800;            // a lista da paragem so mostra autocarros que chegam dentro de 30 min
     static final int SEM_DADOS_MAX_S = 60;          // fora de um terminal, o autocarro que deixou de aparecer no feed sai ao fim de 60 s
     static final int TERMINAL_M = 150;              // "perto de um terminal" = a menos de 150 m do primeiro ou do ultimo ponto da viagem; ai aguenta ate 10 min (GPS calado a espera da partida)
+    // proxima paragem de um veiculo observado: o feed da MobiBus da o id EXTERNO da paragem. Procura-se primeiro nas paragens da propria viagem do veiculo (a linha tem
+    // variantes e sentidos, e a rota so guarda as paragens de uma viagem representativa) e depois nas da linha (o mesmo id externo pode existir noutras autoridades)
+    static String proxParagem(Catalogo c, Viagem v, Rota r, String ext) {
+        if (ext == null) return "\u2014";
+        if (v != null) for (long pdb : v.paragens) { Paragem p = c.paragens.get(c.paragemDb.get(pdb)); if (p != null && p.ext.contains(ext)) return p.nome; }
+        if (r != null) for (String id : r.paragens) { Paragem p = c.paragens.get(id); if (p != null && p.ext.contains(ext)) return p.nome; }
+        return "\u2014";
+    }
     static boolean fantasma(Catalogo c, Viagem v, double[] geo, String idadeS) {
         if (idadeS == null || Long.parseLong(idadeS) <= SEM_DADOS_MAX_S) return false;
         if (v != null) for (int k : new int[] { 0, v.paragens.length - 1 }) { Paragem t = c.paragens.get(c.paragemDb.get(v.paragens[k])); if (t != null && metros(geo[0], geo[1], t.lat, t.lng) <= TERMINAL_M) return false; }
@@ -251,7 +259,7 @@ class ServidorVeiculos extends ServidorBase {
                     eta = Math.max(0, e);
                 }
                 int chave = eta != null ? eta : (int) (m / 5);
-                String prox = "\u2014"; if (l[4] != null) for (Paragem q2 : c.paragens.values()) if (q2.db.stream().anyMatch(x -> l[4].equals(String.valueOf(x)))) { prox = q2.nome; break; }
+                String prox = proxParagem(c, v, r, l[4]);
                 if (v != null && "simulado".equals(l[7]) && l[8] != null) { String pn = proximaNoHorario(c, v, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (pn != null) prox = pn; }
                 comDinamicos.add(r.id);
                 cand.add(new Object[] { r.id, chave, l[7], obj("route", "r" + r.id, "id", "o" + l[0] + ":" + l[1], "type", l[7], "etaMin", eta == null ? null : (int) Math.ceil(eta / 60.0),
@@ -302,7 +310,7 @@ class ServidorVeiculos extends ServidorBase {
                 String sentido = "\u2014"; Viagem vv = null; for (Viagem v : c.viagens.values()) if (v.rota == r.id && v.ext.equals(l[3])) { sentido = c.destino(v); comObservado.add(v.ext); vv = v; break; }
                 double[] posV = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) };
                 if (vv != null && "simulado".equals(l[7]) && l[8] != null) { double[] g2 = posNoHorario(c, vv, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (g2 != null) posV = g2; }   // gateway simulado: sobre o tracado
-                String prox = "\u2014"; if (l[4] != null) for (Paragem pg : c.paragens.values()) if (pg.db.stream().anyMatch(x -> l[4].equals(String.valueOf(x)))) { prox = pg.nome; break; }
+                String prox = proxParagem(c, vv, r, l[4]);
                 if (vv != null && "simulado".equals(l[7]) && l[8] != null) { String pn = proximaNoHorario(c, vv, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (pn != null) prox = pn; }
                 rotasComReais.add(r.id);
                 out.add(obj("id", "o" + l[0] + ":" + l[1], "route", "r" + r.id, "headsign", sentido, "type", l[7], "delay", l[8] == null ? null : Math.round(Integer.parseInt(l[8]) / 60.0),

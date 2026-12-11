@@ -158,6 +158,38 @@ public class MapGravar extends GravarSql {
         return !prob.isEmpty();
     }
 
+    // ------------------------------------------------------------------ tempo real: uma mensagem de cada vez (rotas do Camel em Ingestao.java)
+    // "tempo-real-gravar" (map.tempo-real.validado) e "estado-gravar" (map.estado): cada mensagem e gravada assim que chega, sem esperar pelo relogio de 15 s.
+    static Connection cRT; static ObjectMapper omRT;
+    static synchronized void gravarUma(String topico, String valor) throws Exception {
+        Trata t = topico.equals("map.estado") ? GravarEstado::estado : GravarTempoReal::tempoReal;
+        JsonNode msg = null;
+        try {
+            if (omRT == null) omRT = new ObjectMapper(JsonFactory.builder().streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build());
+            if (cRT == null || cRT.isClosed() || !cRT.isValid(2)) {
+                String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
+                if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";
+                cRT = DriverManager.getConnection(url, System.getenv().getOrDefault("DB_USER", "root"), System.getenv().getOrDefault("DB_PASS", "geotransit"));
+                preparar(cRT); cRT.setAutoCommit(false); cRT.commit();
+            }
+            msg = omRT.readTree(valor);
+            t.faz(cRT, msg);
+        } catch (Exception e) {
+            log("ERRO em " + topico + ": " + cut(String.valueOf(e), 300) + "  -> a versao anterior mantem-se");
+            try {
+                if (cRT != null && !cRT.isClosed()) {
+                    cRT.rollback();
+                    String aut = msg == null ? "" : msg.path("autoridade").asText("");
+                    if (!aut.isEmpty() && !aut.equals("*")) {
+                        x(cRT, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", "gravar na BD (" + topico + "): " + cut(String.valueOf(e), 300), ts(null), fornecimento(cRT, autoridade(cRT, aut)));
+                        cRT.commit();
+                    }
+                }
+            } catch (Exception e2) { try { cRT.close(); } catch (Exception e3) { } cRT = null; }
+            throw e;                                  // a rota do Camel manda a mensagem para map.rejeitados (Dead Letter Channel)
+        }
+    }
+
     public static void main(String[] a) throws Exception { System.exit(executar(a)); }
 
     static List<Fonte> fontesRT; static boolean canalRT = false;   // modo "so-tempo-real" (rota "tempo-real" do Camel)

@@ -157,9 +157,11 @@ public class ValidarTempoReal {
     }
 
 
-    static final Map<String, String> estadoRT = new HashMap<>();
-    static final Map<String, Long> tsAnteriorRT = new HashMap<>();
-    static Canal.Leitor leitorRT;
+    static final Map<String, String> estadoRT = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Map<String, Long> tsAnteriorRT = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Map<String, Long> chegouRT = new HashMap<>();         // por feed (autoridade|tipo): quando chegou a ultima mensagem (segundos desde 1970)
+    static final Map<String, Long> fidRT = new HashMap<>();            // por feed: id do fornecimento do gateway (se vier de um gateway configurado)
+    static final Map<String, String[]> feedRT = new HashMap<>();       // por feed: {autoridade, tipo, fonte}
     static void logRT(String m) { System.out.println("[" + java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "] " + m); }
 
     // supervisao (ideia do {0a.4.5.c}, aplicada ao feed do MAP): so regista quando o estado de um feed muda (ok -> desatualizado -> ok ...)
@@ -171,60 +173,87 @@ public class ValidarTempoReal {
             // "ok" = o feed chega e esta atualizado: o fornecimento volta a "a_atualizar" (senao ficava para sempre em "desatualizado" ou "sem_ligacao" e o mapa deixava de mostrar posicoes observadas, UC02 A1)
             ObjectNode o = om.createObjectNode();
             o.put("fonte", fonte).put("autoridade", aut).put("tipo", "tempo-real:" + tipo).put("estado", estado.equals("ok") ? "a_atualizar" : estado).put("motivo", motivo).put("quando", Instant.now().toString());
+            if (fidRT.get(chave) != null) o.put("fornecimentoId", fidRT.get(chave));       // gateway configurado: o estado tambem vai para a sua linha
             Canal.enviar("map.estado", aut, om.writeValueAsString(o));
         } catch (Exception e) { logRT("(nao consegui registar o estado em map.estado)"); }
     }
 
-    /** Uma passagem do validador de tempo real (rota "tempo-real" do Camel em Ingestao.java, de 15 em 15 s): valida o que chegou desde a passagem anterior. */
-    static synchronized int executar(String[] a) throws Exception {
+    // ====================================================================================================================
+    // Rotas do Camel (Ingestao.java):
+    //   "tempo-real-validar":     from("kafka:map.tempo-real") -> validar(mensagem)  (cada leitura e validada assim que chega, DES-01)
+    //   "tempo-real-supervisao":  de 15 em 15 s -> supervisionar()  (FIA-03: gateway calado ha mais de 60 s = desatualizado)
+    // ====================================================================================================================
+    static final long FRESCO_S = 120;       // uma leitura de tempo real com mais de 2 min ja nao interessa (o que conta e a ultima de cada feed)
+    static boolean canalRT = false;
+
+    /** Valida UMA mensagem de map.tempo-real (um feed GTFS-Realtime tal como chegou) e escreve o resultado em map.tempo-real.validado, map.rejeitados e map.estado. */
+    static synchronized void validar(String valor) throws Exception {
         ObjectMapper om = new ObjectMapper();
-        Canal.abrir();                                                       // fica aberto enquanto a rota corre
-        if (leitorRT == null) leitorRT = new Canal.Leitor("map.tempo-real", "validador-tempo-real", false, true);
-        List<Canal.Msg> lista = new ArrayList<>();
-        Canal.Msg m = leitorRT.ler(leitorRT.primeira ? 3000 : 500);
-        while (m != null && lista.size() < 500) { lista.add(m); m = leitorRT.ler(150); }
-        if (m != null) lista.add(m);
-        Map<String, JsonNode> ultima = new LinkedHashMap<>();               // por feed (autoridade|tipo) so conta a leitura mais recente
-        for (Canal.Msg x : lista) {
-            try { JsonNode j = om.readTree(x.valor); if (j.hasNonNull("base64")) ultima.put(j.path("autoridade").asText() + "|" + j.path("tipo").asText(), j); }
-            catch (Exception e) { /* mensagem que nao e um feed por validar: ignora */ }
+        if (!canalRT) { Canal.abrir(); canalRT = true; }                    // fica aberto enquanto a rota corre
+        JsonNode j;
+        try { j = om.readTree(valor); } catch (Exception e) { return; }      // mensagem que nao e um feed por validar: ignora
+        if (j == null || !j.hasNonNull("base64")) return;
+        long chegada = Instant.now().getEpochSecond();
+        try { if (chegada - Instant.parse(j.path("recebidoEm").asText()).getEpochSecond() > FRESCO_S) return; } catch (Exception e) { /* sem hora de receção: valida */ }
+        String chave0 = j.path("autoridade").asText() + "|" + j.path("tipo").asText();
+        chegouRT.put(chave0, chegada);                                      // regista que o feed chegou agora
+        if (j.hasNonNull("fornecimentoId")) fidRT.put(chave0, j.get("fornecimentoId").asLong()); else fidRT.remove(chave0);
+        feedRT.put(chave0, new String[] { j.path("autoridade").asText(), j.path("tipo").asText(), j.path("fonte").asText("MAP") });
+        String aut = j.path("autoridade").asText(), tipo = j.path("tipo").asText(), fonte = j.path("fonte").asText("MAP"), recurso = j.path("recurso").asText();
+        String chave = aut + "|" + tipo;
+        long agora = Instant.now().getEpochSecond();
+        ResRT r;
+        try { r = ler(Base64.getDecoder().decode(j.path("base64").asText()), tipo, om, agora); }
+        catch (Exception e) {                                              // ficheiro que nao e GTFS-Realtime: nao chega ao mapa
+            estadoRT(om, aut, tipo, fonte, "sem_ligacao", "feed ilegivel: " + e.getMessage());
+            logRT("ERRO " + aut + " " + tipo + " -> feed ilegivel: " + e.getMessage());
+            return;
         }
-        for (JsonNode j : ultima.values()) {
-            String aut = j.path("autoridade").asText(), tipo = j.path("tipo").asText(), fonte = j.path("fonte").asText("MAP"), recurso = j.path("recurso").asText();
-            String chave = aut + "|" + tipo;
-            long agora = Instant.now().getEpochSecond();
-            ResRT r;
-            try { r = ler(Base64.getDecoder().decode(j.path("base64").asText()), tipo, om, agora); }
-            catch (Exception e) {                                              // ficheiro que nao e GTFS-Realtime: nao chega ao mapa
-                estadoRT(om, aut, tipo, fonte, "sem_ligacao", "feed ilegivel: " + e.getMessage());
-                logRT("ERRO " + aut + " " + tipo + " -> feed ilegivel: " + e.getMessage());
-                continue;
+        long idade = r.tsFeed > 0 ? agora - r.tsFeed : -1;
+        String rej = r.rejeitados() == 0 ? "" : " (" + r.rej + ")";
+        String linha = aut + " " + tipo + ": " + r.lidos + " lidos, " + r.itens.size() + " validos, " + r.rejeitados() + " rejeitados" + rej
+            + (idade >= 0 ? " | feed de ha " + idade + " s" : " | feed sem hora");
+        if (idade > MAX_IDADE_FEED_S) { estadoRT(om, aut, tipo, fonte, "desatualizado", "o feed tem " + idade + " s (maximo " + MAX_IDADE_FEED_S + " s)"); logRT(linha + "  AVISO: desatualizado"); }
+        else estadoRT(om, aut, tipo, fonte, "ok", "");
+        if (r.tsFeed > 0 && Long.valueOf(r.tsFeed).equals(tsAnteriorRT.get(chave))) { logRT(aut + " " + tipo + ": sem novidades"); return; }
+        tsAnteriorRT.put(chave, r.tsFeed);
+        if (r.rejeitados() > 0) {                                           // DC4 / FUN-02 / USA-04: dado invalido segue para map.rejeitados, com o motivo
+            for (var e : r.rej.entrySet()) {
+                ObjectNode rj = om.createObjectNode();
+                rj.put("autoridade", aut).put("recurso", recurso).put("ficheiro", "tempo-real:" + tipo).put("motivo", e.getKey()).put("total", e.getValue());
+                rj.putArray("exemplos");
+                Canal.enviar("map.rejeitados", aut, om.writeValueAsString(rj));
             }
-            long idade = r.tsFeed > 0 ? agora - r.tsFeed : -1;
-            String rej = r.rejeitados() == 0 ? "" : " (" + r.rej + ")";
-            String linha = aut + " " + tipo + ": " + r.lidos + " lidos, " + r.itens.size() + " validos, " + r.rejeitados() + " rejeitados" + rej
-                + (idade >= 0 ? " | feed de ha " + idade + " s" : " | feed sem hora");
-            if (idade > MAX_IDADE_FEED_S) { estadoRT(om, aut, tipo, fonte, "desatualizado", "o feed tem " + idade + " s (maximo " + MAX_IDADE_FEED_S + " s)"); logRT(linha + "  AVISO: desatualizado"); }
-            else estadoRT(om, aut, tipo, fonte, "ok", "");
-            if (r.tsFeed > 0 && Long.valueOf(r.tsFeed).equals(tsAnteriorRT.get(chave))) { logRT(aut + " " + tipo + ": sem novidades"); continue; }
-            tsAnteriorRT.put(chave, r.tsFeed);
-            if (r.rejeitados() > 0) {                                           // DC4 / FUN-02 / USA-04: dado invalido segue para map.rejeitados, com o motivo
-                for (var e : r.rej.entrySet()) {
-                    ObjectNode rj = om.createObjectNode();
-                    rj.put("autoridade", aut).put("recurso", recurso).put("ficheiro", "tempo-real:" + tipo).put("motivo", e.getKey()).put("total", e.getValue());
-                    rj.putArray("exemplos");
-                    Canal.enviar("map.rejeitados", aut, om.writeValueAsString(rj));
-                }
-            }
-            ObjectNode ok = om.createObjectNode();                              // 4.6 · FUN-09 / CON-04: cada leitura fica marcada com o tipo de dado ("observado", ou "simulado" se vier do gateway simulado)
-            ok.put("autoridade", aut).put("tipo", tipo).put("dado", fonte.equals("gateway-simulado") ? "simulado" : "observado").put("fonte", fonte).put("recurso", recurso).put("recebidoEm", j.path("recebidoEm").asText(Instant.now().toString()))
-              .put("horaFeed", r.tsFeed).put("lidos", r.lidos).put("validos", r.itens.size()).put("rejeitados", r.rejeitados());
-            ObjectNode mr = ok.putObject("motivosRejeicao");
-            r.rej.forEach(mr::put);
-            ok.set(tipo.equals("veiculos") ? "veiculos" : "atrasos", r.itens);
-            Canal.enviar("map.tempo-real.validado", chave, om.writeValueAsString(ok));
-            if (idade <= MAX_IDADE_FEED_S) logRT(linha);
         }
-        return 0;
+        ObjectNode ok = om.createObjectNode();                              // 4.6 · FUN-09 / CON-04: cada leitura fica marcada com o tipo de dado ("observado", ou "simulado" se vier do gateway simulado)
+        ok.put("autoridade", aut).put("tipo", tipo).put("dado", fonte.equals("gateway-simulado") ? "simulado" : "observado").put("fonte", fonte).put("recurso", recurso).put("recebidoEm", j.path("recebidoEm").asText(Instant.now().toString()))
+          .put("horaFeed", r.tsFeed).put("lidos", r.lidos).put("validos", r.itens.size()).put("rejeitados", r.rejeitados());
+        if (j.hasNonNull("fornecimentoId")) ok.put("fornecimentoId", j.get("fornecimentoId").asLong());
+        ObjectNode mr = ok.putObject("motivosRejeicao");
+        r.rej.forEach(mr::put);
+        ok.set(tipo.equals("veiculos") ? "veiculos" : "atrasos", r.itens);
+        Canal.enviar("map.tempo-real.validado", chave, om.writeValueAsString(ok));
+        if (idade <= MAX_IDADE_FEED_S) logRT(linha);
+    }
+
+    /** De 15 em 15 s: os gateways que ja deviam ter enviado e estao calados ha mais de 60 s passam a "desatualizado" (uma vez). */
+    static synchronized void supervisionar() {
+        ObjectMapper om = new ObjectMapper();
+        long chegada = Instant.now().getEpochSecond();
+        // gateways simulados que deviam estar a enviar (os que tem horario) mas ainda nao enviaram nada desde que a ingestao arrancou (ex.: parados de proposito):
+        // contam a partir de agora, para tambem passarem a "desatualizado" ao fim de 60 s
+        for (String autG : new ArrayList<>(GatewaySimulado.viagens.keySet()))
+            for (String tpG : new String[] { "veiculos", "atrasos" }) {
+                chegouRT.putIfAbsent(autG + "|" + tpG, chegada);
+                feedRT.putIfAbsent(autG + "|" + tpG, new String[] { autG, tpG, GatewaySimulado.FONTE });
+            }
+        // FIA-03 / FUN-11: um gateway que ja enviou e deixou de enviar nao chega a validar() para ser avaliado; por isso, aqui, os feeds de gateway calados ha mais de 60 s
+        // passam a "desatualizado". Quando voltarem a chegar, validar() devolve-os a "a atualizar". (O feed do MAP tem a supervisao propria em MapTempoReal: sem_ligacao.)
+        for (var en : chegouRT.entrySet()) {
+            String[] f = feedRT.get(en.getKey());
+            if (f == null || !f[2].startsWith("gateway")) continue;
+            long calado = chegada - en.getValue();
+            if (calado > MAX_IDADE_FEED_S) { estadoRT(om, f[0], f[1], f[2], "desatualizado", "sem dados novos ha " + calado + " s (maximo " + MAX_IDADE_FEED_S + " s)"); }
+        }
     }
 }

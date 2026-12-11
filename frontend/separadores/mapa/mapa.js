@@ -50,6 +50,7 @@ window.addEventListener('resize', medirNav); window.addEventListener('load', med
 setTimeout(fitPentagon, 0);
 // UC01 passo 1 · {0a.1.1.i} pesquisa no mapa (região): escolher a região no pentágono.
 function chooseRegion(id) {            // UC01 passo 1
+  S.rotaQ = '';                          // a pesquisa de linhas recomeça em cada região
   const stage = $('#stage');
   if (S.view === 'map' && S.region === id && S.mode === 'regiao') { resetMap(); S.enter = true; renderMapPage(); return; }   // voltar a carregar desseleciona
   if (S.view === 'pentagon') {
@@ -254,6 +255,8 @@ function bindSide() {
         .map(({ e, b }) => ({ e, d: Math.hypot(b.left + b.width / 2 - cx, b.top + b.height / 2 - cy) })).sort((a, b) => a.d - b.d);
     };
     if (c.checked) {
+      for (const o in S.themes) if (o !== k) S.themes[o] = false;   // só um tema de cada vez: ao ligar um, os outros desligam
+      if (k !== 'paragens') S.stop = null;
       S.themes[k] = true;
       if (!S.hideLines) { S.hideLines = true; linesBtn(); }   // ao ligar um tema, as linhas escondem-se (o botão «Mostrar linhas» volta a pô-las)
       renderMapPage();
@@ -266,6 +269,20 @@ function bindSide() {
       setTimeout(() => { S.themes[k] = false; if (!S.themes.paragens) S.stop = null; renderMapPage(); }, dur + 260);
     }
   });
+  const rq = side.querySelector('[data-rota-q]');   // pesquisa de linhas na lista da região: filtra as linhas já desenhadas (número ou nome), sem redesenhar o painel, para o cursor não sair da caixa
+  if (rq) {
+    const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const filtrar = () => {
+      const q = norm(S.rotaQ || ''); let n = 0;
+      side.querySelectorAll('.routesec li.routerow').forEach(li => {
+        const b = li.querySelector('.badge'), nm = li.querySelector('b'), ok = !q || norm((b ? b.textContent : '') + ' ' + (nm ? nm.textContent : '')).includes(q);
+        li.style.display = ok ? '' : 'none'; if (ok) n++;
+      });
+      const c = side.querySelector('[data-rota-n]'); if (c) c.textContent = n;
+    };
+    rq.oninput = () => { S.rotaQ = rq.value; filtrar(); };
+    filtrar();
+  }
   side.querySelectorAll('[data-auth]').forEach(b => b.onclick = () => {   // liga/desliga uma autoridade na lista de rotas da região (clicar outra vez desliga; podem ficar todas desligadas)
     if (S.authAnim) return;
     const all = regionAuths(S.regionData).map(a => a.id), cur = authOn(S.region) || all, id = b.dataset.auth, sai = cur.includes(id);
@@ -320,7 +337,7 @@ function bindSide() {
   if (fd) side.querySelectorAll('[data-sugestao]').forEach(b => b.onclick = () => { fd.q.value = b.dataset.sugestao; fd.requestSubmit(); });   // sugestões: procura logo
   if (fd) ['o', 'q'].forEach(nome => { if (fd[nome]) autocompletarLocais(fd[nome], destCidade()); });
   if (S.mode === 'perto') { const fq = side.querySelector('[data-form=perto] [name=q]'); if (fq) autocompletarLocais(fq, S.perto.region); }
-  side.querySelectorAll('[data-desttema]').forEach(c => c.onchange = () => { S.dest.temas[c.dataset.desttema] = c.checked; renderMapPage(); });   // carregadores/estacionamento perto do destino
+  side.querySelectorAll('[data-desttema]').forEach(c => c.onchange = () => { if (c.checked) for (const o in S.dest.temas) S.dest.temas[o] = false; S.dest.temas[c.dataset.desttema] = c.checked; renderMapPage(); });   // só um tema de cada vez   // carregadores/estacionamento perto do destino
   side.querySelectorAll('[data-destcid]').forEach(b => b.onclick = () => { S.dest.cidade = b.dataset.destcid; if (S.vehOn) { S.vehOn = false; S.veh = null; renderMapPage(); } else renderSide(); });   // sugestões de outra cidade
   if (fd) fd.onsubmit = e => { e.preventDefault(); procurarDestino(fd.o.value, fd.q.value); };
   const ps = side.querySelector('[data-pregsel]');

@@ -31,7 +31,11 @@ class ServidorSuporte extends ServidorBase {
     // ================================================================== SUPORTE (UC06)
     static Map<String, Object> abrirPedido(Map<String, Object> b) throws SQLException {
         String texto = str(b, "texto");
-        if (texto.isEmpty()) return obj("erro", "Falta descrever o pedido.", "field", "texto");
+        // UC06 A2: campos obrigatorios do modelo (o frontend ja avisa, o servidor confirma): descricao e email de contacto, com formato valido
+        List<String> faltam = new ArrayList<>();
+        if (texto.isEmpty()) faltam.add("descrição");
+        if (!str(b, "email").matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) faltam.add("email de contacto");
+        if (!faltam.isEmpty()) return obj("erro", "Faltam campos obrigatórios: " + String.join(", ", faltam) + ".", "campos", faltam);
         String modelo = str(b, "modelo").toLowerCase().startsWith("reportar") ? "reportar_problema" : "pedir_ajuda_topico";
         String email = str(b, "email"); if (email.length() > 254) email = email.substring(0, 254);
         try (Connection db = ligar()) {

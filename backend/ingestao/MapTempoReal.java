@@ -31,6 +31,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,14 +46,42 @@ public class MapTempoReal {
     static final long MAX_ATRASO_S = 6 * 3600;       // atraso fora disto e erro de dados
 
     // ---- Catalogo do MAP: procura os recursos de tempo real ----
-    static class Feed { String aut, tipo, nome, url, criado, fonte = "MAP"; }
+    static class Feed { String aut, tipo, nome, url, criado, fonte = "MAP"; Long fid; }      // fid: id do fornecimento (gateway ligado por configuracao)
 
-    // Fontes de tempo real fora do catalogo do MAP. O feed que o MAP lista para Braga esta parado (ha semanas) e e rejeitado na validacao (FIA-03), por isso
-    // usa-se tambem o feed da MobiBus (TUB), que atualiza de 15 em 15 s. Para a mesma autoridade e o mesmo tipo, a fonte desta lista substitui a do MAP;
-    // os dados passam exatamente pela mesma validacao antes de irem para a BD. {autoridade, tipo, nome do recurso, url}
-    static final String[][] FEEDS_EXTRA = {
-        { "cm-braga", "veiculos", "vehicle_positions (MobiBus)", "https://mobibus-gateway.fleetaware.pt/gtfs-rt/feed/vehicle_positions.pb" },
-        { "cm-braga", "atrasos", "trip_updates (MobiBus)", "https://mobibus-gateway.fleetaware.pt/gtfs-rt/feed/trip_updates.pb" } };
+    // Fontes de tempo real fora do catalogo do MAP: os gateways ligados por configuracao (UC04; tabela fornecimento, tipo_fonte 'gateway', simulado 0), lidos da BD
+    // em cada passagem, por isso um gateway novo ou desligado vale logo, sem mexer no codigo. Para a mesma autoridade e o mesmo tipo, o gateway substitui o feed do MAP
+    // (o do MAP para Braga esta parado ha semanas e e rejeitado na validacao, FIA-03); os dados passam exatamente pela mesma validacao antes de irem para a BD.
+    // O endereco tem de ser https e GTFS-Realtime. O tipo (veiculos / atrasos) deduz-se do endereco ("trip" = atrasos, "vehicle"/"position" = veiculos);
+    // se nao der para deduzir, le-se como os dois. Credencial: ainda nao e usada. Um fornecimento "desligado" nao e lido; os outros sim (para poderem recuperar).
+    static List<Feed> ultimosBD = new ArrayList<>(); static String assinaturaBD = "";
+    static List<Feed> feedsDaBD() {
+        String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
+        String user = System.getenv().getOrDefault("DB_USER", "root"), pass = System.getenv().getOrDefault("DB_PASS", "geotransit");
+        List<Feed> out = new ArrayList<>();
+        try (Connection c = DriverManager.getConnection(url, user, pass); Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT f.id, a.codigo, f.endereco FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id "
+                 + "WHERE f.tipo_fonte = 'gateway' AND f.simulado = 0 AND f.estado <> 'desligado' AND f.endereco LIKE 'https://%' ORDER BY f.id")) {
+            while (rs.next()) {
+                String u = rs.getString(3), n = u.toLowerCase();
+                String[] tipos = n.contains("trip") ? new String[] { "atrasos" } : n.contains("vehicle") || n.contains("position") ? new String[] { "veiculos" } : new String[] { "veiculos", "atrasos" };
+                for (String tp : tipos) {
+                    Feed f = new Feed(); f.aut = rs.getString(2); f.tipo = tp; f.nome = "gateway f" + rs.getLong(1); f.url = u; f.criado = "9999"; f.fonte = "externa"; f.fid = rs.getLong(1);
+                    out.add(f);
+                }
+            }
+        } catch (SQLException e) { log("nao consegui ler os gateways da BD (" + e.getMessage() + "): mantem os da leitura anterior"); return ultimosBD; }
+        ultimosBD = out;
+        return out;
+    }
+    static List<Feed> fundir(List<Feed> catalogo) {
+        Map<String, Feed> m = new LinkedHashMap<>();
+        for (Feed f : catalogo) m.put(f.aut + "|" + f.tipo, f);
+        List<Feed> bd = feedsDaBD();
+        for (Feed f : bd) m.put(f.aut + "|" + f.tipo, f);
+        StringBuilder sb = new StringBuilder(); for (Feed f : bd) sb.append(f.aut).append('|').append(f.tipo).append('|').append(f.url).append(';');
+        if (!sb.toString().equals(assinaturaBD)) { assinaturaBD = sb.toString(); for (Feed f : bd) log("Feed: " + f.aut + " " + f.tipo + " <- " + f.nome + " [gateway configurado]"); }
+        return new ArrayList<>(m.values());
+    }
     static List<Feed> descobrir(HttpClient http, ObjectMapper om) throws Exception {
         String json = http.send(HttpRequest.newBuilder(URI.create(API)).header("User-Agent", "GeoTransit").timeout(Duration.ofSeconds(60)).GET().build(),
             HttpResponse.BodyHandlers.ofString()).body();
@@ -71,10 +100,6 @@ public class MapTempoReal {
                     melhor.put(aut + "|" + tipo, f);
                 }
             }
-        }
-        for (String[] e : FEEDS_EXTRA) {
-            Feed f = new Feed(); f.aut = e[0]; f.tipo = e[1]; f.nome = e[2]; f.url = e[3]; f.criado = "9999"; f.fonte = "externa";
-            melhor.put(f.aut + "|" + f.tipo, f);
         }
         return new ArrayList<>(melhor.values());
     }
@@ -100,6 +125,7 @@ public class MapTempoReal {
         try {
             ObjectNode o = om.createObjectNode();
             o.put("fonte", f.fonte).put("autoridade", f.aut).put("tipo", "tempo-real:" + f.tipo).put("estado", estado).put("motivo", motivo).put("quando", Instant.now().toString());
+            if (f.fid != null) o.put("fornecimentoId", f.fid);        // o estado tambem vai para a linha do proprio gateway
             Canal.enviar("map.estado", f.aut, om.writeValueAsString(o));
         } catch (Exception e) { log("(nao consegui registar o estado em map.estado)"); }
     }
@@ -125,6 +151,7 @@ public class MapTempoReal {
                 ObjectNode m = om.createObjectNode();
                 m.put("fonte", f.fonte).put("autoridade", f.aut).put("tipo", f.tipo).put("recurso", f.nome).put("recebidoEm", Instant.now().toString())
                  .put("base64", Base64.getEncoder().encodeToString(resp.body()));
+                if (f.fid != null) m.put("fornecimentoId", f.fid);
                 Canal.enviar("map.tempo-real", f.aut + "|" + f.tipo, om.writeValueAsString(m));
             } catch (Exception e) {
                 estado(om, f, "sem_ligacao", e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -135,17 +162,20 @@ public class MapTempoReal {
 
     // Uma passagem pelos feeds de tempo real (usada pela rota "tempo-real" do Camel em Ingestao.java, de 15 em 15 s, que e o ritmo a que a TUB atualiza o feed
     // e o ritmo de envio dos gateways, DES-02). Procura os feeds no catalogo do MAP na primeira vez e depois de hora a hora.
-    static HttpClient httpRT; static ObjectMapper omRT; static List<Feed> feedsRT; static int passagensRT = 0; static boolean canalRT = false;
+    static HttpClient httpRT; static ObjectMapper omRT; static List<Feed> catalogoRT; static int passagensRT = 0; static boolean canalRT = false;
     static synchronized int executar(String[] a) throws Exception {
         if (httpRT == null) { httpRT = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build(); omRT = new ObjectMapper(); }
-        if (feedsRT == null || feedsRT.isEmpty() || passagensRT++ % 240 == 0) {          // 240 passagens de 15 s = 1 hora
-            List<Feed> novos = descobrir(httpRT, omRT);
-            if (feedsRT == null || novos.size() != feedsRT.size()) for (Feed f : novos) log("Feed: " + f.aut + " " + f.tipo + " <- " + f.nome + " [" + f.fonte + "]");
-            feedsRT = novos;
+        if (catalogoRT == null || passagensRT++ % 240 == 0) {                              // catalogo do MAP: de hora a hora (240 passagens de 15 s)
+            List<Feed> novos;
+            try { novos = descobrir(httpRT, omRT); }
+            catch (Exception e) { log("nao consegui ler o catalogo do MAP (" + e.getClass().getSimpleName() + "): " + e.getMessage()); novos = catalogoRT == null ? new ArrayList<>() : catalogoRT; }
+            if (catalogoRT == null || novos.size() != catalogoRT.size()) for (Feed f : novos) log("Feed: " + f.aut + " " + f.tipo + " <- " + f.nome + " [" + f.fonte + "]");
+            catalogoRT = novos;
         }
-        if (feedsRT.isEmpty()) return 0;
+        List<Feed> feeds = fundir(catalogoRT);                                            // + gateways configurados (lidos da BD em cada passagem)
+        if (feeds.isEmpty()) return 0;
         if (!canalRT) { Canal.abrir(); canalRT = true; }                                  // fica aberto enquanto a rota corre
-        ciclo(httpRT, omRT, feedsRT);
+        ciclo(httpRT, omRT, feeds);
         return 0;
     }
 
@@ -154,7 +184,7 @@ public class MapTempoReal {
         int segundos = a.length > 0 && !umaVez ? Math.max(30, Integer.parseInt(a[0])) : 60;
         HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build();
         ObjectMapper om = new ObjectMapper();
-        List<Feed> feeds = descobrir(http, om);
+        List<Feed> feeds = fundir(descobrir(http, om));
         if (feeds.isEmpty()) { log("O MAP nao tem feeds de tempo real."); return; }
         for (Feed f : feeds) log("Feed: " + f.aut + " " + f.tipo + " <- " + f.nome);
         Canal.abrir();                       // o Kafka e escrito pelo Camel (Canal)

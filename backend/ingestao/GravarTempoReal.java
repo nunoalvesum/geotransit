@@ -31,6 +31,18 @@ import java.util.zip.*;
 public class GravarTempoReal extends GravarSql {
 
     // ------------------------------------------------------------------ tempo real  ({0a.2.1.d}; FUN-09, INT-06)
+    // O feed da MobiBus nao traz o atraso em segundos, so a hora prevista (epoch) na proxima paragem. Atraso = hora prevista (hora de Lisboa) - hora do horario dessa viagem nessa paragem.
+    static Integer atrasoPelaHora(Connection c, String aut, JsonNode a) throws SQLException {
+        if (!a.hasNonNull("horaPrevista") || !a.hasNonNull("paragem")) return null;
+        List<String[]> r = q(c, 1, "SELECT TIME_TO_SEC(h.hora_chegada) FROM horario_paragem h JOIN viagem x ON x.id = h.viagem_id JOIN paragem p ON p.id = h.paragem_id "
+            + "JOIN conjunto_versao v ON v.id = x.versao_id JOIN autoridade au ON au.id = v.autoridade_id "
+            + "WHERE au.codigo = ? AND v.tipo = 'horarios' AND v.ativa = 1 AND x.id_externo = ? AND p.id_externo = ? LIMIT 1", aut, cut(a.path("viagem").asText(), 64), cut(a.path("paragem").asText(), 64));
+        if (r.isEmpty() || r.get(0)[0] == null) return null;
+        int prev = ZonedDateTime.ofInstant(Instant.ofEpochSecond(a.path("horaPrevista").asLong()), ZoneId.of("Europe/Lisbon")).toLocalTime().toSecondOfDay();
+        int d = prev - (int) Double.parseDouble(r.get(0)[0]);
+        if (d > 43200) d -= 86400; else if (d < -43200) d += 86400;          // viagens que passam da meia-noite
+        return Math.abs(d) > 6 * 3600 ? null : d;
+    }
     static void tempoReal(Connection c, JsonNode m) throws Exception {
         String aut = m.path("autoridade").asText(), tipo = m.path("tipo").asText();
         c.setAutoCommit(false);
@@ -39,6 +51,7 @@ public class GravarTempoReal extends GravarSql {
             String tp = sim ? "simulado" : "observado";
             long fid = sim ? fornecimentoSimulado(c, autoridade(c, aut)) : fornecimento(c, autoridade(c, aut));
             if (sim) x(c, "UPDATE fornecimento SET ultima_atualizacao_valida = ? WHERE id = ?", ts(m.get("recebidoEm")), fid);
+            if (m.hasNonNull("fornecimentoId")) x(c, "UPDATE fornecimento SET ultima_atualizacao_valida = ? WHERE id = ?", ts(m.get("recebidoEm")), m.get("fornecimentoId").asLong());   // gateway configurado
             if (tipo.equals("veiculos")) {
                 int n = 0;
                 x(c, "CREATE TEMPORARY TABLE IF NOT EXISTS tmp_veiculo (veiculo_id VARCHAR(64) NOT NULL PRIMARY KEY)");
@@ -66,8 +79,11 @@ public class GravarTempoReal extends GravarSql {
             } else if (tipo.equals("atrasos")) {
                 int n = 0;
                 for (JsonNode a : m.path("atrasos")) {
-                    if (!a.hasNonNull("viagem") || !a.hasNonNull("atrasoSeg")) continue;     // so com atraso observado (INT-06); horaPrevista nao e atraso
-                    x(c, "UPDATE veiculo_posicao SET atraso_s = ? WHERE fornecimento_id = ? AND viagem_id_externo = ?", a.path("atrasoSeg").asInt(), fid, cut(a.path("viagem").asText(), 64));
+                    if (!a.hasNonNull("viagem")) continue;
+                    // INT-06: o atraso vem do feed (atrasoSeg) ou, quando o feed so da a hora prevista na paragem (a MobiBus), calcula-se: hora prevista - hora do horario
+                    Integer atr = a.hasNonNull("atrasoSeg") ? Integer.valueOf(a.path("atrasoSeg").asInt()) : atrasoPelaHora(c, aut, a);
+                    if (atr == null) continue;
+                    x(c, "UPDATE veiculo_posicao SET atraso_s = ? WHERE fornecimento_id = ? AND viagem_id_externo = ?", atr, fid, cut(a.path("viagem").asText(), 64));
                     n++;
                 }
                 c.commit();

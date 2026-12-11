@@ -69,7 +69,7 @@ class ServidorBase {
 
     // ------------------------------------------------------------------ catálogo em memória
     static class Rota implements Serializable { long id, versao; boolean comTracado; String ext, curto, nome, aut, cor; Set<String> regioes = new LinkedHashSet<>(); List<String> paragens = new ArrayList<>(); List<double[]> geo = new ArrayList<>(); }
-    static class Paragem implements Serializable { String id, nome; double lat, lng; List<Long> db = new ArrayList<>(); Set<Long> rotas = new LinkedHashSet<>(); Set<String> regioes = new LinkedHashSet<>(); }
+    static class Paragem implements Serializable { String id, nome; double lat, lng; List<Long> db = new ArrayList<>(); Set<String> ext = new LinkedHashSet<>(); Set<Long> rotas = new LinkedHashSet<>(); Set<String> regioes = new LinkedHashSet<>(); }
     static class Viagem implements Serializable { long id, rota, versao; String ext, servico, destino, tracado; int sentido; long[] paragens; int[] chegada, partida; }
     static class Ponto implements Serializable { String nome, tema, regiao; double lat, lng; }
     static class Versao implements Serializable { long id; String aut, importada, validade; }
@@ -145,7 +145,7 @@ class ServidorBase {
                 String chave = l[1] + "|" + Math.round(lat * 1e5) + "|" + Math.round(lng * 1e5);
                 Paragem p = c.paragens.get(chave);
                 if (p == null) { p = new Paragem(); p.id = chave; p.nome = l[2] == null ? null : l[2].replaceAll("\\s*\\(Limite [^)]*\\)", "").trim(); p.lat = lat; p.lng = lng; c.paragens.put(chave, p); }
-                p.db.add(Long.parseLong(l[0])); c.paragemDb.put(Long.parseLong(l[0]), chave);
+                p.db.add(Long.parseLong(l[0])); p.ext.add(l[1]); c.paragemDb.put(Long.parseLong(l[0]), chave);
             }
             // identificadores curtos para a interface
             Map<String, Paragem> porId = new LinkedHashMap<>(); int n = 0;

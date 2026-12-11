@@ -27,6 +27,18 @@ public class Ingestao extends RouteBuilder {
     static String[] args = new String[0];
     static volatile boolean falhou = false;
 
+    /** Dead Letter Channel das rotas de tempo real: a mensagem que nao se conseguiu processar segue para map.rejeitados (DC4), com a origem e o motivo. */
+    static void paraRejeitados(Exchange x) {
+        Exception e = x.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
+        String corpo = x.getIn().getBody(String.class);
+        String motivo = e == null ? "erro" : e.getClass().getSimpleName() + ": " + e.getMessage();
+        com.fasterxml.jackson.databind.node.ObjectNode o = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+        o.put("origem", x.getFromRouteId()).put("motivo", motivo).put("mensagem", corpo == null ? "" : corpo.length() > 2000 ? corpo.substring(0, 2000) + "..." : corpo);
+        x.getIn().setHeader("kafka.KEY", x.getFromRouteId());
+        x.getIn().setBody(o.toString());
+        System.out.println("[Camel] rota " + x.getFromRouteId() + ": mensagem rejeitada -> map.rejeitados (" + motivo + ")");
+    }
+
     @Override public void configure() {
         boolean umaVez = Arrays.asList(args).contains("uma-vez");
         String timer = "timer:ingestao?period=" + (6L * 3600 * 1000) + (umaVez ? "&repeatCount=1" : "");
@@ -52,10 +64,28 @@ public class Ingestao extends RouteBuilder {
                     try { GatewaySimulado.executar(); }                      // gateway de teste (horario + atrasos simulados): entra no mesmo canal e e validado como os outros
                     catch (Exception e) { System.out.println("[Camel] gateway simulado: " + e.getClass().getSimpleName() + ": " + e.getMessage()); }
                     passo("MapTempoReal", MapTempoReal.executar(new String[0]));
-                    passo("ValidarTempoReal", ValidarTempoReal.executar(new String[0]));
-                    passo("MapGravar", MapGravar.executar(new String[]{"so-tempo-real"}));
                 } catch (Exception e) { System.out.println("[Camel] rota tempo-real: " + e.getClass().getSimpleName() + ": " + e.getMessage() + " (tenta outra vez daqui a 15 s)"); }
             });
+
+        // Tempo real, validacao (4.6): o filter consome o canal map.tempo-real e valida cada leitura assim que chega (DES-01), em vez de a ir buscar por polling.
+        // Escreve em map.tempo-real.validado / map.rejeitados / map.estado (dentro de ValidarTempoReal.validar). O grupo guarda onde ficou (continua onde parou).
+        if (!umaVez) from("kafka:map.tempo-real?brokers=" + Canal.BROKERS + "&groupId=geotransit-validar-tempo-real&autoOffsetReset=latest&autoCommitEnable=true&autoCommitIntervalMs=1000"
+                + "&maxPartitionFetchBytes=" + Canal.MAX + "&fetchMaxBytes=" + (2 * Canal.MAX)).routeId("tempo-real-validar")
+            .onException(Exception.class).handled(true).process(Ingestao::paraRejeitados)
+                .to("kafka:map.rejeitados?brokers=" + Canal.BROKERS + "&maxRequestSize=" + Canal.MAX + "&requestRequiredAcks=all").end()
+            .process(x -> ValidarTempoReal.validar(x.getIn().getBody(String.class)));
+
+        // Tempo real, gravacao (4.6 F4): cada mensagem validada (posicoes/atrasos e estado dos fornecimentos) e gravada na BD assim que chega
+        for (String[] r : new String[][] { { "map.tempo-real.validado", "tempo-real-gravar" }, { "map.estado", "estado-gravar" } })
+            if (!umaVez) from("kafka:" + r[0] + "?brokers=" + Canal.BROKERS + "&groupId=geotransit-" + r[1] + "&autoOffsetReset=latest&autoCommitEnable=true&autoCommitIntervalMs=1000"
+                    + "&maxPartitionFetchBytes=" + Canal.MAX + "&fetchMaxBytes=" + (2 * Canal.MAX)).routeId(r[1])
+                .onException(Exception.class).handled(true).process(Ingestao::paraRejeitados)
+                    .to("kafka:map.rejeitados?brokers=" + Canal.BROKERS + "&maxRequestSize=" + Canal.MAX + "&requestRequiredAcks=all").end()
+                .process(x -> MapGravar.gravarUma(r[0], x.getIn().getBody(String.class)));
+
+        // Supervisao (4.5 · FIA-03): de 15 em 15 s, os gateways calados ha mais de 60 s passam a "desatualizado"
+        if (!umaVez) from("timer:tempo-real-supervisao?period=15000&delay=25000").routeId("tempo-real-supervisao")
+            .process(x -> ValidarTempoReal.supervisionar());
 
         from("direct:importar").routeId("importar").process(x -> passo("MapImportar", MapImportar.executar(new String[]{"uma-vez"})));
         from("direct:validar").routeId("validar").process(x -> passo("MapValidar", MapValidar.executar(new String[0])));

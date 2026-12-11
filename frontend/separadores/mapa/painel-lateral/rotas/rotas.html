@@ -39,7 +39,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sideRegion-5 -->
-<div class="sec fill routesec ${S.routesOpen === false ? 'closed' : ''}"><div class="row between"><h2 class="lbl">Rotas de ${esc(rd.region.name)} · próxima partida</h2><span class="muted">${shown.length} rotas<button class="routetoggle" data-act="routes-toggle" aria-expanded="${S.routesOpen !== false}" aria-label="Mostrar ou esconder as rotas"><span class="tchev" aria-hidden="true">▾</span></button></span></div>${chips ? `<div class="authchips">${chips}</div>` : ''}<ul class="list">${rows}${a3}</ul></div>
+<div class="sec fill routesec ${S.routesOpen === false ? 'closed' : ''}"><div class="row between"><h2 class="lbl">Rotas de ${esc(rd.region.name)} · próxima partida</h2><span class="muted"><span data-rota-n>${shown.length}</span> rotas<button class="routetoggle" data-act="routes-toggle" aria-expanded="${S.routesOpen !== false}" aria-label="Mostrar ou esconder as rotas"><span class="tchev" aria-hidden="true">▾</span></button></span></div>${chips ? `<div class="authchips">${chips}</div>` : ''}<div class="rotaq"><input type="text" data-rota-q value="${esc(S.rotaQ || '')}" placeholder="Pesquisar linha (número ou nome)…" autocomplete="off" aria-label="Pesquisar linha"></div><ul class="list">${rows}${a3}</ul></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideRegion-6 -->

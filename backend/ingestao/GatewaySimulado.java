@@ -18,7 +18,8 @@
 //   planeado = a hora a que o autocarro devia chegar (o horario);  simulado = essa viagem com atrasos simulados.
 //
 // Autoridades: todas as que tem horario ativo na BD, menos as que ja tem tempo real verdadeiro (GATEWAY_SIMULADO_EXCETO, por omissao cm-braga: nao se mistura
-// simulado com real, DC7). GATEWAY_SIMULADO_AUT (lista separada por virgulas) limita-o a essas. Ritmo: 15 s (a rota "tempo-real" do Camel em Ingestao.java).
+// simulado com real, DC7). GATEWAY_SIMULADO_AUT (lista separada por virgulas) limita-o a essas. GATEWAY_SIMULADO_PARAR (lista) faz o gateway dessas autoridades
+// deixar de enviar (demonstra a supervisao: 60 s depois o fornecimento fica "desatualizado" e o mapa volta aos veiculos planeados). Ritmo: 15 s (a rota "tempo-real" do Camel em Ingestao.java).
 // Le o horario da BD (so SELECT). O atraso de cada viagem e deterministico (mesma viagem, mesma hora = mesmo atraso) e varia devagar.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -31,6 +32,7 @@ import java.util.*;
 public class GatewaySimulado {
     static final String SO = System.getenv().getOrDefault("GATEWAY_SIMULADO_AUT", "");
     static final Set<String> EXCETO = new HashSet<>(Arrays.asList(System.getenv().getOrDefault("GATEWAY_SIMULADO_EXCETO", "cm-braga").split("\\s*,\\s*")));
+    static final Set<String> PARAR = new HashSet<>(Arrays.asList(System.getenv().getOrDefault("GATEWAY_SIMULADO_PARAR", "").split("\\s*,\\s*")));   // autoridades cujo gateway "deixa de responder" (demonstracao de FUN-11: passam a desatualizado)
     static final String FONTE = "gateway-simulado";
     static final String[] DIA = { "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo" };
 
@@ -144,6 +146,7 @@ public class GatewaySimulado {
         if (!canal) { Canal.abrir(); canal = true; }
         for (Map.Entry<String, List<Viag>> en : viagens.entrySet()) {
         String AUT = en.getKey();
+        if (PARAR.contains(AUT)) continue;                                              // gateway parado de proposito: nao envia nada
         ByteArrayOutputStream veic = cabecalho(epoch), atr = cabecalho(epoch);
         int n = 0;
         for (Viag v : en.getValue()) {

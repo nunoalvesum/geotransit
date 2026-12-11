@@ -106,6 +106,7 @@
     // UC05
     'Cada autoridade envia ao GeoTransit os horários (vindos do MAP) e as posições dos autocarros (vindas de um gateway). A cada um destes envios chamamos fornecimento.': 'Each authority sends GeoTransit its timetables (from the MAP) and its bus positions (from a gateway). Each of these is called a supply.',
     'Resposta da fonte:': 'Source response:', 'Conjuntos encontrados no MAP:': 'Datasets found in the MAP:', 'veículos ativos': 'active vehicles', 'viagens reconhecidas': 'recognised trips',
+    'Há uma versão nova.': 'A new version is available.', 'Atualizar': 'Update', 'A atualizar…': 'Updating…',
     'Os dados estão a chegar.': 'The data is arriving.', 'Ligado, mas sem dados novos há algum tempo.': 'Connected, but no new data for a while.',
     'Não conseguimos falar com a fonte.': 'We cannot reach the source.', 'Foi desligado. O mapa usa só os horários.': 'It was switched off. The map uses only the timetables.',
     'horários': 'timetables', 'posições': 'positions', 'O que quer dizer cada termo?': 'What does each term mean?',

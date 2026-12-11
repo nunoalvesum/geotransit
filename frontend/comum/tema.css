@@ -112,6 +112,22 @@ details.faq{border-top:1px solid var(--rule)}
 .regdot{border-color:var(--accent)}
 .rowbtn:hover .regdot{background:var(--accent)}
 
+/* ===================== COMPUTADOR E TABLET ===================== */
+@media (min-width:761px){
+  /* páginas (Fontes, Fornecimentos, Ajuda) em tamanho real: o texto estava reduzido a 80% (~12 px) */
+  .page{zoom:1}
+  #pageapp .page{padding:96px 32px 40px;max-width:1360px;margin:0 auto}
+}
+/* tablet e portátil pequeno: painel lateral mais estreito para o mapa ter espaço; nas páginas o painel lateral passa para baixo a toda a largura */
+@media (min-width:761px) and (max-width:1100px){
+  :root{--sidew:288px}
+  #mapapp .side{flex:0 0 360px!important;width:360px!important}
+  body.sideclosed #mapapp .side{margin-right:-360px}
+  .sidetoggle{right:288px}
+  .page main,.page aside{flex:1 1 100%;max-width:none}
+  #pageapp .page{padding-top:124px}   /* aqui o logótipo e os separadores ocupam duas linhas */
+}
+
 /* ===================== TELEMÓVEL ===================== */
 @media (max-width:760px){
   /* barra de separadores em baixo, como no iPhone: clara e translúcida, o separador ativo fica a azul */

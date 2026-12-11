@@ -15,8 +15,8 @@ const CITY = { braga: [261, 9, 'translate(-50%,-150%)'], guimaraes: [498, 183, '
 })();
 function fitPentagon() {               // o pentágono cabe sempre no espaço do mapa
   const st = $('#stage'); const h = st.clientHeight, w = st.clientWidth; if (!h || !w) return;
-  const mob = w < 600;   // no telemóvel o pentágono encolhe mais para caber inteiro
-  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 24) / 590)) : Math.max(0.35, Math.min(0.8, (h - 110) / 560, (w - 80) / 860))).toFixed(3);
+  const mob = innerWidth <= 760;   // no telemóvel o pentágono encolhe mais para caber inteiro (os nomes ficam por cima dos pontos)
+  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 24) / 590)) : Math.max(0.25, Math.min(0.8, (h - 110) / 560, (w - 120) / 820))).toFixed(3);   // no computador conta com os nomes das cidades
 }
 // fundo do pentágono: o Minho (mapa do OpenStreetMap em cinzento claro, para não competir com as cinco cidades)
 let bgMap = null;

@@ -210,3 +210,13 @@ details.faq{border-top:1px solid var(--rule)}
 @keyframes novaversao{from{opacity:0;transform:translate(-50%,12px)}}
 @media (max-width:760px){.novaversao{bottom:calc(84px + env(safe-area-inset-bottom));font-size:14px}}
 @media (prefers-reduced-motion:reduce){.novaversao{animation:none}}
+
+/* pentágono: o mapa geográfico está escondido, por isso aproximar, afastar e ver tudo não fazem nada; fica só a localização,
+   com texto, que abre «Perto de mim» */
+.zmetxt{display:none}
+.stage.pentagon #zin,.stage.pentagon #zout,.stage.pentagon #zfit{display:none}
+.stage.pentagon #zme{width:auto;padding:0 16px 0 12px;gap:8px;font-size:15px;font-weight:600}
+.stage.pentagon #zme .zmetxt{display:inline;white-space:nowrap}
+.stage.pentagon #zme svg circle{stroke:currentColor}
+.stage.pentagon #zme svg circle+circle{fill:currentColor}
+@media (max-width:760px){.stage.pentagon #zme{font-size:26px;padding:0 22px 0 16px;height:64px}}

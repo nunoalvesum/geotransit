@@ -197,3 +197,20 @@ body.sideclosed .langfloat{right:12px}
 /* temas do MAP: a caixa tem a cor do símbolo no mapa */
 label.chk input[data-theme=carregadores]{accent-color:#2e9a47}
 label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}
+
+/* vibração ao toque (comum/vibracao.js): switch invisível e label por cima do botão */
+.haptic{position:relative;display:inline-flex}
+.haptic>button{width:100%}
+.haptic-sw{position:absolute;left:0;top:0;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}
+.haptic-lb{position:absolute;inset:0;z-index:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.haptic:has(>button:disabled) .haptic-lb{display:none}
+/* avisos push */
+.avisos{display:flex;flex-direction:column;gap:10px;margin-top:18px;padding-top:16px;border-top:1px solid var(--rule)}
+.avisos .passos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.avtipos{display:flex;flex-direction:column;gap:2px}
+.avtipo{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.avtipo input{width:22px;height:22px;margin:0;accent-color:var(--ok);flex:none}
+.avisocard{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2000;max-width:420px;margin:0 auto;
+  background:var(--panel);border:1px solid var(--rule);border-radius:18px;box-shadow:0 12px 40px rgba(27,32,38,.18);padding:18px;display:flex;flex-direction:column;gap:8px}
+.avisocard b{font-size:19px}
+.avisocard .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}

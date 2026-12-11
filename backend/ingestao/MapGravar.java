@@ -651,7 +651,14 @@ public class MapGravar {
             else ids.add(fornecimento(c, autoridade(c, aut)));
             boolean doValidador = !tipo.isEmpty() && !tipo.startsWith("tempo-real");
             String motivo = m.path("motivo").asText("");
+            List<String[]> avisos = new ArrayList<>();   // {tipo, autoridade, estado, motivo}: enviados depois do commit
             for (long id : ids) {
+                List<String[]> antes = q(c, 3, "SELECT f.estado, f.ultimo_erro, a.codigo FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id WHERE f.id = ?", id);
+                if (!antes.isEmpty()) {
+                    String[] a = antes.get(0);
+                    if (!est.equals(a[0])) avisos.add(new String[] { "estado", a[2], est, motivo });
+                    if (!motivo.isEmpty() && !motivo.equals(a[1]) && (doValidador || !est.equals("a_atualizar"))) avisos.add(new String[] { "erros", a[2], est, motivo });
+                }
                 x(c, "UPDATE fornecimento SET estado = ? WHERE id = ?", est, id);
                 if (est.equals("a_atualizar") && doValidador) {
                     x(c, "UPDATE fornecimento SET ultima_atualizacao_valida = ? WHERE id = ?", quando, id);
@@ -663,8 +670,26 @@ public class MapGravar {
                     x(c, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", motivo, quando, id);
             }
             c.commit();
+            for (String[] a : avisos) avisarServidor(a[0], a[1], a[2], a[3]);
             log("estado " + aut + (tipo.isEmpty() ? "" : " | " + tipo) + ": " + est + (motivo.isEmpty() ? "" : " (" + cut(motivo, 80) + ")"));
         } catch (Exception e) { c.rollback(); throw e; }
+    }
+
+    // Avisos push: se PUSH_URL e PUSH_TOKEN estiverem definidos (o endereço do servidor online e o token do Render),
+    // cada mudança de estado ou erro novo de um fornecimento é enviada para PUSH_URL/api/push/evento. Sem eles, não faz nada.
+    static final String PUSH_URL = System.getenv().getOrDefault("PUSH_URL", "").replaceAll("/+$", "");
+    static final String PUSH_TOKEN = System.getenv().getOrDefault("PUSH_TOKEN", "");
+    static void avisarServidor(String tipo, String autoridade, String estado, String motivo) {
+        if (PUSH_URL.isEmpty() || PUSH_TOKEN.isEmpty()) return;
+        try {
+            ObjectNode corpo = new ObjectMapper().createObjectNode().put("tipo", tipo).put("autoridade", autoridade).put("estado", estado).put("motivo", motivo);
+            java.net.http.HttpRequest r = java.net.http.HttpRequest.newBuilder(java.net.URI.create(PUSH_URL + "/api/push/evento"))
+                .timeout(java.time.Duration.ofSeconds(90))   // o Render gratuito pode estar a acordar
+                .header("Content-Type", "application/json").header("Authorization", "Bearer " + PUSH_TOKEN)
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corpo.toString())).build();
+            int cod = java.net.http.HttpClient.newHttpClient().send(r, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+            log("aviso push (" + tipo + " " + autoridade + "): " + (cod == 200 ? "enviado" : "o servidor respondeu " + cod));
+        } catch (Exception e) { log("aviso push falhou: " + e.getMessage()); }
     }
 
     // ------------------------------------------------------------------ tempo real  ({0a.2.1.d}; FUN-09, INT-06)

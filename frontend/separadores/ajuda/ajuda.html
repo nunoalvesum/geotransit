@@ -20,7 +20,7 @@
       <label class="f">${F.modelo === 'Reportar um problema' ? 'O que aconteceu' : 'Sobre que tópico precisa de ajuda'} *<textarea name="texto" rows="4" ${E.texto ? 'aria-invalid="true"' : ''}>${esc(F.texto)}</textarea></label>
       <label class="f">Nome (opcional)<input type="text" name="nome" value="${esc(F.nome)}"></label>
       <label class="f">Email de contacto (obrigatório sem conta) *<input type="email" name="email" value="${esc(F.email)}" ${E.email ? 'aria-invalid="true"' : ''}></label>
-      <button class="btn">Enviar pedido</button><p class="muted">Depois de enviar, recebe o número do pedido.</p></form>
+      <button class="btn" data-haptic>Enviar pedido</button><p class="muted">Depois de enviar, recebe o número do pedido.</p></form>
 <!-- /@@ -->
 
 <!-- @@ ajuda/renderAjuda-4 -->

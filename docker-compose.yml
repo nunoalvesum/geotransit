@@ -17,6 +17,7 @@ services:
       - ./backend/db/01_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
       - ./backend/db/02_servico_excecao.sql:/docker-entrypoint-initdb.d/02_servico_excecao.sql:ro
       - ./backend/db/04_tracados.sql:/docker-entrypoint-initdb.d/04_tracados.sql:ro
+      - ./backend/db/05_notificacoes.sql:/docker-entrypoint-initdb.d/05_notificacoes.sql:ro
     command: --max_allowed_packet=256M
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pgeotransit"]

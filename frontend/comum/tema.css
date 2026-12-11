@@ -190,3 +190,7 @@ details.faq{border-top:1px solid var(--rule)}
   button{transition:none}
   button:active:not(:disabled){transform:none}
 }
+
+/* mapa: o pentágono e as etiquetas não se selecionam nem arrastam com o rato (só os campos de texto) */
+#mapapp .pent,#mapapp .pentbg,#mapwrap{-webkit-user-select:none;user-select:none}
+#mapapp .pent img,#mapwrap img{-webkit-user-drag:none}

@@ -59,8 +59,8 @@ public class GravarTempoReal extends GravarSql {
                         n++;
                     }
                 }
-                // o feed e uma fotografia: o que ja nao aparece deixa de estar no mapa
-                x(c, "DELETE FROM veiculo_posicao WHERE fornecimento_id = ? AND tipo = '" + tp + "' AND veiculo_id NOT IN (SELECT veiculo_id FROM tmp_veiculo)", fid);
+                // o que ja nao aparece no feed mantem a ultima posicao ate 10 min (como no servidor): num terminal o GPS cala-se ate a proxima partida
+                x(c, "DELETE FROM veiculo_posicao WHERE fornecimento_id = ? AND tipo = '" + tp + "' AND veiculo_id NOT IN (SELECT veiculo_id FROM tmp_veiculo) AND atualizada_em < NOW() - INTERVAL 10 MINUTE", fid);
                 c.commit();
                 log("tempo real " + aut + ": " + n + " veiculos");
             } else if (tipo.equals("atrasos")) {

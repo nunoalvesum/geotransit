@@ -166,6 +166,14 @@ class ServidorVeiculos extends ServidorBase {
     }
     // "planeado" = as horas do horario (nas paragens). Veiculos a mexer so ha observados (feed real) e simulados (gateway simulado); os calculados so do horario ficam desligados.
     static final boolean VEICULOS_PLANEADOS = true;
+    static final int LISTA_MAX_S = 1800;            // a lista da paragem so mostra autocarros que chegam dentro de 30 min
+    static final int SEM_DADOS_MAX_S = 60;          // fora de um terminal, o autocarro que deixou de aparecer no feed sai ao fim de 60 s
+    static final int TERMINAL_M = 150;              // "perto de um terminal" = a menos de 150 m do primeiro ou do ultimo ponto da viagem; ai aguenta ate 10 min (GPS calado a espera da partida)
+    static boolean fantasma(Catalogo c, Viagem v, double[] geo, String idadeS) {
+        if (idadeS == null || Long.parseLong(idadeS) <= SEM_DADOS_MAX_S) return false;
+        if (v != null) for (int k : new int[] { 0, v.paragens.length - 1 }) { Paragem t = c.paragens.get(c.paragemDb.get(v.paragens[k])); if (t != null && metros(geo[0], geo[1], t.lat, t.lng) <= TERMINAL_M) return false; }
+        return true;
+    }
     static final int FIM_VIAGEM_MAX_S = 1800;   // 30 min: um autocarro que nao serve a paragem so conta (para a viagem seguinte) se a viagem atual acabar dentro deste tempo
     static double[] pontoNoTroco(Catalogo c, Viagem v, Paragem a, Paragem b, double f) {
         double[] reta = { a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f };
@@ -195,12 +203,13 @@ class ServidorVeiculos extends ServidorBase {
         // observados e simulados: so de fornecimentos a atualizar e com posicao de ha menos de 10 min (FUN-09, UC02 A1)
         try (Connection db = ligar()) {
             for (String[] l : q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
-                    + "vp.tipo, vp.atraso_s, DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s') FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id JOIN autoridade a ON a.id = f.autoridade_id "
+                    + "vp.tipo, vp.atraso_s, DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s'), TIMESTAMPDIFF(SECOND, vp.atualizada_em, NOW()) FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id JOIN autoridade a ON a.id = f.autoridade_id "
                     + "WHERE f.estado = 'a_atualizar' AND vp.atualizada_em >= NOW() - INTERVAL 10 MINUTE")) {
                 Rota r = null; for (Rota x : c.rotas.values()) if (x.aut.equals(l[0]) && x.ext.equals(l[2])) { r = x; break; }
                 if (r == null || !pg.rotas.contains(r.id)) continue;
                 double[] geo = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) }; double m = metros(geo[0], geo[1], pg.lat, pg.lng);
                 Viagem v = null; for (Viagem x : c.viagens.values()) if (x.rota == r.id && x.ext.equals(l[3])) { v = x; break; }
+                if (fantasma(c, v, geo, l[10])) continue;                  // deixou de aparecer no feed e nao esta num terminal
                 if (v != null && "simulado".equals(l[7]) && l[8] != null) {                                 // gateway simulado: posicao do horario (menos o atraso) sobre o tracado
                     double[] g2 = posNoHorario(c, v, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (g2 != null) { geo = g2; m = metros(geo[0], geo[1], pg.lat, pg.lng); }
                 }
@@ -270,7 +279,7 @@ class ServidorVeiculos extends ServidorBase {
         // por linha ficam os 3 reais que chegam primeiro; sem nenhum real, so o planeado que chega primeiro
         cand.sort(Comparator.comparingInt((Object[] x) -> (int) Math.ceil(((int) x[1]) / 60.0)).thenComparingDouble(x -> ((Number) mapa(x[3]).get("meters")).doubleValue()));   // pelo minuto que o painel mostra e, no mesmo minuto, pela distancia pelo percurso
         Map<Long, Integer> porLinha = new HashMap<>(); List<Object> out = new ArrayList<>();
-        for (Object[] x : cand) { long r = (long) x[0]; int n = porLinha.merge(r, 1, Integer::sum); if (n <= (comDinamicos.contains(r) ? 3 : 1)) out.add(x[3]); }
+        for (Object[] x : cand) { if ((int) x[1] > LISTA_MAX_S) continue; long r = (long) x[0]; int n = porLinha.merge(r, 1, Integer::sum); if (n <= (comDinamicos.contains(r) ? 3 : 1)) out.add(x[3]); }
         return out;
     }
 
@@ -284,10 +293,12 @@ class ServidorVeiculos extends ServidorBase {
         // observados: só de fornecimentos a atualizar e com posição de há menos de 10 min (FUN-09, UC02 A1)
         try (Connection db = ligar()) {
             for (String[] l : q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
-                    + "vp.tipo, vp.atraso_s, DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s') FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id "
+                    + "vp.tipo, vp.atraso_s, DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s'), TIMESTAMPDIFF(SECOND, vp.atualizada_em, NOW()) FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id "
                     + "JOIN autoridade a ON a.id = f.autoridade_id WHERE f.estado = 'a_atualizar' AND vp.atualizada_em >= NOW() - INTERVAL 10 MINUTE")) {
                 Rota r = null; for (Rota x : c.rotas.values()) if (x.aut.equals(l[0]) && x.ext.equals(l[2])) { r = x; break; }
                 if (r == null || !rotas.contains(r.id)) continue;
+                Viagem v0 = null; for (Viagem x : c.viagens.values()) if (x.rota == r.id && x.ext.equals(l[3])) { v0 = x; break; }
+                if (fantasma(c, v0, new double[] { Double.parseDouble(l[5]), Double.parseDouble(l[6]) }, l[10])) continue;
                 String sentido = "\u2014"; Viagem vv = null; for (Viagem v : c.viagens.values()) if (v.rota == r.id && v.ext.equals(l[3])) { sentido = c.destino(v); comObservado.add(v.ext); vv = v; break; }
                 double[] posV = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) };
                 if (vv != null && "simulado".equals(l[7]) && l[8] != null) { double[] g2 = posNoHorario(c, vv, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (g2 != null) posV = g2; }   // gateway simulado: sobre o tracado

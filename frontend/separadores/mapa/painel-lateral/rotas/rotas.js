@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Consulta do mapa; Paragem de entrada
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 1.1, 1.2, 1.3, 1.4, 3.1, 3.2
+ Objetos proprios:  {0a.1.1.i} lista e pesquisa de rotas, {0a.1.3.i} detalhe da rota e horarios da paragem, {0a.1.4.i} temas, {0a.3.1.i} perto de mim
+ De outros UC:      {0a.1.1.i} (caixa de destino do 1.2); {0a.3.1.i} (paragem de entrada do 3.2)
+ Requisitos (M1):  FUN-03, FUN-04, FUN-05, FUN-12, INT-12, DES-03, CON-06
+ Decisoes (M2):    DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · Painel lateral · Rotas: por região (lista de rotas, temas do MAP e horários de uma paragem), por destino e perto de mim.
    Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
    4SRS: UC01 {0a.1.1.i} {0a.1.3.i} {0a.1.4.i} e UC03 {0a.3.1.i}. */

@@ -35,7 +35,7 @@ PASSA 7. erro do conjunto (sem linha)            shapes.txt: tracado com menos d
 Para repetir (na raiz do repositório, PowerShell):
 
 ```
-javac --release 17 -encoding UTF-8 -cp "backend\ingestao\lib\*;backend\ingestao\mysql-connector-j-26.10.0.jar" -d out backend\ingestao\MapValidar.java backend\ingestao\Canal.java backend\servidor\ServidorGeoTransit.java docs\testes\TesteValidacao.java
+javac --release 17 -encoding UTF-8 -cp "backend\ingestao\lib\*;backend\ingestao\mysql-connector-j-26.10.0.jar" -d out backend\ingestao\MapValidar.java backend\ingestao\Canal.java backend\servidor\*.java docs\testes\TesteValidacao.java
 java -cp "out;backend\ingestao\lib\*" TesteValidacao
 ```
 

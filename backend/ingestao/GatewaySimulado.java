@@ -1,8 +1,19 @@
+// ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+// Pacote (M2):     Ingestao de dados (nos: no de ingestao / importador do MAP / canais de mensagens)
+// Papel (pattern): Data source simulada (faz de gateway de operador; ambiente de teste)
+// Objeto(s) 4SRS:  simula o gateway externo que a interface {0a.4.5.i} receberia; entra no pipeline pelo mesmo canal que o tempo real do MAP
+// UC folha (M2):   4.5 (gateway simulado do ambiente de teste); 2.1 (A1: dados simulados no mapa)
+// Requisitos:      FUN-06, FUN-09, FUN-10, SUP-03, CON-04
+// Decisoes:        DC7
+// Entrada (pipe):  horario na BD (so SELECT)
+// Saida (pipe):    map.tempo-real (fonte "gateway-simulado", tipo "simulado")
+// Nota:            a receção de gateways reais ({0a.4.5.i}) ainda nao existe no codigo; ver docs/rastreabilidade-codigo.md
+// ----------------------------------------------------------------------------------------------------------------------
 // GatewaySimulado.java  -  gateway de teste do protótipo (DC7, FUN-06, FUN-10, UC04 A2)
 //
 // Faz de gateway de uma autoridade que nao tem tempo real: pega nas viagens que, pelo horario, estao a circular agora e acrescenta-lhes atrasos SIMULADOS.
 // Envia o resultado como um feed GTFS-Realtime (vehicle_positions + trip_updates) para o Kafka (map.tempo-real), com fonte "gateway-simulado".
-// Dai segue o mesmo caminho dos dados reais: MapValidar valida e marca o tipo "simulado" (nunca "observado") -> MapGravar grava em veiculo_posicao
+// Dai segue o mesmo caminho dos dados reais: ValidarTempoReal valida e marca o tipo "simulado" (nunca "observado") -> MapGravar grava em veiculo_posicao
 // com o fornecimento simulado (separado do real, DC7).
 //   planeado = a hora a que o autocarro devia chegar (o horario);  simulado = essa viagem com atrasos simulados.
 //
@@ -96,7 +107,7 @@ public class GatewaySimulado {
         return (int) (Math.round(d / 15.0) * 15);
     }
 
-    // ---- protobuf (so o que o MapValidar le) -----------------------------------------------------------------------------------------------------
+    // ---- protobuf (so o que o ValidarTempoReal le) -----------------------------------------------------------------------------------------------------
     static void varint(ByteArrayOutputStream o, long v) { while ((v & ~0x7FL) != 0) { o.write((int) ((v & 0x7F) | 0x80)); v >>>= 7; } o.write((int) v); }
     static void tag(ByteArrayOutputStream o, int campo, int tipo) { varint(o, ((long) campo << 3) | tipo); }
     static void texto(ByteArrayOutputStream o, int campo, String s) { byte[] b = s.getBytes(StandardCharsets.UTF_8); tag(o, campo, 2); varint(o, b.length); o.write(b, 0, b.length); }

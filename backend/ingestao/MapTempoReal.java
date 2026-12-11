@@ -1,11 +1,21 @@
+// ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+// Pacote (M2):     Ingestao de dados (nos: no de ingestao / importador do MAP / canais de mensagens)
+// Papel (pattern): Data source + Filter (receção do tempo real publicado no MAP, pull de 15 s)
+// Objeto(s) 4SRS:  {0a.4.4.i} e {0a.4.4.c} (o feed vem do catalogo do MAP); a supervisao segue a ideia do {0a.4.5.c}, aplicada ao MAP
+// UC folha (M2):   4.4 (o feed vem do catalogo do MAP), 4.5 (receber e supervisionar)
+// Requisitos:      FIA-03, DES-01, DES-02
+// Decisoes:        DC1, DC5, DC9
+// Entrada (pipe):  feeds GTFS-Realtime do MAP (ex.: MobiBus), sistema externo
+// Saida (pipe):    map.tempo-real, map.estado
+// ----------------------------------------------------------------------------------------------------------------------
 // MapTempoReal.java - Pacote "Ingestao de dados", objeto 4.4 do 4SRS ({0a.4.4.c} "importar dados do MAP", pela API {0a.4.4.i}): importa o tempo real do MAP.
 // A supervisao (sem_ligacao / desatualizado) segue a ideia do {0a.4.5.c}, mas sobre o MAP e nao sobre gateways.
-// Le os feeds GTFS-Realtime (posicoes dos veiculos e atrasos) e entrega-os ao Kafka tal como chegaram. A validacao (4.6 / FIA-02) e feita no MapValidar.
+// Le os feeds GTFS-Realtime (posicoes dos veiculos e atrasos) e entrega-os ao Kafka tal como chegaram. A validacao (4.6 / FIA-02) e feita no ValidarTempoReal.
 //
 // Hoje o MAP so publica tempo real da TUB (Braga): vehicle_positions e trip_updates. O programa procura no catalogo do MAP
 // todos os recursos com esses nomes, por isso outras redes passam a ser lidas sozinhas quando o MAP as publicar.
 //
-// Topicos:  map.tempo-real  (feed por validar, 1 mensagem por feed e por leitura; o MapValidar escreve o resultado em map.tempo-real.validado)
+// Topicos:  map.tempo-real  (feed por validar, 1 mensagem por feed e por leitura; o ValidarTempoReal escreve o resultado em map.tempo-real.validado)
 //           map.estado      (supervisao da ligacao: "sem_ligacao", so quando o estado muda)
 //
 // Correr:  java -cp "C:\kafka\libs\*" MapTempoReal.java            (le de 60 em 60 segundos; a TUB pede que nao seja mais depressa)
@@ -30,7 +40,7 @@ import java.util.*;
 
 public class MapTempoReal {
     static final String API = System.getProperty("map.api", "https://minhoaccesspoint.eu/api/3/action/package_search?rows=100");
-    static final long MAX_IDADE_FEED_S = 60;         // {0a.4.5.c} supervisao (FIA-03): 60 s sem dados novos = desatualizado
+    static final long MAX_IDADE_FEED_S = 60;         // supervisao (FIA-03; ideia do {0a.4.5.c}, aplicada ao feed do MAP): 60 s sem dados novos = desatualizado
     static final long MAX_IDADE_POSICAO_S = 600;     // posicao com mais de 10 min nao e tempo real
     static final long MAX_ATRASO_S = 6 * 3600;       // atraso fora disto e erro de dados
 
@@ -74,7 +84,7 @@ public class MapTempoReal {
     static final Map<String, Long> falhaDesde = new HashMap<>();
     static int cicloN = 0;
 
-    // {0a.4.5.c} supervisao da ligacao: so avisa quando o estado muda (ok -> sem_ligacao -> ok ...). A idade dos dados ("desatualizado") e verificada na validacao (MapValidar).
+    // supervisao da ligacao (ideia do {0a.4.5.c}, aplicada ao feed do MAP): so avisa quando o estado muda (ok -> sem_ligacao -> ok ...). A idade dos dados ("desatualizado") e verificada na validacao (ValidarTempoReal).
     static void estado(ObjectMapper om, Feed f, String estado, String motivo) {
         String chave = f.aut + "|" + f.tipo;
         // Uma falha isolada (ex.: HTTP 429 de limite de pedidos) nao conta: so e sem_ligacao se falhar durante 60 s seguidos (FIA-03).
@@ -86,7 +96,7 @@ public class MapTempoReal {
         String ant = estadoAnterior.get(chave);
         if (estado.equals(ant)) return;
         estadoAnterior.put(chave, estado);
-        if (estado.equals("ok")) { if (ant != null) MapValidar.estadoRT.remove(chave); return; }     // a ligacao voltou: o validador volta a dizer em que estado esta o feed
+        if (estado.equals("ok")) { if (ant != null) ValidarTempoReal.estadoRT.remove(chave); return; }     // a ligacao voltou: o validador volta a dizer em que estado esta o feed
         try {
             ObjectNode o = om.createObjectNode();
             o.put("fonte", f.fonte).put("autoridade", f.aut).put("tipo", "tempo-real:" + f.tipo).put("estado", estado).put("motivo", motivo).put("quando", Instant.now().toString());
@@ -94,15 +104,15 @@ public class MapTempoReal {
         } catch (Exception e) { log("(nao consegui registar o estado em map.estado)"); }
     }
 
-    // Receber: le cada feed e entrega-o, tal como chegou, ao Kafka (map.tempo-real). A validacao e o passo seguinte (MapValidar).
+    // Receber: le cada feed e entrega-o, tal como chegou, ao Kafka (map.tempo-real). A validacao e o passo seguinte (ValidarTempoReal).
     static void ciclo(HttpClient http, ObjectMapper om, List<Feed> feeds) {
         cicloN++;
         for (Feed f : feeds) {
             // A MobiBus limita os pedidos (HTTP 429, uns 12 por minuto neste PC): veiculos de 15 em 15 s, atrasos de 30 em 30 s.
             if (f.tipo.equals("atrasos") && cicloN % 2 == 0) continue;
-            // Sincroniza com a fonte: o feed so muda de 15 em 15 s (confirmado em teste). Sabendo a hora do ultimo feed (MapValidar), espera ate 3 s depois da proxima
+            // Sincroniza com a fonte: o feed so muda de 15 em 15 s (confirmado em teste). Sabendo a hora do ultimo feed (ValidarTempoReal), espera ate 3 s depois da proxima
             // publicacao e so entao pede, para o dado chegar logo e nao ate 15 s depois. Continua a ser 1 pedido por 15 s.
-            Long ultimo = f.tipo.equals("veiculos") ? MapValidar.tsAnteriorRT.get(f.aut + "|" + f.tipo) : null;
+            Long ultimo = f.tipo.equals("veiculos") ? ValidarTempoReal.tsAnteriorRT.get(f.aut + "|" + f.tipo) : null;
             if (ultimo != null) {
                 long espera = (ultimo + 18) * 1000 - System.currentTimeMillis();
                 if (espera > 0 && espera <= 15000) { try { Thread.sleep(espera); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); } }

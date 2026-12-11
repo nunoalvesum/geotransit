@@ -1,3 +1,13 @@
+// ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+// Pacote (M2):     Ingestao de dados (nos: no de ingestao / importador do MAP / canais de mensagens)
+// Papel (pattern): Routes (Camel): encadeiam os filters; temporizadores de 6 h e de 15 s
+// Objeto(s) 4SRS:  nenhum proprio (liga {0a.4.4.c}, {0a.4.5.c}, {0a.4.6.c} e o passo de gravacao)
+// UC folha (M2):   4.4, 4.5, 4.6
+// Requisitos:      DES-02, FIA-03, FIA-04
+// Decisoes:        DC1, DC2, DC9
+// Entrada (pipe):  timers do Camel
+// Saida (pipe):    chama os filters; os dados passam pelos canais Kafka (ver Canal.java)
+// ----------------------------------------------------------------------------------------------------------------------
 // Ingestao.java  -  as rotas do Apache Camel que encadeiam o pipeline da ingestao (DC9).
 //
 //   timer  ->  direct:importar  ->  direct:validar  ->  direct:gravar
@@ -42,7 +52,7 @@ public class Ingestao extends RouteBuilder {
                     try { GatewaySimulado.executar(); }                      // gateway de teste (horario + atrasos simulados): entra no mesmo canal e e validado como os outros
                     catch (Exception e) { System.out.println("[Camel] gateway simulado: " + e.getClass().getSimpleName() + ": " + e.getMessage()); }
                     passo("MapTempoReal", MapTempoReal.executar(new String[0]));
-                    passo("MapValidar", MapValidar.executarTempoReal(new String[0]));
+                    passo("ValidarTempoReal", ValidarTempoReal.executar(new String[0]));
                     passo("MapGravar", MapGravar.executar(new String[]{"so-tempo-real"}));
                 } catch (Exception e) { System.out.println("[Camel] rota tempo-real: " + e.getClass().getSimpleName() + ": " + e.getMessage() + " (tenta outra vez daqui a 15 s)"); }
             });

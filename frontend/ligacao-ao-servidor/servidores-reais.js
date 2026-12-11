@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   transversal
+ Papel (pattern):  Cliente HTTP da camada de apresentacao: chama os controlos do servidor (backend/servidor)
+ UC folha (M2 s.10): 1.1 a 1.4, 2.1, 3.1, 3.2, 4.1, 4.2, 5.1, 6.1, 6.2
+ Objetos proprios:  chama {0a.1.1.c}, {0a.1.2.c}, {0a.1.4.c}, {0a.2.1.c}, {0a.3.1.c}, {0a.3.2.c}, {0a.4.1.c}, {0a.4.2.c}, {0a.5.1.c}, {0a.6.1.c}, {0a.6.2.c}
+ De outros UC:      -
+ Requisitos (M1):  DES-03, DES-01, INT-12
+ Decisoes (M2):    DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · ligação aos servidores reais (consulta, gestão e suporte do M2, em backend/servidor/ServidorGeoTransit.java).
    Tem as mesmas funções que servidores-simulados.js, por isso o resto da interface não muda.
    Este ficheiro só é usado quando a interface é aberta pelo servidor (http://localhost:8080): o servidor põe no

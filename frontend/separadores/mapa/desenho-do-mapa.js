@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Consulta do mapa; Veiculos em movimento; Paragem de entrada (desenha o mapa destas interfaces)
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 1.1, 1.4, 2.1, 3.1
+ Objetos proprios:  {0a.1.1.i}, {0a.1.4.i}, {0a.2.1.i}, {0a.3.1.i} (desenho: regioes, paragens, linhas, veiculos)
+ De outros UC:      -
+ Requisitos (M1):  FUN-03, FUN-05, FUN-08, FUN-09, INT-06, INT-12
+ Decisoes (M2):    DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* Desenho do mapa: esquema a 45° (SVG) ou traçado geográfico sobre OpenStreetMap (Leaflet).
    Apoio gráfico de UC01, UC02 e UC03 (sem objeto próprio do 4SRS). */
 (function () {
@@ -232,9 +241,11 @@
       : `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="url(#simpat)" stroke="#0b6bcb" stroke-width="2.5"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#fffefb" stroke-width="3">${r.short}</text><rect x="-27" y="14" width="54" height="15" fill="#0b6bcb"/><text y="25" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="11" fill="#fffefb">SIMULADO</text>`;
     return `<g class="veh" data-veh="${v.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${f === 1 ? '' : ` scale(${f.toFixed(4)})`}" role="button" aria-label="Veículo da linha ${r.short}, ${v.type}">${sel ? '<circle r="26" fill="none" stroke="#0b6bcb" stroke-width="3"/>' : ''}${box}</g>`;
   }
+  // com uma paragem aberta e um autocarro escolhido, o mapa mostra so esse autocarro (a lista do painel continua completa)
+  function vistos() { const vs = opts.vehicles || []; return opts.selectedVehicle && typeof S !== 'undefined' && S && !S.vehOn && S.stop ? vs.filter(v => v.id === opts.selectedVehicle) : vs; }
   function drawVehiclesSchema() {
     const L = svg.querySelector('#vehlayer'); if (!L) return;
-    const vs = opts.vehicles || [];
+    const vs = vistos();
     L.innerHTML = '<defs><pattern id="simpat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fffefb"/><rect width="3" height="6" fill="#0b6bcb"/></pattern></defs>' + vs.map(v => vehSvg(v, v.id === opts.selectedVehicle)).join('');
     L.querySelectorAll('[data-veh]').forEach(g => g.addEventListener('click', e => { e.stopPropagation(); opts.onVehicle && opts.onVehicle(g.dataset.veh); }));
   }
@@ -458,7 +469,7 @@
   function drawVehiclesGeo() {
     if (!vlyr) return;
     const vivos = new Set();
-    for (const v of opts.vehicles || []) {
+    for (const v of vistos()) {
       const r = routesById[v.route]; vivos.add(v.id);
       const st = v.type === 'observado' ? 'background:#1b2026;color:#fffefb' : v.type === 'planeado' ? 'background:#fffefb;color:#1b2026;border:2.5px dashed #1b2026' : 'background:repeating-linear-gradient(45deg,#0b6bcb 0 3px,#fffefb 3px 6px);color:#1b2026;border:2.5px solid #0b6bcb';
       const tag = v.type === 'simulado' ? '<div style="background:#0b6bcb;color:#fffefb;font:700 10px \'Barlow Condensed\';padding:1px 4px;margin-top:2px;text-align:center">SIMULADO</div>' : '';

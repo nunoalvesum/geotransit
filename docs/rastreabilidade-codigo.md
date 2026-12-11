@@ -1,0 +1,79 @@
+# Rastreabilidade do código (M2 -> M3)
+
+Liga cada parte do código ao objeto do 4SRS, ao caso de uso, aos requisitos e às decisões de conceção do relatório M2.
+Os identificadores `{0a.x.y.i/c/d}`, `UC0x`, `FUN/FIA/DES...` e `DCx` são os do M2. Cada classe de ingestão, cada secção do servidor e cada ficheiro principal do frontend têm o mesmo quadro
+"RASTREABILIDADE (M2)" (no topo do ficheiro, ou no início da secção). Estado: só leitura do código, nada foi corrido para escrever esta tabela.
+
+## 1. Ingestão (`backend/ingestao/`) - pacote "Ingestão de dados"
+
+| Classe | Papel (Pipes and Filters) | Objeto(s) 4SRS | UC folha (M2 s.10) | Requisitos | Decisões | Entrada | Saída |
+|---|---|---|---|---|---|---|---|
+| `MapImportar` | Data source + filter (importação, de 6 em 6 h) | `{0a.4.4.i}`, `{0a.4.4.c}` | 4.4 | FUN-01, FUN-02, SUP-02, FIA-01, FIA-06, FUN-11, INT-14 | DC1, DC2, DC6, DC8, DC9 | API do MAP (externa) | `map.gtfs`, `map.temas`, `map.regioes`, `map.estado` |
+| `MapTempoReal` | Data source + filter (tempo real do MAP, de 15 em 15 s) | `{0a.4.4.i}`, `{0a.4.4.c}`; supervisão segue o `{0a.4.5.c}` | 4.4, 4.5 | FIA-03, DES-01, DES-02 | DC1, DC5, DC9 | feeds GTFS-Realtime (externos) | `map.tempo-real`, `map.estado` |
+| `GatewaySimulado` | Data source simulada (ambiente de teste) | simula o gateway que a `{0a.4.5.i}` receberia | 4.5 (ambiente de teste); 2.1 (A1) | FUN-06, FUN-09, FUN-10, SUP-03, CON-04 | DC7 | horário na BD (SELECT) | `map.tempo-real` |
+| `MapValidar` | Orquestrador do passo de validação (chama os 3 filters abaixo) + funções comuns (`emPortugal`, `estadoFornecimento`, conversão de coordenadas) | `{0a.4.6.c}` (coordenação) | 4.6 | FIA-02, FUN-02 | DC1, DC2, DC9 | - | - |
+| `ValidarRegioes` | Filter: limites das regiões (regra 5.4) | `{0a.4.6.c}`; destino `{0a.1.1.d}` | 4.6 (alimenta o 1.1) | FIA-02, FUN-02, FUN-03 | DC1, DC2, DC4, DC9 | `map.regioes` | `map.regioes.validado`, `map.rejeitados` |
+| `ValidarGtfs` | Filter: horários GTFS (inclui dar região a paragens e rotas) | `{0a.4.6.c}`; destino `{0a.1.1.d}` | 4.6 (alimenta o 1.1) | FIA-02, FUN-02, FUN-03, FUN-09, FUN-11, DES-04 | DC1, DC2, DC4, DC6, DC9 | `map.gtfs` | `map.gtfs.validado`, `map.rejeitados`, `map.estado` |
+| `ValidarTemas` | Filter: temas do MAP (carregadores, estacionamento) | `{0a.4.6.c}`; destino `{0a.1.4.d}` | 4.6 (alimenta o 1.4) | FIA-02, FUN-02, FUN-05, FUN-09 | DC1, DC2, DC4, DC9 | `map.temas` | `map.temas.validado`, `map.rejeitados`, `map.estado` |
+| `ValidarTempoReal` | Filter: tempo real (separado do `MapValidar`) | `{0a.4.6.c}` | 4.6 (recebe do 4.5; alimenta o 2.1 e o 5.1) | FIA-02, FIA-03, FUN-09, FUN-11, DES-01 | DC2, DC4, DC5 | `map.tempo-real` | `map.tempo-real.validado`, `map.rejeitados`, `map.estado` |
+| `MapGravar` | Orquestrador do destino (Kafka -> classes Gravar*, verificação final da BD) | escreve `{0a.1.1.d}`, `{0a.1.4.d}`, `{0a.2.1.d}`, `{0a.4.1.d}` | 4.6 (passo F4, pipe P6a) | FUN-03, FUN-05, FUN-09, FIA-06, INT-06 | DC1, DC6, DC7, DC13 | `*.validado`, `map.estado` -> MySQL |
+| `GravarSql` | Utilitários de SQL partilhados (herdados) | - | 4.6 (passo F4) | FUN-11 | DC6 | - |
+| `GravarRegioes` | Destino: regiões | `{0a.1.1.d}` | 4.6 (dados do 1.1) | FUN-03 | DC6 | `map.regioes.validado` -> `regiao` |
+| `GravarGtfs` | Destino: horários (versão ativa só no fim) | `{0a.1.1.d}` | 4.6 (dados do 1.1) | FUN-03, FUN-11, FIA-06 | DC6, DC13 | `map.gtfs.validado` -> BD |
+| `GravarTemas` | Destino: temas do MAP | `{0a.1.4.d}` | 4.6 (dados do 1.4) | FUN-05 | DC6 | `map.temas.validado` -> BD |
+| `GravarEstado` | Destino: estado dos fornecimentos (+ push) | `{0a.4.1.d}` | 4.6 (dados do 5.1) | FUN-11 | DC5, DC6 | `map.estado` -> `fornecimento` |
+| `GravarTempoReal` | Destino: posições dos veículos | `{0a.2.1.d}` | 4.6 (dados do 2.1) | FUN-09, INT-06 | DC1, DC7 | `map.tempo-real.validado` -> `veiculo_posicao` |
+| `Canal` | Pipe: adaptador Camel/Kafka | realiza `{0a.4.4.c}`->`{0a.4.6.c}` e `{0a.4.5.c}`->`{0a.4.6.c}` | 4.4, 4.5, 4.6 | FIA-04, DES-02, DES-04 | DC1, DC9 | - | - |
+| `Ingestao` | Rotas Camel (6 h e 15 s) | liga os filters | 4.4, 4.5, 4.6 | DES-02, FIA-03, FIA-04 | DC1, DC2, DC9 | timers | chama os filters |
+
+## 2. Servidor (`backend/servidor/`)
+
+Um só processo, que no M2 são dois nós (servidor de consulta e servidor de gestão), dividido em ficheiros por pacote do M2
+(`ServidorBase` é a base comum e `ServidorGeoTransit` tem o HTTP e o arranque). Cada ficheiro tem o quadro "RASTREABILIDADE (M2)".
+
+| API | Ficheiro | UC folha | Objeto(s) 4SRS |
+|---|---|---|---|
+| `/api/consulta/regiao`, `/api/consulta/paragem` | `ServidorConsulta` | 1.1, 1.3 | `{0a.1.1.c}` |
+| `/api/consulta/inicio`, `/api/consulta/lugares` | `ServidorConsulta` | 1.1 | `{0a.1.1.c}` |
+| `/api/consulta/destino` | `ServidorConsulta` | 1.2 | `{0a.1.2.c}` |
+| temas do MAP (dentro da região) | `ServidorConsulta` | 1.4 | `{0a.1.4.c}` |
+| `/api/consulta/veiculos` e `proximosVeiculos` | `ServidorVeiculos` | 2.1 (2.2 fundido) | `{0a.2.1.c}` |
+| `/api/consulta/perto`, `/api/consulta/lugar`, `/api/consulta/morada` | `ServidorParagem` | 3.1, 3.2 | `{0a.3.1.c}`, `{0a.3.2.c}` |
+| `/api/gestao/*` (`ativar`, `ligar`, `desligar`, `novoTeste`) | `ServidorGestao` | 4.1 (4.3 fundido) | `{0a.4.1.c}` |
+| `/api/gestao/testar` | `ServidorGestao` | 4.2 | `{0a.4.2.c}` |
+| `/api/gestao/fornecimentos` | `ServidorGestao` | 5.1 (5.2 fundido) | `{0a.5.1.c}` |
+| `/api/suporte/ajuda`, `/api/suporte/pedido` | `ServidorSuporte` | 6.1, 6.2 | `{0a.6.1.c}`, `{0a.6.2.c}` (dados `{0a.6.1.d}`, `{0a.6.2.d}`) |
+| `/api/push/*` | `ServidorPush` | nenhum (extra) | nenhum |
+
+## 3. Frontend (`frontend/`)
+
+Cada ficheiro tem no topo o quadro "RASTREABILIDADE (M2)", com o UC folha da tabela da secção 10 do M2, os objetos próprios, os de outros UC (objetos fundidos) e os requisitos do M1.
+
+| Ficheiro | UC folha | Objetos próprios | Requisitos |
+|---|---|---|---|
+| `separadores/mapa/mapa.js` | 1.1, 1.4, 2.1, 3.1 | `{0a.1.1.i}`, `{0a.1.4.i}`, `{0a.2.1.i}`, `{0a.3.1.i}` | FUN-03, FUN-04, FUN-05, FUN-08, FUN-12, INT-12, DES-03, USA-05 |
+| `separadores/mapa/desenho-do-mapa.js` | 1.1, 1.4, 2.1, 3.1 | as mesmas interfaces (desenho) | FUN-03, FUN-05, FUN-08, FUN-09, INT-06, INT-12 |
+| `.../painel-lateral/rotas/rotas.js` | 1.1, 1.2, 1.3, 1.4, 3.1, 3.2 | `{0a.1.1.i}`, `{0a.1.3.i}`, `{0a.1.4.i}`, `{0a.3.1.i}` | FUN-03, FUN-04, FUN-05, FUN-12, INT-12, DES-03, CON-06 |
+| `.../painel-lateral/veiculos/veiculos.js` | 2.1 (2.2 fundido) | `{0a.2.1.i}` | FUN-08, FUN-09, INT-06, DES-01, FIA-03 |
+| `separadores/fontes-de-dados/fontes-de-dados.js` | 4.1, 4.2 (4.3 fundido) | `{0a.4.1.i}`, `{0a.4.2.i}` | FUN-07, USA-03 |
+| `separadores/fornecimentos/fornecimentos.js` | 5.1 (5.2 fundido) | `{0a.5.1.i}` | FUN-11, USA-04 |
+| `separadores/ajuda/ajuda.js` | 6.1, 6.2 | `{0a.6.1.i}`, `{0a.6.2.i}` | FUN-14, USA-05, CON-06 |
+| `ligacao-ao-servidor/servidores-reais.js` | todos | chama os controlos `{0a.1.1.c}` a `{0a.6.2.c}` | DES-03, DES-01, INT-12 |
+
+## 4. Lacunas de rastreabilidade (a decidir: acrescentar ao M2 ou assumir como acrescento do protótipo)
+
+- **`{0a.4.5.i}` (interface com os gateways):** é o único dos 32 objetos vivos sem implementação (os outros 31 têm código e comentário). Não há receção de gateways de operadores; o `{0a.4.5.c}` existe só como a supervisão do feed do MAP e o gateway simulado.
+- **`MapGravar` e os canais `*.validado`:** não constam da tabela 9.3 do M2 (só há o canal de recebidos e o de rejeitados).
+- **Tarifas** (`06_tarifas.sql`, `bilhete()`): o M2 deixa o tarifário integrado fora do âmbito.
+- **Notificações push** (`05_notificacoes.sql`, `/api/push/*`, `notificacoes.js`): sem caso de uso.
+- **Cálculo a pé (OSRM) em `perto()`:** serve o UC03, mas o relatório M2 não o menciona.
+- **DC3:** os feeds da MobiBus estão fixos em `MapTempoReal` (`FEEDS_EXTRA`), e não na configuração do fornecimento.
+- **FUN-11 / DC5:** se o gateway simulado parar, o fornecimento não passa a "desatualizado".
+
+**Extras do protótipo (fora do M2, decisão pendente):** tarifas, notificações push, percurso a pé (OSRM/Valhalla) e os canais `*.validado` com o passo `MapGravar` (este último é o passo F4 do `{0a.4.6.c}` do M2, mas os canais não estão na tabela 9.3).
+
+## 5. Divisão do código (feita, por testar ao vivo)
+
+Feito (lógica igual, compilado, ainda não testado ao vivo): `ValidarTempoReal`, `ValidarRegioes`, `ValidarGtfs` e `ValidarTemas`
+saíram do `MapValidar`, que ficou como orquestrador (regiões -> horários -> temas) e funções comuns. O `MapGravar` também foi dividido por tipo de dado (classes `Gravar*`, que herdam de `GravarSql`). O servidor também: `ServidorBase` (config, catálogo, SQL, JSON), `ServidorConsulta` (UC01), `ServidorVeiculos` (UC02), `ServidorParagem` (UC03), `ServidorGestao` (UC04–UC05), `ServidorSuporte` (UC06), `ServidorPush` (extra) e `ServidorGeoTransit` (HTTP e arranque). Arranque: `iniciar-servidor.bat` compila e corre (o Java 17 não corre vários ficheiros diretamente).
+Cada nova classe leva o quadro "RASTREABILIDADE (M2)" e uma linha na tabela 1.

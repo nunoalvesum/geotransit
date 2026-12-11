@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Consulta do mapa; Veiculos em movimento; Paragem de entrada (aloja as interfaces destes pacotes)
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 1.1, 1.4, 2.1, 3.1
+ Objetos proprios:  {0a.1.1.i} pesquisa no mapa, {0a.1.4.i} temas do MAP, {0a.2.1.i} veiculos no mapa, {0a.3.1.i} perto de mim
+ De outros UC:      {0a.1.1.i} faz tambem de interface do 1.2 (destino); {0a.3.1.i} faz tambem de interface do 3.2 (paragem de entrada)
+ Requisitos (M1):  FUN-03, FUN-04, FUN-05, FUN-08, FUN-12, INT-12, DES-03, USA-05
+ Decisoes (M2):    DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · Página do Mapa: pentágono inicial, desenho da página e do painel lateral, eventos do painel e controlos sobre o mapa.
    Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
    4SRS: página que aloja as interfaces de UC01 {0a.1.1.i} {0a.1.4.i}, UC02 {0a.2.1.i} e UC03 {0a.3.1.i}. */

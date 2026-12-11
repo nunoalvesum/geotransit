@@ -1,3 +1,12 @@
+/* ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
+ Pacote(s) (M2):   Veiculos em movimento
+ Papel (pattern):  Layers: camada de apresentacao (interfaces; no: browser do utilizador)
+ UC folha (M2 s.10): 2.1 (o 2.2 foi fundido no 2.1)
+ Objetos proprios:  {0a.2.1.i} veiculos no mapa e ficha do veiculo; lista de autocarros da paragem
+ De outros UC:      {0a.2.1.i} (interface e ficha do 2.2)
+ Requisitos (M1):  FUN-08, FUN-09, INT-06, DES-01, FIA-03
+ Decisoes (M2):    DC5, DC10
+ ---------------------------------------------------------------------------------------------------------------------- */
 /* GeoTransit · Painel lateral · Veículos no mapa: painel e atualização contínua das posições.
    Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
    4SRS: UC02 {0a.2.1.i}. */
@@ -28,7 +37,7 @@ function sideVehicles() {
 // ======================= atualização contínua =======================
 // veículos: atualização contínua (na versão final, ligação persistente ao servidor de consulta)
 // UC02 · {0a.2.1.i}: atualização contínua das posições (serviço {0a.2.1.c}).
-// Com uma paragem aberta (e a camada "Veículos" desligada) atualiza o autocarro mais próximo, de 5 em 5 s
+// Com uma paragem aberta (e a camada "Veículos" desligada) atualiza os autocarros da paragem, de 1 em 1 s
 // os veículos que estão no mapa: os da camada "Veículos" ou, com uma paragem aberta, os autocarros dessa paragem
 function veiculosAtuais() { return S.vehOn ? S.vehicles : (S.stop && S.stopData && S.stopData.buses) || []; }
 // com uma paragem aberta, clicar num autocarro leva o mapa até ele (e à paragem, para se ver a distância entre os dois)

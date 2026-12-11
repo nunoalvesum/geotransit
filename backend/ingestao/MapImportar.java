@@ -36,7 +36,7 @@ public class MapImportar {
         Rec(String aut, String tipo, String nome, String formato, String data, String url) {
             this.aut = aut; this.tipo = tipo; this.nome = nome; this.formato = formato; this.data = data; this.url = url;
         }
-        // CORTE muda quando muda o que se guarda dos horarios (agora: tracado das linhas, shapes.txt); a chave nova obriga a importar outra vez
+        // CORTE muda quando muda o que se guarda dos horarios (agora: tracado das linhas e tarifas); a chave nova obriga a importar outra vez
         String chave() { return aut + "|" + tipo + "|" + nome + "|" + formato + (tipo.equals("horarios") ? "|" + CORTE : ""); }
     }
 
@@ -50,12 +50,12 @@ public class MapImportar {
     static void log(String s) { System.out.println("[" + LocalTime.now().withNano(0) + "] " + s); }
 
     // 4.4 · FUN-01: so importamos o que o servico de horarios usa (rotas, paragens, horarios, calendarios) e o desenho das
-    // linhas (shapes.txt, para o mapa seguir as estradas, simplificado a ~3 m); o resto (tarifas, etc.) fica de fora para o
-    // Kafka e a BD nao carregarem dados inuteis.
+    // linhas (shapes.txt, para o mapa seguir as estradas, simplificado a ~3 m) e as tarifas (fare_attributes/fare_rules e a
+    // zona de cada paragem, para o preco do bilhete); o resto fica de fora para o Kafka e a BD nao carregarem dados inuteis.
     // Ficheiros e colunas que guardamos (lidas pelo NOME da coluna, a ordem muda por regiao)
     static final Map<String, List<String>> FICA = new LinkedHashMap<>();
     static {
-        FICA.put("stops.txt", List.of("stop_id", "stop_name", "stop_lat", "stop_lon"));
+        FICA.put("stops.txt", List.of("stop_id", "stop_name", "stop_lat", "stop_lon", "zone_id"));
         FICA.put("routes.txt", List.of("route_id", "route_short_name", "route_long_name"));
         FICA.put("trips.txt", List.of("route_id", "service_id", "trip_id", "direction_id", "trip_headsign", "shape_id"));
         FICA.put("stop_times.txt", List.of("trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"));
@@ -63,9 +63,11 @@ public class MapImportar {
         FICA.put("calendar_dates.txt", List.of("service_id", "date", "exception_type"));
         FICA.put("feed_info.txt", List.of("feed_end_date"));
         FICA.put("shapes.txt", List.of("shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"));
+        FICA.put("fare_attributes.txt", List.of("fare_id", "price", "currency_type"));
+        FICA.put("fare_rules.txt", List.of("fare_id", "route_id", "origin_id", "destination_id", "contains_id"));
     }
     static final double TOL_TRACADO_M = 3.0;   // tolerancia da simplificacao do tracado (metros)
-    static final String CORTE = "tracados-2";
+    static final String CORTE = "tarifas";
 
     // shapes.txt: junta os pontos de cada tracado pela ordem, tira os que desviam menos de 3 m (Douglas-Peucker) e numera de novo.
     // As linhas que nao se conseguem ler (sem numero) passam como estao: e a validacao (4.6) que as rejeita e diz porque.

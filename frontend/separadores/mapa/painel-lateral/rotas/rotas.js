@@ -1,8 +1,12 @@
 /* GeoTransit · Painel lateral · Rotas: por região (lista de rotas, temas do MAP e horários de uma paragem), por destino e perto de mim.
-   Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html. */
+   Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
+   4SRS: UC01 {0a.1.1.i} {0a.1.3.i} {0a.1.4.i} e UC03 {0a.3.1.i}. */
 
-// ======================= rotas por região =======================
+// ======================= UC01 · Consultar o mapa por região ou destino =======================
+// O utilizador escolhe uma região (ou um destino) e o mapa mostra só as rotas e as paragens dessa zona, com a próxima partida, e os temas do MAP.
+// Por região (passos 1 a 3):
 // Autoridades ligadas por região (dados reais): por defeito só a do município; as outras (CIM Cávado, CIM Ave...) ligam-se nos botões. null = todas.
+// UC01 · {0a.1.1.i}: autoridades ligadas por região (filtro das rotas mostradas).
 function authOn(region) { S.authOn = S.authOn || {}; if (!(region in S.authOn)) { const m = regionAuth(region); S.authOn[region] = m ? [m.id] : null; } return S.authOn[region]; }
 // autoridades que a regiao oferece: a do proprio municipio e as CIM (rotas de outros municipios que so passam pela regiao nao entram)
 function regionAuths(rd) { const m = regionAuth(S.region); return rd.authorities.filter(a => (m && a.id === m.id) || a.id.startsWith('cim-')); }
@@ -23,8 +27,12 @@ const TIPO_SUGESTAO = { mon: ['MON', 'Monumento'], cul: ['CUL', 'Cultura'], sau:
 const CORES_PENTAGONO = ['#0f6b3f', '#dc0a14', '#424848', '#f5ad00', '#006a87'];
 // cidade das sugestões: a escolhida aqui ou, se ainda não se escolheu, a região aberta no separador Região
 const destCidade = () => S.dest.cidade || S.region || 'braga';
-function regionRoutesShown() { const rd = S.regionData; if (!rd || !rd.routes) return []; if (!GT.real || !S.region) return rd.routes.slice().sort(porNumero); const ofer = regionAuths(rd).map(a => a.id), on = authOn(S.region); return rd.routes.filter(r => ofer.includes(r.authority) && (!on || on.includes(r.authority))).sort(porNumero); }
+// primeiro as rotas que ainda têm partidas hoje (à noite ficam em cima as noturnas), depois as que já acabaram hoje, por fim as que não circulam hoje; dentro de cada grupo, por número
+const grupoPartida = r => r.next ? 0 : r.semServicoHoje ? 2 : 1;
+const porPartida = (a, b) => grupoPartida(a) - grupoPartida(b) || porNumero(a, b);
+function regionRoutesShown() { const rd = S.regionData; if (!rd || !rd.routes) return []; if (!GT.real || !S.region) return rd.routes.slice().sort(porNumero); const ofer = regionAuths(rd).map(a => a.id), on = authOn(S.region); return rd.routes.filter(r => ofer.includes(r.authority) && (!on || on.includes(r.authority))).sort(porPartida); }
 // UC01 — passos 1 a 3 (+A3, A4)
+// UC01 · {0a.1.1.i} pesquisa no mapa (lista de rotas da região) e {0a.1.4.i} temas do MAP.
 function sideRegion() {
   let h = modelo('rotas/h-1');
   if (!S.region) {                     // lista das regiões, como a lista de rotas
@@ -52,11 +60,17 @@ function sideRegion() {
   const nOn = Object.values(S.themes).filter(Boolean).length;
   h += modelo('rotas/sideRegion-6', { au, nOn, theme, warn });
   h += modelo('rotas/sideRegion-7');
+  const im = GT.real && G && G.importacao;   // FIA-06: a data da última importação do MAP volta a estar à vista
+  if (im && im.last) h += `<div class="sec" style="border:0"><p class="muted" style="margin:0">Dados do MAP importados em ${esc(im.last)}${im.validade ? ' · válidos até ' + esc(im.validade) : ''}</p></div>`;
   return h;
 }
 // UC01 passo 4 (+A5)
+// UC01 · {0a.1.3.i} detalhe da rota: horários de uma paragem (serviço {0a.1.1.c}).
 async function openStop(id) { if (S.stop === id) { S.stop = null; S.stopData = null; renderMapPage(); return; }   // clicar outra vez na mesma paragem fecha-a
-  S.stop = id; S.stopData = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); }
+  S.stop = id; S.stopData = null; S.veh = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); }
+// UC02: quando chega o autocarro mais próximo e de que tipo é a posição
+function etaTexto(b) { return b.etaMin == null ? `a ${b.meters} m` : b.etaMin <= 0 ? 'a chegar' : `${b.etaMin} min · ${b.meters} m`; }
+function tipoVeiculoTexto(t) { return t === 'observado' ? 'tempo real' : t === 'simulado' ? 'simulado' : 'planeado'; }
 // sentido "origem → destino": a origem é a outra ponta do nome da linha (ex.: PONTE DE PRADO - BOM JESUS) ou, se o destino não for uma das pontas, a primeira paragem da viagem
 const semAcento = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 function sentidoTexto(row) {
@@ -66,14 +80,18 @@ function sentidoTexto(row) {
   if (!orig && row.origem && semAcento(row.origem) !== semAcento(dest)) orig = row.origem.toUpperCase();
   return orig ? orig + ' → ' + dest : dest;
 }
+// UC01 · {0a.1.3.i} detalhe da rota: horários da paragem e rotas que passam nela.
 function sideStop() {
   const s = stopsById[S.stop]; const d = S.stopData;
   let h = modelo('rotas/h-2', { s });
   h += modelo('rotas/sideStop-1', { s });
+  const bus = S.veh && d && d.buses ? d.buses.find(b => b.id === S.veh) : null;
+  if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus });   // UC02 passo 3-4: o autocarro escolhido
   const days = [['uteis', 'Dias úteis'], ['sabados', 'Sábados'], ['domingos', 'Domingos']];
   h += modelo('rotas/sideStop-2', { days });
   if (!d) return h + modelo('rotas/sideStop-3');
   const today = S.day === dayType();
+  if (today) h += d.buses && d.buses.length ? modelo('rotas/sideStop-10', { buses: d.buses }) : modelo('rotas/sideStop-11');   // UC02: o autocarro mais próximo (ou, sem nenhum a circular, A2: as partidas)
   h += modelo('rotas/sideStop-4', { today });
   const linhas = d.rows.slice().sort((a, b) => porNumero(a.route, b.route));   // por número de linha (2, 3, 9, 52, 98, 949)
   for (const row of linhas) {
@@ -87,24 +105,40 @@ function sideStop() {
   return h;
 }
 
-// ======================= procurar por destino =======================
+// tempos da melhor opção: a pé (pelas ruas, se o servidor os mediu; senão ~80 m/min), de autocarro (pelo horário) e total; hora de sair e de chegar
+// nomes em maiúsculas (ex.: «AVENIDA DA LIBERDADE») passam a «Avenida da Liberdade», para caberem e lerem-se melhor
+function nomeBonito(t) {
+  t = String(t || ''); if (t !== t.toUpperCase()) return t;
+  return t.toLowerCase().replace(/(^|[\s(\-\/])([a-zà-ÿ])/g, (m, a, c) => a + c.toUpperCase()).replace(/ (Da|De|Do|Das|Dos|E|A|O)(?= )/g, s => s.toLowerCase());
+}
+function temposViagem(b) {
+  const pe = (s, m) => Math.max(1, Math.round(s ? s / 60 : (m || 0) / 80));
+  const hm = x => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }, fmt = x => { x = ((x % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+  const pe1 = pe(b.walkInSecs, b.meters), pe2 = b.destMeters > 30 ? pe(b.walkOutSecs, b.destMeters) : 0;
+  const bus = b.busSecs != null ? Math.max(1, Math.round(b.busSecs / 60)) : (b.next && b.arrive ? hm(b.arrive) - hm(b.next) : null);
+  // paragens da viagem desde a entrada até à saída (do percurso que o servidor manda para desenhar a linha)
+  const ids = (b.path && b.path.stops) || [], i = ids.indexOf(b.stop && b.stop.id), j = i < 0 ? -1 : ids.indexOf(b.destStop && b.destStop.id, i + 1);
+  const paragens = i >= 0 && j > i ? ids.slice(i, j + 1).map(id => stopsById[id]).filter(Boolean) : [];
+  return { paragens, pe1, pe2, bus, total: bus != null ? pe1 + bus + pe2 : null, sair: b.next ? fmt(hm(b.next) - pe1) : null, chega: b.arrive ? fmt(hm(b.arrive) + pe2) : null };
+}
+
+// UC01 A1/A2 · procurar por destino (paragem, localidade ou ponto de interesse):
 // UC01 A1 / A2
+// UC01 A1/A2 · {0a.1.1.i} pesquisa no mapa (destino); serviço {0a.1.2.c}.
 function sideDestino() {
   const r = S.dest.res;
   let h = modelo('rotas/h-3');
   if (!r) return h + (GT.real ? modelo('rotas/sideDestino-1')
     : modelo('rotas/sideDestino-2'));
   if (r.notFound) return h + modelo('rotas/sideDestino-3');
-  if (S.dest.origem && S.dest.melhor) h += modelo('rotas/sideDestino-8', { b: S.dest.melhor });   // com origem: a melhor linha direta, passo a passo
+  if (S.dest.origem && S.dest.melhor) h += modelo('rotas/sideDestino-8', { b: S.dest.melhor, t: temposViagem(S.dest.melhor) });   // com origem: a melhor linha direta, passo a passo
   if (r.routes.length) {
     if (!(S.dest.origem && S.dest.melhor)) h += modelo('rotas/sideDestino-4', { r });
     else {   // com origem: as outras rotas ficam numa secção que abre e fecha, por ordem de distância à origem
       const og = S.dest.origem.geo, dm = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
-      const rs = r.routes.filter(x => x.id !== S.dest.melhor.route.id).map(x => {
-        const st = ((routesById[x.id] || x).stops || []).map(id => stopsById[id]).filter(p => p && p.geo);
-        return { x, m: st.length ? Math.round(Math.min(...st.map(p => dm(og, p.geo))) / 10) * 10 : null };
-      }).sort((a, b) => (a.m == null ? 1e9 : a.m) - (b.m == null ? 1e9 : b.m));
+      const rs = (S.dest.melhor.outras || []).map(o => ({ x: Object.assign({}, o.route, { stopName: o.destStop.name, timetable: true, next: o.next }), m: o.meters }));   // as melhores primeiro (o servidor ordena), só no sentido certo e com partida hoje
       h += modelo('rotas/sideDestino-9', { rs });
+      h += '<div class="dspacer"></div>';   // o espaço livre fica por cima dos temas: os temas e «Ver veículos» ficam sempre encostados em baixo
     }
     h += modelo('rotas/sideDestino-5', { r });
     h += modelo('rotas/sideDestino-6');
@@ -114,8 +148,10 @@ function sideDestino() {
   return h;
 }
 
-// ======================= perto de mim =======================
+// ======================= UC03 · Encontrar a paragem mais próxima a partir da minha localização =======================
+// O passageiro indica o destino e o Sistema mostra a paragem mais próxima a partir da sua localização (ou do ponto marcado no mapa, A1).
 // UC03 (+A1, A2)
+// UC03 · {0a.3.1.i} perto de mim e paragem de entrada; serviços {0a.3.1.c} e {0a.3.2.c}.
 function sidePerto() {
   const P = S.perto; let h = modelo('rotas/h-4');
   if (P.phase === 'ask') {

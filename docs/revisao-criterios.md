@@ -9,7 +9,7 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 | ID | Critério de verificação (resumo) | Estado | Evidência / o que falta |
 |---|---|---|---|
 | FUN-01 | Importar conjuntos de 2 autoridades do MAP, com origem, formato e licença | ✅ | A ingestão traz conjuntos de 6 autoridades. `conjunto_versao` guarda autoridade, tipo e licença. |
-| FUN-02 | Ficheiros inválidos recusados com mensagem; após falha a versão anterior continua ativa | 🟡 | Há histórico de versões (`conjunto_versao.ativa`) e o erro com ficheiro, linha, campo e motivo no UC05. 🧪 Falta o teste com ficheiros inválidos conhecidos. |
+| FUN-02 | Ficheiros inválidos recusados com mensagem; após falha a versão anterior continua ativa | 🟡 | ✅ 5 ficheiros inválidos recusados com ficheiro, linha e motivo (`docs/validacao-uc05.md`). 🧪 Falta demonstrar que a versão anterior continua ativa depois de uma importação falhada. |
 | FUN-03 | Amostra de rotas associada às regiões certas; «Guimarães» mostra só as rotas que o servem | ✅ | `rota_regiao`/`paragem_regiao`; a região mostra rotas de todas as autoridades com a origem e a próxima partida. 🧪 A verificação à mão da amostra fica por registar. |
 | FUN-04 | «Hospital de Braga» devolve só rotas com paragem a ≤ 400 m, por próxima partida | 🟡 | A pesquisa usa um raio que alarga (`r0`, depois 1000 m, 1600 m…) quando não encontra nada. Isto contraria o limite fixo de 400 m. Decidir: corrigir o código ou o critério. |
 | FUN-05 | Tema «carregadores» mostra só os da região | ✅ | Temas filtrados pela região/destino (`ponto_tema`). |
@@ -18,7 +18,7 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 | FUN-08 | Veículos movem-se sem recarregar; sem gateway, pela posição planeada | ✅ | Mapa atualiza sozinho; posição planeada calculada pelo horário. |
 | FUN-09 | Todos os registos têm tipo; nenhum simulado guardado como observado | 🧪 | Falta a inspeção da base de dados (consulta por tipo em `veiculo_posicao`). |
 | FUN-10 | Veículos simulados com a marca «simulado» | ✅ | Marca visível no mapa e no detalhe do veículo. |
-| FUN-11 | Ao parar o gateway simulado, o estado passa a «desatualizado» após o limite | ✅ | UC05: estado, última atualização, validade ≤ 15 dias, aviso push. Limiar de 60 s. |
+| FUN-11 | Ao parar o gateway simulado, o estado passa a «desatualizado» após o limite | 🟡 | Painel validado em produção (`docs/validacao-uc05.md`). 60 s só no modo de demonstração; a ingestão real do tempo real usa 180 s (ver FIA-03). |
 | FUN-12 | Partida por GPS/texto/mapa devolve a paragem certa e a próxima hora; localização não guardada | ✅ | «Perto de mim» (UC03). A localização só é pedida ao tocar e não vai para a base de dados. |
 | FUN-13 | Técnico da autoridade A recusado no gateway de B; passageiro consulta sem conta | ❌ | Não há autenticação. A gestão só aceita alterações a partir da própria máquina do servidor (`daMaquina`). A consulta sem conta cumpre. |
 | FUN-14 | Pedido com o modelo «Reportar um problema» devolve número | ✅ | Ajuda (UC06) grava em `pedido_suporte` e devolve o número. Prioridade baixa. |
@@ -30,12 +30,12 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 | USA-01 | 4 em 5 utilizadores encontram as rotas de uma região em < 2 min | 🧪 | Guia pronto em `docs/teste-de-usabilidade.md` (tarefa 1). Falta fazer o teste. |
 | USA-02 | Todas as vistas identificam o tipo de dado e a hora da última atualização | ✅ | Planeado/observado/simulado com cor, ícone e texto; hora junto dos dados dinâmicos. |
 | USA-03 | Técnico não informático liga o gateway só com o guia | 🧪 | Assistente por passos em «Fontes de dados». Falta o teste com uma pessoa. |
-| USA-04 | Mensagens de 5 tipos de erro indicam ficheiro, linha/campo e motivo | 🟡 | O UC05 mostra os quatro campos e o motivo em texto simples. 🧪 Falta inspecionar 5 tipos de erro. |
+| USA-04 | Mensagens de 5 tipos de erro indicam ficheiro, linha/campo e motivo | ✅ | 5 tipos testados (`docs/testes/TesteValidacao.java`); o painel separa ficheiro, linha, valor e motivo. |
 | USA-05 | Todos os textos em PT e EN | ✅ | `comum/traducao/ingles.js`; botão PT/EN. Os textos novos do UC05 já estão traduzidos. Inspeção completa das outras páginas fica por registar. |
 | USA-06 | WCAG 2.1 AA: ferramenta automática + revisão manual | 🧪 | Contrastes do tema foram escolhidos para AA. Falta correr uma ferramenta (Lighthouse/axe) e registar. |
 | FIA-01 | Amostra importada igual ao original; nenhuma escrita na API do MAP | ✅ | A ingestão só faz pedidos de leitura ao CKAN. 🧪 A comparação de amostra fica por registar. |
 | FIA-02 | Dados inválidos não aparecem no mapa nem nas listas | 🟡 | Só se usa a versão ativa válida. 🧪 Liga-se ao teste do FUN-02. |
-| FIA-03 | Gateway parado → «desatualizado» em cerca de 60 s | ✅ | Testado no UC05 (teste da vigilância) e no aviso push. |
+| FIA-03 | Gateway parado → «desatualizado» em cerca de 60 s | 🟡 | 60 s no modo de demonstração. A vigilância real (`MapTempoReal.java`) usa 180 s porque o feed da TUB é lido de 60 em 60 s. Registar a divergência no relatório. |
 | FIA-04 | Parar um gateway e os outros continuam | 🧪 | Cada fornecimento tem estado próprio. Falta o teste com dois gateways. |
 | FIA-05 | Reiniciar o gateway e a receção retoma sozinha | 🧪 | Falta o teste. |
 | FIA-06 | Falha total do MAP: continua com os dados em cache e a data da importação | 🟡 | Usa a última versão importada e mostra a data no UC05. 🧪 Falta simular a API em baixo. |

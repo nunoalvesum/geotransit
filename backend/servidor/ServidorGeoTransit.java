@@ -1031,6 +1031,7 @@ public class ServidorGeoTransit {
         }
 
         // envia a um aparelho; devolve o código HTTP do serviço de push (201 = entregue, 404/410 = assinatura morta)
+        static final ThreadLocal<String> ULTIMO_MOTIVO = ThreadLocal.withInitial(() -> "");   // «reason» que a Apple escreve na resposta
         static int enviar(String endpoint, String p256dh, String auth, String payload, int ttl, String urgencia, String topico) throws Exception {
             URI u = URI.create(endpoint);
             String aud = u.getScheme() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
@@ -1039,7 +1040,10 @@ public class ServidorGeoTransit {
                 .header("Authorization", "vapid t=" + jwt(aud, System.currentTimeMillis() / 1000) + ", k=" + publicaB64)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(cifrar(payload.getBytes(StandardCharsets.UTF_8), de64(p256dh), de64(auth))));
             if (topico != null && !topico.isEmpty()) rb.header("Topic", topico);
-            return HTTP.send(rb.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+            HttpResponse<String> r = HTTP.send(rb.build(), HttpResponse.BodyHandlers.ofString());
+            String m = r.body() == null ? "" : r.body().replaceAll("(?s).*\"reason\"\\s*:\\s*\"([^\"]{1,60})\".*", "$1");
+            ULTIMO_MOTIVO.set(m.length() <= 60 ? m : "");
+            return r.statusCode();
         }
     }
 
@@ -1117,7 +1121,7 @@ public class ServidorGeoTransit {
                 if (c == 404 || c == 410) x(db, "DELETE FROM push_subscricao WHERE id = ?", Long.parseLong(s[0]));
                 if (c >= 200 && c < 300) { x(db, "UPDATE push_subscricao SET ultimo_sucesso_em = NOW(3) WHERE id = ?", Long.parseLong(s[0])); return c; }
             }
-            System.out.println("push: o serviço respondeu " + c + " (" + URI.create(s[1]).getHost() + ")");
+            System.out.println("push: o serviço respondeu " + c + " " + Push.ULTIMO_MOTIVO.get() + " (" + URI.create(s[1]).getHost() + ")");
             return c;
         } catch (Exception e) { System.out.println("push: " + e.getMessage()); return -1; }
     }
@@ -1141,7 +1145,8 @@ public class ServidorGeoTransit {
             List<String[]> l = q(db, "SELECT id, endpoint, p256dh, auth FROM push_subscricao WHERE endpoint_hash = ?", hashEndpoint(e));
             if (l.isEmpty()) throw new Recusado(404, "Este aparelho não está inscrito. Ative os avisos outra vez.");
             int c = enviarCodigo(l.get(0), aviso("GeoTransit", "Os avisos estão a funcionar neste aparelho.", "/?p=fornecimentos", "teste"), 600, "high", "teste");
-            return obj("ok", c >= 200 && c < 300, "codigo", c, "morta", c == 404 || c == 410);
+            // 400/403: a inscrição foi feita com outra chave (VapidPkHashMismatch) ou o aparelho já não a aceita: a app faz uma nova
+            return obj("ok", c >= 200 && c < 300, "codigo", c, "motivo", Push.ULTIMO_MOTIVO.get(), "morta", c == 400 || c == 403 || c == 404 || c == 410);
         }
     }
 

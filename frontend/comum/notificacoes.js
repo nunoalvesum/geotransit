@@ -89,7 +89,7 @@ const GTPush = (() => {
     }
     if (r && r.ok && j.ok) return { ok: true };
     if (r && r.ok && j.codigo === -1) return { ok: false, erro: 'O servidor não conseguiu contactar o serviço de avisos. Tente outra vez.' };
-    if (r && r.ok && j.codigo) return { ok: false, erro: 'O serviço de avisos do telemóvel respondeu ' + j.codigo + '. Tente outra vez.' };
+    if (r && r.ok && j.codigo) return { ok: false, erro: 'O serviço de avisos do telemóvel respondeu ' + j.codigo + (j.motivo ? ' (' + j.motivo + ')' : '') + '. Tente outra vez.' };
     if (!r || r.status >= 502) return { ok: false, erro: 'O servidor está a arrancar. Tente daqui a um minuto.' };
     return { ok: false, erro: j.erro || 'O aviso não saiu. Tente outra vez.' };
   }

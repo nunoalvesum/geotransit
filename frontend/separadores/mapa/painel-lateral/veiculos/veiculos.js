@@ -17,7 +17,7 @@
 // UC02 · {0a.2.1.i} veículos no mapa (camada e ficha); serviço {0a.2.1.c}.
 function sideVehicles() {
   const vs = S.vehicles; const sel = vs.find(v => v.id === S.veh);
-  let h = modelo('veiculos/h-1', { vs });
+  let h = cabecalhoModo() + modelo('veiculos/h-1', { vs });   // os separadores e as cidades ficam em cima, como nos outros painéis
   if (sel) {
     const r = routesById[sel.route];
     h += modelo('veiculos/sideVehicles-1', { r, sel });
@@ -30,7 +30,7 @@ function sideVehicles() {
   const byType = { observado: 0, planeado: 0, simulado: 0 }; vs.forEach(v => byType[v.type]++);
   h += modelo('veiculos/sideVehicles-3', { vs });
   h += modelo('veiculos/sideVehicles-4', { byType });
-  if (byType.planeado) h += modelo('veiculos/sideVehicles-5');
+  h += modelo('veiculos/sideVehicles-5');   // em baixo, no lugar do «Ver veículos»: voltar ao painel de antes
   return h;
 }
 

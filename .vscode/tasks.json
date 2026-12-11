@@ -40,6 +40,24 @@
       "problemMatcher": []
     },
     {
+      "label": "GeoTransit: ingestao continua",
+      "detail": "MAP -> Kafka -> validar -> base de dados de 6 em 6 horas, e o tempo real (e o gateway simulado) de 15 em 15 s (correr.ps1). O Kafka e o MySQL tem de estar ligados",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\backend\\ingestao\\correr.ps1"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\backend\\ingestao"
+      },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
       "label": "GeoTransit: ingestao uma vez",
       "detail": "MAP -> Kafka -> validar -> base de dados (correr.ps1 uma-vez). O Kafka e o MySQL tem de estar ligados",
       "type": "process",

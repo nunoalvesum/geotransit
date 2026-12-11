@@ -25,7 +25,7 @@ const CITY = { braga: [261, 9, 'translate(-50%,-150%)'], guimaraes: [498, 183, '
 function fitPentagon() {               // o pentágono cabe sempre no espaço do mapa
   const st = $('#stage'); const h = st.clientHeight, w = st.clientWidth; if (!h || !w) return;
   const mob = innerWidth <= 760;   // no telemóvel o pentágono encolhe mais para caber inteiro (os nomes ficam por cima dos pontos)
-  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 24) / 590)) : Math.max(0.25, Math.min(0.8, (h - 110) / 560, (w - 120) / 820))).toFixed(3);   // no computador conta com os nomes das cidades
+  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 16) / 680)) : Math.max(0.25, Math.min(0.8, (h - 110) / 560, (w - 120) / 820))).toFixed(3);   // no computador conta com os nomes das cidades
 }
 // fundo do pentágono: o Minho (mapa do OpenStreetMap em cinzento claro, para não competir com as cinco cidades)
 let bgMap = null;
@@ -40,6 +40,13 @@ function pentBackground() {
 window.addEventListener('resize', () => { if (bgMap) { bgMap.invalidateSize({ animate: false }); bgMap.fitBounds([[41.36, -8.92], [41.80, -8.22]], { animate: false }); } });
 setTimeout(pentBackground, 0);
 window.addEventListener('resize', fitPentagon);
+// telemóvel: altura que a barra de navegação (Mapa / Ajuda / ...) ocupa em baixo, para nada ficar escondido atrás dela (--navh)
+function medirNav() {
+  const n = document.querySelector('#nav'), raiz = document.documentElement;
+  if (!n || innerWidth > 760) { raiz.style.removeProperty('--navh'); return; }
+  raiz.style.setProperty('--navh', Math.ceil(innerHeight - n.getBoundingClientRect().top + 8) + 'px');
+}
+window.addEventListener('resize', medirNav); window.addEventListener('load', medirNav); setTimeout(medirNav, 0);
 setTimeout(fitPentagon, 0);
 // UC01 passo 1 · {0a.1.1.i} pesquisa no mapa (região): escolher a região no pentágono.
 function chooseRegion(id) {            // UC01 passo 1
@@ -76,8 +83,17 @@ function mapRoutes() {
   const extra = S.mode === 'destino' && S.dest.res && S.dest.res.routes ? S.dest.res.routes.map(r => r.id) : S.mode === 'perto' && S.perto.res && S.perto.res.route ? [S.perto.res.route.id] : [];
   return [...new Set([...ids, ...extra])];
 }
+// Região com uma linha escolhida: as paragens dela aparecem no mapa (e a caixa «Paragens» fica marcada), a não ser que se desmarque a caixa
+function verParagensDaLinha() { return S.mode === 'regiao' && !!S.selRoute && !S.hideLines && S.semParLinha !== S.selRoute; }
+// Destino com origem: a linha da viagem (a escolhida ou a melhor opção); as outras rotas da lista «Ver outras rotas que passam no destino» ficam mais claras
+function linhaDoDestino() { const mb = S.dest.melhor; return S.selRoute || (mb && mb.route ? mb.route.id : null); }
+function rotasDoDestino() {
+  const mb = S.dest.melhor; if (!S.dest.origem || !mb || !mb.route) return null;
+  const ids = [linhaDoDestino(), mb.route.id, ...(mb.outras || []).map(o => o.route && o.route.id)].filter(Boolean);
+  return [...new Set(ids)];
+}
 function filteredRouteIds() {        // "rotas filtradas" (UC02)
-  if (S.mode === 'destino' && S.dest.res && S.dest.res.routes.length) return S.dest.res.routes.map(r => r.id);
+  if (S.mode === 'destino' && S.dest.res && S.dest.res.routes.length) return rotasDoDestino() || S.dest.res.routes.map(r => r.id);   // com origem: só a linha da viagem e as outras rotas da lista
   if (S.mode === 'perto' && S.perto.res && S.perto.res.route) return [S.perto.res.route.id];
   if (S.mode === 'regiao' && S.selRoute) return [S.selRoute];   // com uma linha selecionada, só os veículos dessa linha
   return mapRoutes();
@@ -119,17 +135,18 @@ function renderMapPage() {
     onRoute: id => {                     // clicar numa linha no mapa faz o mesmo que escolhê-la na lista ao lado
       const noDestino = S.mode === 'destino' && S.dest.res && S.dest.res.routes.some(r => r.id === id);
       if (S.vehOn || !(noDestino || (S.mode === 'regiao' && regionRouteIds().includes(id)))) return;
-      S.stop = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage(); if (S.selRoute) GTMap.focusRoute(S.selRoute); else if (noDestino) GTMap.focusPonto(S.dest.res.place); else GTMap.fit();
+      S.stop = null; S.semParLinha = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage(); if (S.selRoute) GTMap.focusRoute(S.selRoute); else if (noDestino) GTMap.focusPonto(S.dest.res.place); else GTMap.fit();
       const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(id); } };
   if (S.selRoute) o.highlight = [S.selRoute];
   if (S.mode === 'regiao' && S.minhaPos) { o.markers.me = S.minhaPos.xy; o.markers.meLabel = 'Está aqui'; }   // ◎: onde estou
   if (S.mode === 'regiao' && S.selRoute) {   // linha escolhida: os temas mostram só o que é dessa linha (também com uma paragem aberta)
-    o.stopRoute = S.selRoute; if (!S.hideLines) o.showStops = true;   // e as paragens dessa linha aparecem logo, mesmo sem o tema Paragens (se as linhas estiverem escondidas, também se escondem)
+    o.stopRoute = S.selRoute; if (verParagensDaLinha()) o.showStops = true;   // e as paragens dessa linha aparecem logo, mesmo sem o tema Paragens (se as linhas estiverem escondidas, também se escondem)
     o.chargers = pertoDaLinha(S.selRoute, o.chargers); o.parking = pertoDaLinha(S.selRoute, o.parking);
   }
   if (S.stop && !S.selRoute) o.highlight = stopsById[S.stop].routes;   // com uma linha escolhida, fica só essa em destaque
   if (S.mode === 'destino') {   // origem do destino: marcador, caminho a pé até à paragem de entrada, e clicar no mapa para a escolher
+    const rd = rotasDoDestino(); if (rd) { const lp = linhaDoDestino(); o.vehOnly = new Set(rd); o.vehFaded = new Set(rd.filter(i => i !== lp)); if (S.vehOn) o.rotasClaras = [...o.vehFaded]; }   // veículos: a linha da viagem e, mais claros, os das outras rotas
     const og = S.dest.origem, mb = S.dest.melhor;
     if (og && og.xy) { o.markers.me = og.xy; o.markers.meLabel = String(og.name).split(',')[0]; }
     const idOp = S.selRoute && opcaoDaLinha(S.selRoute) ? S.selRoute : mb && mb.route ? mb.route.id : null, op = idOp && opcaoDaLinha(idOp);
@@ -139,6 +156,10 @@ function renderMapPage() {
     if (og && og.xy && pr && pr.entry) { o.markers.entry = pr.entry; o.markers.walk = [og.xy, [pr.entry.x, pr.entry.y]]; if (pr.exit) o.markers.exit = pr.exit; if (S.selRoute) o.keepRoutes = [S.selRoute]; if (S.dest.res && S.dest.res.place && pr.exit && pr.entry.geo && pr.exit.geo) o.troco = { id: idOp, a: pr.entry.geo, b: pr.exit.geo }; }   // «Ver esta linha no mapa» ou escolher uma linha: aparecem a linha e a paragem de saída, mesmo com as linhas escondidas
     if (S.dest.marcar) { o.marking = true; o.onMapClick = xy => escolherOrigemNoMapa(xy); }
     if (S.dest.marcarDest) { o.marking = true; o.onMapClick = xy => escolherDestinoNoMapa(xy); }   // o destino também se escolhe clicando no mapa
+    if (!o.onMapClick) {   // sem carregar no alfinete: tocar no mapa marca logo a origem e, depois, o destino (com o resultado à vista, o toque já não muda nada)
+      if (!S.dest.origem) o.onMapClick = xy => escolherOrigemNoMapa(xy);
+      else if (!S.dest.res) o.onMapClick = xy => escolherDestinoNoMapa(xy);
+    }
   }
   if (S.mode === 'destino' && S.dest.res && S.dest.res.place) {
     o.markers.dest = S.dest.res.place;
@@ -166,6 +187,20 @@ function renderMapPage() {
 }
 
 // ---------------- painel direito ----------------
+// parte de cima do painel (separadores Região / Destino / Perto de mim e as cidades), que fica também com os veículos abertos
+function cabecalhoModo() {
+  if (S.mode === 'regiao') return modelo('rotas/h-1');
+  if (S.mode === 'destino') return `<div class="sec">${tabs()}<div class="chips">${D.regions.map(r => `<button type="button" class="chip" data-destcid="${r.id}" aria-pressed="${destCidade() === r.id}">${esc(r.name)}</button>`).join('')}</div></div>`;
+  return `<div class="sec">${tabs()}</div>`;
+}
+// o painel passa da altura h0 à nova altura a deslizar; no fim o mapa ajusta-se ao espaço novo e volta a enquadrar a linha
+function cortina(side, h0, focar) {
+  const fim = () => { side.style.height = ''; side.style.transition = ''; if (window.GTMap) { GTMap.resize(); if (focar && S.selRoute) GTMap.focusRoute(S.selRoute); } };
+  const h1 = parseFloat(getComputedStyle(side).height); if (!h1 || Math.abs(h1 - h0) < 4) { fim(); return; }
+  side.style.transition = 'none'; side.style.height = h0 + 'px'; void side.offsetHeight;
+  side.style.transition = 'height .45s cubic-bezier(.4,0,.2,1)'; side.style.height = h1 + 'px';
+  clearTimeout(cortina.t); cortina.t = setTimeout(fim, 470);
+}
 function tabs() {
   const t = [['regiao', 'Região'], ['destino', 'Destino'], ['perto', 'Perto de mim']];
   return modelo('mapa/tabs-1', { t });
@@ -179,7 +214,11 @@ function renderSide() {
   if (S.mode === 'regiao') h = S.vehOn ? sideVehicles() : S.stop ? sideStop() : sideRegion();
   else if (S.mode === 'destino') h = S.vehOn ? sideVehicles() : S.stop ? sideStop() : sideDestino();   // no destino também se abre uma paragem
   else h = S.vehOn ? sideVehicles() : sidePerto();
+  // telemóvel: com uma linha escolhida na Região, a lista mostra só essa linha e o painel desce como uma cortina (o mapa fica com mais espaço)
+  const soLinha = S.mode === 'regiao' && !!S.selRoute && !S.stop && !S.vehOn, muda = side.classList.contains('solinha') !== soLinha;
+  const h0 = muda && innerWidth <= 760 ? parseFloat(getComputedStyle(side).height) : 0;
   side.innerHTML = h;
+  if (muda) { side.classList.toggle('solinha', soLinha); if (h0) cortina(side, h0, soLinha); }
   const home = S.mode === 'regiao' && !S.region && !S.vehOn, was = side.classList.contains('home');   // separadores grandes na lista de regiões
   side.classList.toggle('home', home);
   if (home !== was && renderSide.done) { side.classList.remove('tabgrow', 'tabshrink'); void side.offsetWidth; side.classList.add(home ? 'tabgrow' : 'tabshrink'); clearTimeout(renderSide.tt); renderSide.tt = setTimeout(() => side.classList.remove('tabgrow', 'tabshrink'), 600); }
@@ -206,6 +245,7 @@ function bindSide() {
   document.querySelectorAll('#side [data-region], #mchips [data-region]').forEach(b => b.onclick = () => chooseRegion(b.dataset.region));
   side.querySelectorAll('[data-theme]').forEach(c => c.onchange = () => {   // os símbolos do tema entram a crescer e saem a encolher
     const k = c.dataset.theme, sel = '#mapwrap .gt-' + k;
+    if (k === 'paragens' && !S.themes.paragens && S.mode === 'regiao' && S.selRoute && !S.hideLines) { S.semParLinha = c.checked ? null : S.selRoute; renderMapPage(); return; }   // linha escolhida: a caixa mostra/esconde só as paragens dessa linha
     // só se animam os que estão à vista, numa onda a partir do centro do mapa (com milhares de pontos, animar todos encravava)
     const visiveis = () => {
       const r = $('#mapwrap').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -242,7 +282,7 @@ function bindSide() {
   side.querySelectorAll('[data-selroute]').forEach(b => b.onclick = () => {   // numa paragem: escolher outra linha sem sair da paragem (clicar na escolhida tira-a)
     S.selRoute = S.selRoute === b.dataset.selroute ? null : b.dataset.selroute; renderMapPage();
   });
-  side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); if (S.mode === 'destino') { if (S.dest.origem) GTMap.focusPontos(pontosDoPercurso()); return; } if (S.selRoute) GTMap.focusRoute(S.selRoute); else GTMap.fit(); });   // no destino o zoom enquadra origem, destino, entrada e saída da linha   // a linha escolhida aparece toda, com uma animação
+  side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { S.semParLinha = null; S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); if (S.mode === 'destino') { if (S.dest.origem) GTMap.focusPontos(pontosDoPercurso()); return; } if (S.selRoute) GTMap.focusRoute(S.selRoute); else GTMap.fit(); });   // no destino o zoom enquadra origem, destino, entrada e saída da linha   // a linha escolhida aparece toda, com uma animação
   side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); });
   side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(S.veh); });
   const act = {
@@ -281,7 +321,7 @@ function bindSide() {
   if (fd) ['o', 'q'].forEach(nome => { if (fd[nome]) autocompletarLocais(fd[nome], destCidade()); });
   if (S.mode === 'perto') { const fq = side.querySelector('[data-form=perto] [name=q]'); if (fq) autocompletarLocais(fq, S.perto.region); }
   side.querySelectorAll('[data-desttema]').forEach(c => c.onchange = () => { S.dest.temas[c.dataset.desttema] = c.checked; renderMapPage(); });   // carregadores/estacionamento perto do destino
-  side.querySelectorAll('[data-destcid]').forEach(b => b.onclick = () => { S.dest.cidade = b.dataset.destcid; renderSide(); });   // sugestões de outra cidade
+  side.querySelectorAll('[data-destcid]').forEach(b => b.onclick = () => { S.dest.cidade = b.dataset.destcid; if (S.vehOn) { S.vehOn = false; S.veh = null; renderMapPage(); } else renderSide(); });   // sugestões de outra cidade
   if (fd) fd.onsubmit = e => { e.preventDefault(); procurarDestino(fd.o.value, fd.q.value); };
   const ps = side.querySelector('[data-pregsel]');
   if (ps) ps.onchange = () => { S.perto.region = ps.value; S.perto.res = null; if (GT.real) { renderMapPage(); GTMap.fit(); } else act['loc-yes'](); };

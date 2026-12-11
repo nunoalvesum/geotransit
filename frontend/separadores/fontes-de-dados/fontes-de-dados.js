@@ -1,9 +1,12 @@
 /* GeoTransit · UC04 · Ligar uma fonte de dados (assistente) e lista de fontes ligadas.
-   Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html. */
+   Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
+   4SRS: UC04 {0a.4.1.i} {0a.4.2.i}. */
 // ======================= UC04 · Fontes de dados =======================
+// O Pentágono Urbano liga (ou desliga) uma fonte de dados de uma rede, um gateway ou o MAP, e testa a ligação com uma amostra antes de a ativar.
 const AUTHS = GT.real ? D.authorities.map(a => ({ id: a.id, name: a.name })) : [...D.authorities.map(a => ({ id: a.id, name: a.name })), { id: 'barcelos', name: 'Município de Barcelos' }, { id: 'famalicao', name: 'Município de Famalicão' }, { id: 'guimaraes', name: 'Município de Guimarães' }, { id: 'viana', name: 'Município de Viana do Castelo' }];
 const authLabel = id => (AUTHS.find(a => a.id === id) || { name: authName(id) }).name;
 function steps(cur) { return modelo('fontes-de-dados/steps-1', { cur }); }
+// UC04 · {0a.4.1.i} gestão de fontes (ligar e desligar; serviço {0a.4.1.c}) e {0a.4.2.i} teste de ligação (serviço {0a.4.2.c}).
 async function renderFontes() {
   const W = S.wiz; const list = await gestao.fornecimentos(); const pg = $('#pageapp');
   const err = W.test && !W.test.ok ? W.test : null;

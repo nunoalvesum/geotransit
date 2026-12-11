@@ -10,7 +10,7 @@
 //   map.temas.validado   -> conjunto_versao, ponto_tema               ({0a.1.4.d} "dados de temas do MAP", FUN-05)
 //   map.estado           -> fornecimento (estado, ultimo_erro, validade_horarios_ate)
 //                           {0a.4.1.d} "dados de fontes e fornecimentos" (estado, ultimo erro; UC05, FUN-11; alimenta {0a.5.1} e {0a.5.2})
-//   map.tempo-real       -> veiculo_posicao                           ({0a.2.1.d} "dados de posicoes dos veiculos", FUN-09, INT-06)
+//   map.tempo-real.validado -> veiculo_posicao                           ({0a.2.1.d} "dados de posicoes dos veiculos", FUN-09, INT-06)
 //
 // Versoes (DC6 / FUN-11): cada importacao nova cria uma versao nova e so no fim passa a ativa, tudo numa transacao.
 // Se algo falhar, a versao anterior continua ativa e nada fica a meio. As versoes antigas ficam guardadas (historico).
@@ -207,6 +207,7 @@ public class MapGravar {
         String aut = m.path("autoridade").asText(), rec = m.path("recurso").asText(), dataMsg = m.path("data").asText();
         String dm = dia(dataMsg);
         byte[] zip = Base64.getDecoder().decode(m.path("zipBase64").asText());
+        temTarifa(c);                 // antes da transacao: criar tabelas no MySQL fecha a transacao que estiver aberta
         c.setAutoCommit(false);
         try {
             long aid = autoridade(c, aut);
@@ -269,7 +270,7 @@ public class MapGravar {
                     }
                     if (!refeita) {
                         // mensagens antigas (de antes de a validacao dar regioes) gravaram os horarios sem regioes: completa-se agora, se a mensagem as trouxer
-                        String extra = completaRegioes(c, vv, m, rec);
+                        String extra = completaRegioes(c, vv, m, rec) + completaTarifas(c, vv, zip, rec);
                         log("horarios " + aut + " | " + rec + ": ja estava gravado" + extra);
                         c.commit(); return;
                     }
@@ -314,7 +315,9 @@ public class MapGravar {
             // ---- paragens
             Map<String, String> paragemFinal = new HashMap<>();       // stop_id do GTFS -> id_externo gravado
             int nPar = 0;
-            try (Lote l = new Lote(c, "INSERT INTO paragem(versao_id, id_externo, nome, posicao) VALUES (?, ?, ?, " + GEO + ")")) {
+            final boolean tz = temTarifa(c);      // zona tarifaria da paragem (db/06_tarifas.sql)
+            try (Lote l = new Lote(c, tz ? "INSERT INTO paragem(versao_id, id_externo, nome, zona, posicao) VALUES (?, ?, ?, ?, " + GEO + ")"
+                                         : "INSERT INTO paragem(versao_id, id_externo, nome, posicao) VALUES (?, ?, ?, " + GEO + ")")) {
                 List<Fx> todas = new ArrayList<>();
                 percorre(zip, "stops.txt", todas::add);
                 for (Fx f : todas) {
@@ -328,7 +331,9 @@ public class MapGravar {
                     }
                     paragemFinal.put(id, fin);
                     String nome = f.g("stop_name");
-                    l.add(vid, cut(fin, 64), cut(nome.isEmpty() ? id : nome, 200), "POINT(" + lon + " " + lat + ")");
+                    String zona = f.g("zone_id");
+                    if (tz) l.add(vid, cut(fin, 64), cut(nome.isEmpty() ? id : nome, 200), zona.isEmpty() ? null : cut(zona, 32), "POINT(" + lon + " " + lat + ")");
+                    else l.add(vid, cut(fin, 64), cut(nome.isEmpty() ? id : nome, 200), "POINT(" + lon + " " + lat + ")");
                     nPar++;
                 }
             }
@@ -463,6 +468,8 @@ public class MapGravar {
                     }
                 }
             }
+            // ---- tarifas (preco do bilhete), se o GTFS as tiver
+            String nTar = tarifas(c, vid, zip, pre);
             // ---- validade (FUN-11): fica a mais proxima das redes juntas; o painel e que compara com os 15 dias (regra 5.3)
             String val = data(m.path("validadeAte").asText());
             if (val != null && validadeAnt != null && validadeAnt.compareTo(val) < 0) val = validadeAnt;
@@ -477,7 +484,7 @@ public class MapGravar {
                 + (tt ? tracados.size() + " tracados, " : "")
                 + nVia + " viagens, " + hs[0] + " horarios" + (hs[1] > 0 ? " (" + hs[1] + " saltados)" : "")
                 + ", regioes: " + nPR + " paragens e " + nRR + " rotas" + (semRegiao > 0 ? " (" + semRegiao + " com regiao desconhecida)" : "")
-                + (viagSemRota > 0 ? ", " + viagSemRota + " viagens sem rota" : "") + "  [" + (System.currentTimeMillis() - t0) / 1000 + " s]");
+                + (viagSemRota > 0 ? ", " + viagSemRota + " viagens sem rota" : "") + nTar + "  [" + (System.currentTimeMillis() - t0) / 1000 + " s]");
         } catch (Exception e) { c.rollback(); throw e; }
     }
     /** Versao ja gravada sem regioes: junta as regioes de paragens e rotas que a mensagem traz (so se a versao ainda nao tem nenhuma). */
@@ -523,6 +530,67 @@ public class MapGravar {
         return temTracado;
     }
     static int b(String s) { return s.equals("1") ? 1 : 0; }
+
+    // a base tem as tarifas (db/06_tarifas.sql)? Se faltarem, criam-se aqui (as mesmas instrucoes do ficheiro).
+    static Boolean temTarifa = null;
+    static boolean temTarifa(Connection c) throws SQLException {
+        if (temTarifa != null) return temTarifa;
+        try {
+            x(c, "CREATE TABLE IF NOT EXISTS tarifa (versao_id BIGINT UNSIGNED NOT NULL, tarifa_id VARCHAR(64) NOT NULL, preco DECIMAL(7,2) NOT NULL, "
+                + "moeda CHAR(3) NOT NULL DEFAULT 'EUR', PRIMARY KEY (versao_id, tarifa_id), "
+                + "CONSTRAINT fk_tarifa_versao FOREIGN KEY (versao_id) REFERENCES conjunto_versao (id) ON DELETE CASCADE) ENGINE=InnoDB");
+            x(c, "CREATE TABLE IF NOT EXISTS tarifa_regra (versao_id BIGINT UNSIGNED NOT NULL, tarifa_id VARCHAR(64) NOT NULL, rota VARCHAR(64) NOT NULL DEFAULT '', "
+                + "origem VARCHAR(32) NOT NULL DEFAULT '', destino VARCHAR(32) NOT NULL DEFAULT '', contem VARCHAR(32) NOT NULL DEFAULT '', "
+                + "PRIMARY KEY (versao_id, tarifa_id, rota, origem, destino, contem), "
+                + "CONSTRAINT fk_tarifa_regra_versao FOREIGN KEY (versao_id) REFERENCES conjunto_versao (id) ON DELETE CASCADE) ENGINE=InnoDB");
+            if (n1(c, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'paragem' AND column_name = 'zona'") == 0)
+                x(c, "ALTER TABLE paragem ADD COLUMN zona VARCHAR(32) NULL AFTER nome");
+            temTarifa = true;
+        } catch (SQLException e) { log("  aviso: sem tabelas de tarifas (" + e.getMessage() + "); grava-se o resto"); temTarifa = false; }
+        return temTarifa;
+    }
+    /** Tarifas do GTFS (fare_attributes.txt e fare_rules.txt) da versao. Devolve o resumo para o registo. */
+    static String tarifas(Connection c, long vid, byte[] zip, String pre) throws Exception {
+        if (!temTarifa(c)) return "";
+        long[] n = { 0, 0 };
+        try (Lote l = new Lote(c, "INSERT IGNORE INTO tarifa(versao_id, tarifa_id, preco, moeda) VALUES (?, ?, ?, ?)")) {
+            percorre(zip, "fare_attributes.txt", f -> {
+                Double v = num(f.g("price"));
+                if (f.g("fare_id").isEmpty() || v == null) return;
+                try { l.add(vid, cut(f.g("fare_id"), 64), v, f.g("currency_type").isEmpty() ? "EUR" : cut(f.g("currency_type"), 3)); n[0]++; }
+                catch (SQLException e) { throw new RuntimeException(e); }
+            });
+        }
+        try (Lote l = new Lote(c, "INSERT IGNORE INTO tarifa_regra(versao_id, tarifa_id, rota, origem, destino, contem) VALUES (?, ?, ?, ?, ?, ?)")) {
+            percorre(zip, "fare_rules.txt", f -> {
+                if (f.g("fare_id").isEmpty()) return;
+                String r = f.g("route_id");
+                try { l.add(vid, cut(f.g("fare_id"), 64), r.isEmpty() ? "" : cut(pre + r, 64), cut(f.g("origin_id"), 32), cut(f.g("destination_id"), 32), cut(f.g("contains_id"), 32)); n[1]++; }
+                catch (SQLException e) { throw new RuntimeException(e); }
+            });
+        }
+        return n[0] == 0 ? "" : ", tarifas: " + n[0] + " (" + n[1] + " regras)";
+    }
+    /** Versao ja gravada antes de haver tarifas: junta as zonas das paragens e as tarifas que a mensagem traz. */
+    static String completaTarifas(Connection c, long vid, byte[] zip, String rec) throws Exception {
+        if (!temTarifa(c) || !VERIFICADOS.add("t|" + vid + "|" + rec + "|" + zip.length)) return "";
+        final String pre0 = "n" + sha1(rec).substring(0, 6) + ":";
+        Map<String, Long> semZona = mapa(c, "SELECT id, id_externo FROM paragem WHERE versao_id = ? AND zona IS NULL", vid);
+        long[] z = { 0 };
+        if (!semZona.isEmpty()) try (Lote l = new Lote(c, "UPDATE paragem SET zona = ? WHERE id = ?")) {
+            percorre(zip, "stops.txt", f -> {
+                String zo = f.g("zone_id"); if (zo.isEmpty()) return;
+                Long id = semZona.get(pre0 + f.g("stop_id")); if (id == null) id = semZona.get(f.g("stop_id"));
+                if (id == null) return;
+                try { l.add(cut(zo, 32), id); z[0]++; } catch (SQLException e) { throw new RuntimeException(e); }
+            });
+        }
+        long antes = n1(c, "SELECT COUNT(*) FROM tarifa_regra WHERE versao_id = ?", vid);
+        String t = tarifas(c, vid, zip, "");
+        long depois = n1(c, "SELECT COUNT(*) FROM tarifa_regra WHERE versao_id = ?", vid);
+        if (z[0] == 0 && depois == antes && t.isEmpty()) return "";
+        return " (juntei as tarifas: " + z[0] + " zonas de paragens" + (depois > antes ? ", " + (depois - antes) + " regras novas" : "") + ")";
+    }
 
     // ------------------------------------------------------------------ temas  ({0a.1.4.d}; FUN-05)
     static void tema(Connection c, JsonNode m) throws Exception {
@@ -843,28 +911,35 @@ public class MapGravar {
 
     public static void main(String[] a) throws Exception { System.exit(executar(a)); }
 
+    static List<Fonte> fontesRT; static boolean canalRT = false;   // modo "so-tempo-real" (rota "tempo-real" do Camel)
     /** Corre o passo "gravar" (usado por main e pela rota do Camel em Ingestao.java). Devolve 0 se correu bem, 1 se houve erros. */
     static int executar(String[] a) throws Exception {
-        boolean umaVez = Arrays.asList(a).contains("uma-vez"), doInicio = Arrays.asList(a).contains("do-inicio");
+        boolean soTempoReal = Arrays.asList(a).contains("so-tempo-real");                 // rota "tempo-real" do Camel: so o tempo real e o estado dos fornecimentos
+        boolean umaVez = Arrays.asList(a).contains("uma-vez") || soTempoReal, doInicio = Arrays.asList(a).contains("do-inicio");
         String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
         if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";
         String user = System.getenv().getOrDefault("DB_USER", "root"), pass = System.getenv().getOrDefault("DB_PASS", "geotransit");
         ObjectMapper om = new ObjectMapper(JsonFactory.builder().streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build());
 
         // a ordem importa: as regioes primeiro (os horarios apontam para elas)
-        List<Fonte> fontes = List.of(
+        List<Fonte> fontes;
+        if (soTempoReal) {                   // os leitores ficam abertos entre passagens (continuam de onde ficaram)
+            if (fontesRT == null) { fontesRT = List.of(new Fonte("map.estado", MapGravar::estado, false), new Fonte("map.tempo-real.validado", MapGravar::tempoReal, true)); for (Fonte f : fontesRT) f.abre(false); }
+            fontes = fontesRT;
+            if (!canalRT) { Canal.abrir(); canalRT = true; }
+        } else fontes = List.of(
             new Fonte("map.regioes.validado", MapGravar::regioes, false),
             new Fonte("map.gtfs.validado", MapGravar::horarios, false),
             new Fonte("map.temas.validado", MapGravar::tema, false),
             new Fonte("map.estado", MapGravar::estado, false),
-            new Fonte("map.tempo-real", MapGravar::tempoReal, true));
+            new Fonte("map.tempo-real.validado", MapGravar::tempoReal, true));
 
-        Canal.abrir();                       // o Kafka e lido pelo Camel (Canal)
+        if (!soTempoReal) Canal.abrir();     // o Kafka e lido pelo Camel (Canal)
         try (Connection c = DriverManager.getConnection(url, user, pass)) {
-            log("ligado a " + url.split("\\?")[0]);
+            if (!soTempoReal) log("ligado a " + url.split("\\?")[0]);
             preparar(c);
             c.setAutoCommit(false); c.commit();
-            for (Fonte f : fontes) f.abre(doInicio);
+            if (!soTempoReal) for (Fonte f : fontes) f.abre(doInicio);
             int vazios = 0;
             while (true) {
                 boolean algo = false;
@@ -874,9 +949,10 @@ public class MapGravar {
                 else if (!umaVez) Thread.sleep(1500);
             }
             boolean erro = fontes.stream().anyMatch(f -> f.falhou);
-            boolean bdMal = umaVez && verificaBD(c);
-            log(erro ? "Terminou COM ERROS (ver acima)." : bdMal ? "Terminou: a BD tem problemas (ver acima)." : "Fim.");
+            boolean bdMal = umaVez && !soTempoReal && verificaBD(c);
+            if (!soTempoReal) log(erro ? "Terminou COM ERROS (ver acima)." : bdMal ? "Terminou: a BD tem problemas (ver acima)." : "Fim.");
+            else for (Fonte f : fontes) f.falhou = false;
             return (erro || bdMal) ? 1 : 0;
-        } finally { Canal.fechar(); }
+        } finally { if (!soTempoReal) Canal.fechar(); }
     }
 }

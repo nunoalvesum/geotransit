@@ -1,12 +1,15 @@
 /* GeoTransit · UC05 · Acompanhar os fornecimentos (estado, erros, teste da vigilância).
-   Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html. */
+   Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html.
+   4SRS: UC05 {0a.5.1.i}. */
 // ======================= UC05 · Fornecimentos =======================
+// O Pentágono Urbano vê, por autoridade, o estado de cada fornecimento, a data da última atualização e os erros.
 const ST = {
   'a atualizar': modelo('fornecimentos/ST-1'),
   'desatualizado': modelo('fornecimentos/ST-2'),
   'sem ligação': modelo('fornecimentos/ST-3'),
   'desligado': modelo('fornecimentos/ST-4'),
 };
+// UC05 · {0a.5.1.i} painel de fornecimentos (estado e erro; serviço {0a.5.1.c}).
 async function renderFornecimentos() {
   const U = S.sup; const all = await gestao.fornecimentos();
   const list = U.filter === 'todas' ? all : all.filter(s => s.authority === U.filter);

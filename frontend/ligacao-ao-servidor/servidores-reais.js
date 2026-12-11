@@ -3,7 +3,8 @@
    Este ficheiro só é usado quando a interface é aberta pelo servidor (http://localhost:8080): o servidor põe no
    index.html os dados de arranque (window.GT_INICIO) e troca os dados fictícios por este ficheiro.
    Os dados vêm da base MySQL que a ingestão preenche. O que a base não tem (traçado das linhas, licenças, Viana do
-   Castelo, posições observadas) aparece como "sem dados"; não se inventa nada aqui. */
+   Castelo, posições observadas) aparece como "sem dados"; não se inventa nada aqui.
+   Objetos de controlo do 4SRS: UC01 {0a.1.1.c} {0a.1.2.c} {0a.1.4.c} · UC02 {0a.2.1.c} · UC03 {0a.3.1.c} {0a.3.2.c} · UC04 {0a.4.1.c} {0a.4.2.c} · UC05 {0a.5.1.c} · UC06 {0a.6.1.c} {0a.6.2.c}. */
 (function () {
   const INI = window.GT_INICIO;
   const API = 'api/';
@@ -131,6 +132,11 @@
     return ({ 'domingos,sabados': 'Só ao fim de semana', 'sabados': 'Só aos sábados', 'domingos': 'Só aos domingos', 'uteis': 'Só em dias úteis',
       'sabados,uteis': 'Só em dias úteis e sábados', 'domingos,uteis': 'Só em dias úteis e domingos' })[k] || 'Não circula neste dia';
   }
+  // a linha passa a ser desenhada no sentido da viagem escolhida (a entrada e a saída ficam em cima dela)
+  function usarSentido(opc) {
+    const rt = opc && opc.route, pa = opc && opc.path; if (!rt || !pa || !pa.geo || pa.geo.length < 2) return;
+    rt.geo = pa.geo; rt.stops = pa.stops.filter(id => stopsById[id]); rt.xy = rt.geo.map(g => toXY(g[0], g[1])); rt.pts = octilinear(rt.xy); rt.svg = caminho(rt.pts); rt.esq = {};
+  }
   const consulta = {
     async regiao(regionId) {             // UC01 passo 2
       const G = RG(regionId);
@@ -148,7 +154,8 @@
         note: r.headsign === 'Não circula neste dia' ? soOutrosDias(r.outrosDias) : null }));
       let notice = null;
       if (d.semServico) notice = `Nenhuma linha desta paragem tem horários válidos para ${d.date.split('-').reverse().join('-')}.` + (d.validade ? ` Os horários publicados no MAP são válidos até ${d.validade}.` : '');
-      return { stop: stopsById[stopId], rows, day, notice };
+      const buses = (d.buses || []).filter(b => routesById[b.route]).map(b => Object.assign({}, b, { xy: toXY(b.geo[0], b.geo[1]), dir: 0, updated: b.updated ? new Date(b.updated) : null }));   // UC02: os autocarros mais próximos a chegar, por linha
+      return { stop: stopsById[stopId], rows, day, notice, buses };
     },
     async destino(qq, region) {          // UC01 A1 / A2
       const d = await get('consulta/destino', { q: qq, regiao: region });
@@ -164,20 +171,27 @@
     async lugar(qq, region) { const d = await get('consulta/lugar', { q: qq, regiao: region }); if (d.notFound) return null; if (d.place.region) await loadRegion(d.place.region); return withXY(d.place); },
     async morada(geo) { const d = await get('consulta/morada', { lat: geo[0].toFixed(6), lng: geo[1].toFixed(6) }); return withXY(d.place); },
     async rota(origem, qq, region) {     // melhor linha direta da origem ao destino: entrar, sair e a pé
-      const d = await get('consulta/perto', { lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region });
+      const d = await get('consulta/perto', { lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region, hoje: 1 });
       if (d.notFound || d.none) return null;
       if (d.place.region) await loadRegion(d.place.region);
-      return { route: routesById[d.route], headsign: d.headsign, stop: addStop(d.stop, origem.region), destStop: addStop(d.destStop, d.place.region), meters: d.meters, next: d.next, arrive: d.arrive, destMeters: d.destMeters };
+      const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, arrive: o.arrive, destMeters: o.destMeters, path: o.path, walkIn: o.walkIn, walkOut: o.walkOut, walkInSecs: o.walkInSecs, walkOutSecs: o.walkOutSecs, busSecs: o.busSecs, fare: o.fare });
+      const melhor = opc(d); melhor.outras = (d.outras || []).map(o => { addRoute(o.info); return opc(o); }); 
+      usarSentido(melhor);
+      return melhor;
     },
+    usarSentido,
     async pertoDeMim(me, qq, region) {   // UC03 passo 4 (+A2)
       if (!me) return { notFound: true };
       const [lat, lng] = toLL(me[0], me[1]);
-      const d = await get('consulta/perto', { lat: lat.toFixed(6), lng: lng.toFixed(6), q: qq, regiao: region });
+      const d = await get('consulta/perto', { lat: lat.toFixed(6), lng: lng.toFixed(6), q: qq, regiao: region, hoje: 1 });   // a mesma regra do Destino: só viagens de hoje e só se compensar face a ir a pé (medido pelas ruas)
       if (d.notFound) return { notFound: true };
       await loadRegion(region);
       const place = withXY(d.place);
       if (d.none) return { place, none: true, routes: (d.routes || []).map(r => addRoute(r)) };
-      return { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, region), meters: d.meters, next: d.next };
+      const res = { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, d.place.region || region), meters: d.meters, next: d.next,
+        arrive: d.arrive, destMeters: d.destMeters, path: d.path, walkIn: d.walkIn, walkOut: d.walkOut, walkInSecs: d.walkInSecs, walkOutSecs: d.walkOutSecs, busSecs: d.busSecs, fare: d.fare };
+      usarSentido(res);   // a linha é desenhada no sentido em que se viaja
+      return res;
     },
     async veiculos(routeIds) {           // UC02: o servidor calcula as posições planeadas e junta as observadas
       const key = routeIds.join(',');
@@ -215,7 +229,24 @@
   };
 
   // UC03 passo 3: localização do dispositivo (só para esta consulta; não é guardada nem enviada a mais nada)
-  function localizar() {
+  // Pede sempre autorização antes de usar a localização (cada vez, não só a primeira): Permitir / Agora não.
+  function pedirAutorizacao() {
+    return new Promise(resolve => {
+      const ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(27,32,38,.45);z-index:100000;display:flex;align-items:center;justify-content:center;font-family:Barlow,sans-serif';
+      ov.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="gt-loc-t" style="background:#fffefb;border:2px solid #1b2026;max-width:360px;width:calc(100% - 32px);padding:20px 22px;box-shadow:0 8px 28px rgba(0,0,0,.3)">'
+        + '<h2 id="gt-loc-t" style="margin:0 0 8px;font-size:18px;color:#1b2026">Usar a sua localização?</h2>'
+        + '<p style="margin:0 0 16px;font-size:14px;line-height:1.4;color:#1b2026">O GeoTransit quer usar a localização do seu dispositivo só para esta consulta. Não é guardada nem enviada a mais ninguém.</p>'
+        + '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-n style="padding:9px 16px;border:2px solid #1b2026;background:#fffefb;color:#1b2026;font:600 14px Barlow,sans-serif;cursor:pointer">Agora não</button>'
+        + '<button type="button" data-s style="padding:9px 16px;border:2px solid #1b2026;background:#1b2026;color:#fffefb;font:600 14px Barlow,sans-serif;cursor:pointer">Permitir</button></div></div>';
+      const fim = ok => { document.removeEventListener('keydown', tecla, true); ov.remove(); resolve(ok); };
+      const tecla = e => { if (e.key === 'Escape') { e.preventDefault(); fim(false); } };
+      ov.querySelector('[data-s]').onclick = () => fim(true); ov.querySelector('[data-n]').onclick = () => fim(false);
+      document.addEventListener('keydown', tecla, true); document.body.appendChild(ov); ov.querySelector('[data-s]').focus();
+    });
+  }
+  async function localizar() {
+    if (!(await pedirAutorizacao())) return null;
     return new Promise(resolve => {
       if (!navigator.geolocation) return resolve(null);
       navigator.geolocation.getCurrentPosition(p => {

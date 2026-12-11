@@ -14,7 +14,7 @@ async function renderFornecimentos() {
   const sel = all.find(s => s.id === U.sel);
   let main = modelo('fornecimentos/main-1', { U, count, list });
   let aside;
-  if (!sel) aside = modelo('fornecimentos/renderFornecimentos-1', { all }) + modelo('fornecimentos/avisos', { A: S.avisos });
+  if (!sel) aside = modelo('fornecimentos/renderFornecimentos-1', { list }) + modelo('fornecimentos/avisos', { A: S.avisos });
   else {
     const e = sel.lastError;
     aside = modelo('fornecimentos/renderFornecimentos-2', { U, e, sel });

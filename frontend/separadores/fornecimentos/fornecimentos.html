@@ -24,7 +24,7 @@
 <!-- /@@ -->
 
 <!-- @@ fornecimentos/renderFornecimentos-1 -->
-<h2 class="lbl">Fornecimentos com problemas</h2><p style="margin:0">Filtre pela autoridade e escolha um fornecimento na tabela para ver o último erro.</p>${all.filter(s => s.state !== 'a atualizar' || s.lastError).map(s => `<button class="btn light" data-pick="${s.id}">${esc(s.kind)} · ${esc(s.authorityName)} · ${esc(s.state)}</button>`).join('')}
+<h2 class="lbl">Fornecimentos com problemas</h2><p style="margin:0">Filtre pela autoridade e escolha um fornecimento na tabela para ver o último erro.</p>${list.filter(s => s.state !== 'a atualizar' || s.lastError).map(s => `<button class="btn light" data-pick="${s.id}">${esc(s.kind)} · ${esc(s.authorityName)} · ${esc(s.state)}</button>`).join('')}
 <!-- /@@ -->
 
 <!-- @@ fornecimentos/renderFornecimentos-2 -->

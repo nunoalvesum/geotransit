@@ -106,22 +106,3 @@ const GTPush = (() => {
 
   return { TIPOS, ehIOS, instalada, suportado, obterInfo, ativar, desativar, guardarPrefs, teste, estado, endpoint, sincronizar };
 })();
-
-/* Cartão «Ativar avisos», mostrado uma vez por aparelho: só na app instalada, com permissão por decidir,
-   sem subscrição e sem «Agora não» guardado. */
-(async function cartaoAvisos() {
-  if (!GTPush.suportado() || !GTPush.instalada() || Notification.permission !== 'default' || localStorage.getItem('gt-push-agora-nao')) return;
-  const e = await GTPush.estado();
-  if (!e.servidor || e.subscrito) return;
-  const c = document.createElement('div');
-  c.className = 'avisocard'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-labelledby', 'avisocard-t');
-  c.innerHTML = `<b id="avisocard-t">Quer receber avisos?</b><span>Avisamos neste aparelho quando um fornecimento de dados pára ou os horários estão a acabar.</span>
-    <div class="row"><button class="btn light" data-av="nao">Agora não</button><button class="btn" data-av="sim" data-haptic>Ativar avisos</button></div>`;
-  document.body.appendChild(c);
-  c.querySelector('[data-av="nao"]').onclick = () => { localStorage.setItem('gt-push-agora-nao', '1'); c.remove(); };
-  c.querySelector('[data-av="sim"]').onclick = async () => {
-    const r = await GTPush.ativar(e.chave);   // primeiro await do clique: o pedido de permissão
-    c.remove();
-    toast({ ok: 'Avisos ligados neste aparelho.', denied: 'Sem autorização, não podemos enviar avisos.', 'no-key': 'Os avisos estão desligados neste servidor.' }[r] || 'Não foi possível ligar os avisos. Tente outra vez em Fornecimentos.');
-  };
-})();

@@ -25,7 +25,7 @@ const S = {
 $('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.page); });
 $('#home').addEventListener('click', () => { resetMap(); go('mapa'); });
 $('#lang').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.lang = b.dataset.lang; document.documentElement.lang = S.lang === 'en' ? 'en' : 'pt-PT'; window.GTi18n && GTi18n.set(S.lang); renderAll(); });
-function go(p) { S.page = p; renderAll(); window.scrollTo(0, 0); }
+function go(p) { S.page = p; renderAll(); window.scrollTo(0, 0); ['#pageapp', '#side'].forEach(s => { const el = $(s); if (el) el.scrollTop = 0; }); }
 function resetMap() { Object.assign(S, { view: 'pentagon', region: null, regionData: null, mode: 'regiao', stop: null, vehOn: false, veh: null, selRoute: null }); S.themes = { paragens: false, carregadores: false, estacionamento: false }; $('#stage').classList.add('pentagon'); $('#stage').classList.remove('zooming'); $('#pent').style.transform = ''; fitPentagon(); pentBackground(); }
 
 const T = {

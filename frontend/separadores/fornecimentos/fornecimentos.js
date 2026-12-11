@@ -39,6 +39,7 @@ function ligarAvisos(pg) {
   const A = S.avisos; if (!A) return;
   const b = pg.querySelector('[data-av="ativar"]');
   if (b) b.onclick = async () => {
+    b.disabled = true; b.textContent = 'A ligar avisos…';   // mudança síncrona: não conta como await
     const r = await GTPush.ativar(A.chave);   // tem de ser o primeiro await do clique (iPhone)
     atualizarAvisos({ ok: { ok: true, t: 'Avisos ligados. Pode experimentar com «Enviar aviso de teste».' }, denied: { ok: false, t: 'Sem a sua autorização não podemos enviar avisos.' }, 'no-key': { ok: false, t: 'Os avisos estão desligados neste servidor.' }, 'no-sw': { ok: false, t: 'A app ainda está a preparar-se. Tente daqui a uns segundos.' } }[r] || { ok: false, t: 'Não foi possível ligar os avisos. Tente outra vez.' });
   };

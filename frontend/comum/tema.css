@@ -100,6 +100,21 @@ details.faq{border-top:1px solid var(--rule)}
 .tablebox tr.click:hover td{background:#f9f9fb}
 .tablebox tr.sel td{background:var(--accent-tint)}
 
+/* UC05: explicações dos termos */
+.sub{margin:8px 0 0;max-width:62ch;color:var(--muted);font-size:16px;line-height:1.45}
+.sub b{color:var(--ink);font-weight:600}
+.statdesc{display:block;margin-top:4px;color:var(--muted);font-size:13px;line-height:1.35}
+.kinddesc{font-size:12px}
+.glossario{background:#fff;border-radius:var(--r-l);box-shadow:var(--sombra);padding:4px 18px}
+.glossario summary{cursor:pointer;padding:14px 0;font-weight:600;color:var(--accent);list-style:none}
+.glossario summary::-webkit-details-marker{display:none}
+.glossario summary::after{content:" ›";display:inline-block;transition:transform .2s}
+.glossario[open] summary::after{transform:rotate(90deg)}
+.glossario dl{margin:0 0 14px;display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:10px 16px}
+.glossario dt{font-weight:600}
+.glossario dd{margin:0;color:var(--muted)}
+@media (max-width:760px){.glossario dl{grid-template-columns:1fr;gap:2px}.glossario dd{margin-bottom:10px}}
+
 /* Fontes de dados: passos do assistente */
 .steps{border:0!important;border-radius:var(--r-m);background:var(--fill);padding:3px;gap:3px;font-family:var(--body);font-weight:600}
 .steps li{border:0!important;border-radius:11px;background:transparent;color:var(--muted)}
@@ -111,6 +126,12 @@ details.faq{border-top:1px solid var(--rule)}
 .pent .dot{border-color:var(--ink)}
 .regdot{border-color:var(--accent)}
 .rowbtn:hover .regdot{background:var(--accent)}
+
+/* navegação: «Mapa» e «Ajuda» são para todos; depois de um traço, a gestão do Pentágono Urbano (Fontes de dados, Fornecimentos) */
+#nav button.gestao{position:relative}
+#nav button[data-page=fontes]::before{content:"";position:absolute;left:-2px;top:22%;bottom:22%;width:1px;background:rgba(60,60,67,.25)}
+#nav button[data-page=fontes]{margin-left:8px}
+@media (max-width:760px){#nav button[data-page=fontes]{margin-left:0}#nav button[data-page=fontes]::before{left:-1px}}
 
 /* ===================== COMPUTADOR E TABLET ===================== */
 @media (min-width:761px){
@@ -126,6 +147,8 @@ details.faq{border-top:1px solid var(--rule)}
   .sidetoggle{right:288px}
   .page main,.page aside{flex:1 1 100%;max-width:none}
   #pageapp .page{padding-top:124px}   /* aqui o logótipo e os separadores ocupam duas linhas */
+  .stats{grid-template-columns:1fr 1fr}
+  .tablebox table{min-width:0}
 }
 
 /* ===================== TELEMÓVEL ===================== */

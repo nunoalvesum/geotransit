@@ -21,6 +21,7 @@ async function renderFornecimentos() {
   }
   $('#pageapp').innerHTML = modelo('fornecimentos/renderFornecimentos-3', { aside, main });
   const pg = $('#pageapp');
+  const gl = pg.querySelector('.glossario'); if (gl) gl.ontoggle = () => { U.gloss = gl.open; };
   $('#supfilter').onchange = e => { U.filter = e.target.value; renderFornecimentos(); };
   pg.querySelectorAll('[data-sup]').forEach(tr => { tr.onclick = () => { U.sel = tr.dataset.sup; U.retest = null; renderFornecimentos(); }; tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick(); }; });
   pg.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { U.sel = b.dataset.pick || null; U.retest = null; renderFornecimentos(); });

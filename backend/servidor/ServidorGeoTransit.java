@@ -1039,7 +1039,7 @@ public class ServidorGeoTransit {
                 .header("TTL", String.valueOf(ttl)).header("Urgency", urgencia).header("Content-Encoding", "aes128gcm").header("Content-Type", "application/octet-stream")
                 .header("Authorization", "vapid t=" + jwt(aud, System.currentTimeMillis() / 1000) + ", k=" + publicaB64)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(cifrar(payload.getBytes(StandardCharsets.UTF_8), de64(p256dh), de64(auth))));
-            if (topico != null && !topico.isEmpty()) rb.header("Topic", topico);
+            // sem cabeçalho Topic: a Apple recusa-o (400 BadWebPushTopic); o aviso antigo é substituído pela «tag» da notificação
             HttpResponse<String> r = HTTP.send(rb.build(), HttpResponse.BodyHandlers.ofString());
             String m = r.body() == null ? "" : r.body().replaceAll("(?s).*\"reason\"\\s*:\\s*\"([^\"]{1,60})\".*", "$1");
             ULTIMO_MOTIVO.set(m.length() <= 60 ? m : "");
@@ -1146,7 +1146,7 @@ public class ServidorGeoTransit {
             if (l.isEmpty()) throw new Recusado(404, "Este aparelho não está inscrito. Ative os avisos outra vez.");
             int c = enviarCodigo(l.get(0), aviso("GeoTransit", "Os avisos estão a funcionar neste aparelho.", "/?p=fornecimentos", "teste"), 600, "high", "teste");
             // 400/403: a inscrição foi feita com outra chave (VapidPkHashMismatch) ou o aparelho já não a aceita: a app faz uma nova
-            return obj("ok", c >= 200 && c < 300, "codigo", c, "motivo", Push.ULTIMO_MOTIVO.get(), "morta", c == 400 || c == 403 || c == 404 || c == 410);
+            return obj("ok", c >= 200 && c < 300, "codigo", c, "motivo", Push.ULTIMO_MOTIVO.get(), "morta", c == 403 || c == 404 || c == 410 || (c == 400 && Set.of("VapidPkHashMismatch", "BadDeviceToken", "BadJwtToken").contains(Push.ULTIMO_MOTIVO.get())));
         }
     }
 

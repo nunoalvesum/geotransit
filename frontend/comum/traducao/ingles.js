@@ -40,6 +40,8 @@
     'Escolha uma paragem no mapa para ver os horários.': 'Choose a stop on the map to see the timetables.',
     'Ver veículos': 'Show vehicles', 'Esconder veículos': 'Hide vehicles', 'Paragem': 'Stop',
     'Dias úteis': 'Weekdays', 'Sábados': 'Saturdays', 'Domingos': 'Sundays',
+    'Autocarros mais próximos': 'Nearest buses', 'Chega': 'Arrives', 'Posição': 'Position', 'a chegar': 'arriving', 'tempo real': 'live', 'planeado': 'planned', 'simulado': 'simulated',
+    'Nenhum autocarro a circular nas linhas desta paragem agora. Mostram-se as próximas partidas.': 'No bus is running on the lines at this stop right now. The next departures are shown.',
     'Próximas partidas': 'Next departures', 'Primeiras partidas': 'First departures', 'Linha': 'Line', 'Sentido': 'Direction', 'Horas': 'Times',
     'Ambos os sentidos': 'Both directions', 'Sem mais partidas hoje': 'No more departures today',
     'Sem horários publicados: mostram-se só as paragens e o itinerário dessa linha.': 'No published timetables: only the stops and the itinerary of that line are shown.',
@@ -143,6 +145,7 @@
   };
   const R = [   // padrões com valores
     [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + a], [/^Ver outras rotas que passam no destino · (\d+)$/, (m, a) => 'See other routes that stop at the destination · ' + a],
+    [/^a (\d+) m$/, (m, a) => a + ' m away'], [/^(\d+) min · (\d+) m$/, (m, a, b) => a + ' min · ' + b + ' m'],
     [/^(\d+) m a pé$/, (m, a) => a + ' m on foot'], [/^(\d+,?\d*) km a pé$/, (m, a) => a + ' km on foot'], [/^\(chega às (.+)\)$/, (m, a) => `(arrives at ${a})`],
     [/^a (.+) da origem$/, (m, a) => a + ' from the origin'], [/^sair em (.+)$/, (m, a) => 'get off at ' + a],
     [/^Entrada: (.+)$/, (m, a) => 'Boarding: ' + a], [/^Saída: (.+)$/, (m, a) => 'Get off: ' + a],

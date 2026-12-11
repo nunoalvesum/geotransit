@@ -28,11 +28,32 @@ function sideVehicles() {
 // ======================= atualização contínua =======================
 // veículos: atualização contínua (na versão final, ligação persistente ao servidor de consulta)
 // UC02 · {0a.2.1.i}: atualização contínua das posições (serviço {0a.2.1.c}).
+// Com uma paragem aberta (e a camada "Veículos" desligada) atualiza o autocarro mais próximo, de 5 em 5 s
+// os veículos que estão no mapa: os da camada "Veículos" ou, com uma paragem aberta, os autocarros dessa paragem
+function veiculosAtuais() { return S.vehOn ? S.vehicles : (S.stop && S.stopData && S.stopData.buses) || []; }
+// com uma paragem aberta, clicar num autocarro leva o mapa até ele (e à paragem, para se ver a distância entre os dois)
+function irAoVeiculo(id) {
+  if (S.vehOn || !S.stop) return;
+  const b = ((S.stopData && S.stopData.buses) || []).find(x => x.id === id); if (!b) return;
+  const s = stopsById[S.stop];
+  GTMap.focusPontos(s ? [{ xy: [s.x, s.y], geo: s.geo }, b] : [b]);
+}
+let ultimaParagem = 0;
+async function atualizarParagem() {
+  if (Date.now() - ultimaParagem < 5000) return;
+  ultimaParagem = Date.now();
+  const id = S.stop, dia = S.day;
+  const d = await consulta.paragem(id, dia);
+  if (S.stop !== id || S.day !== dia || S.vehOn) return;           // mudou entretanto
+  S.stopData = d; if (S.veh && !(d.buses || []).some(b => b.id === S.veh)) S.veh = null;
+  GTMap.vehicles(d.buses || [], S.veh);
+}
 async function tickVehicles() {
+  if (S.page === 'mapa' && !S.vehOn && S.stop && S.day === dayType()) return atualizarParagem();
   if (!S.vehOn || S.page !== 'mapa') return;
   S.vehicles = await consulta.veiculos(filteredRouteIds());
   if (S.veh && !S.vehicles.find(v => v.id === S.veh)) S.veh = null;
   GTMap.vehicles(S.vehicles, S.veh);
 }
 let n = 0;
-setInterval(async () => { if (!S.vehOn || S.page !== 'mapa') return; await tickVehicles(); if (++n % 3 === 0) { const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);
+setInterval(async () => { if (S.page !== 'mapa' || (!S.vehOn && !S.stop)) return; await tickVehicles(); if (++n % 3 === 0) { const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);

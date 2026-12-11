@@ -64,7 +64,10 @@ function sideRegion() {
 // UC01 passo 4 (+A5)
 // UC01 · {0a.1.3.i} detalhe da rota: horários de uma paragem (serviço {0a.1.1.c}).
 async function openStop(id) { if (S.stop === id) { S.stop = null; S.stopData = null; renderMapPage(); return; }   // clicar outra vez na mesma paragem fecha-a
-  S.stop = id; S.stopData = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); }
+  S.stop = id; S.stopData = null; S.veh = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); }
+// UC02: quando chega o autocarro mais próximo e de que tipo é a posição
+function etaTexto(b) { return b.etaMin == null ? `a ${b.meters} m` : b.etaMin <= 0 ? 'a chegar' : `${b.etaMin} min · ${b.meters} m`; }
+function tipoVeiculoTexto(t) { return t === 'observado' ? 'tempo real' : t === 'simulado' ? 'simulado' : 'planeado'; }
 // sentido "origem → destino": a origem é a outra ponta do nome da linha (ex.: PONTE DE PRADO - BOM JESUS) ou, se o destino não for uma das pontas, a primeira paragem da viagem
 const semAcento = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 function sentidoTexto(row) {
@@ -79,10 +82,13 @@ function sideStop() {
   const s = stopsById[S.stop]; const d = S.stopData;
   let h = modelo('rotas/h-2', { s });
   h += modelo('rotas/sideStop-1', { s });
+  const bus = S.veh && d && d.buses ? d.buses.find(b => b.id === S.veh) : null;
+  if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus });   // UC02 passo 3-4: o autocarro escolhido
   const days = [['uteis', 'Dias úteis'], ['sabados', 'Sábados'], ['domingos', 'Domingos']];
   h += modelo('rotas/sideStop-2', { days });
   if (!d) return h + modelo('rotas/sideStop-3');
   const today = S.day === dayType();
+  if (today) h += d.buses && d.buses.length ? modelo('rotas/sideStop-10', { buses: d.buses }) : modelo('rotas/sideStop-11');   // UC02: o autocarro mais próximo (ou, sem nenhum a circular, A2: as partidas)
   h += modelo('rotas/sideStop-4', { today });
   const linhas = d.rows.slice().sort((a, b) => porNumero(a.route, b.route));   // por número de linha (2, 3, 9, 52, 98, 949)
   for (const row of linhas) {

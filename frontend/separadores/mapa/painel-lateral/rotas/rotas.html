@@ -66,6 +66,14 @@
 <p class="muted">A carregar…</p></div>
 <!-- /@@ -->
 
+<!-- @@ rotas/sideStop-10 -->
+<table class="t"><caption class="lbl" style="text-align:left;padding-bottom:6px">Autocarros mais próximos</caption><thead><tr><th>Linha</th><th>Chega</th><th style="text-align:right">Posição</th></tr></thead><tbody>${buses.map(b => `<tr data-veh="${esc(b.id)}" style="cursor:pointer"><td>${badge(routesById[b.route])}</td><td>${esc(etaTexto(b))}</td><td style="text-align:right"><span class="muted">${esc(tipoVeiculoTexto(b.type))}</span></td></tr>`).join('')}</tbody></table>
+<!-- /@@ -->
+
+<!-- @@ rotas/sideStop-11 -->
+<p class="muted">Nenhum autocarro a circular nas linhas desta paragem agora. Mostram-se as próximas partidas.</p>
+<!-- /@@ -->
+
 <!-- @@ rotas/sideStop-4 -->
 <table class="t"><caption class="lbl" style="text-align:left;padding-bottom:6px">${today ? 'Próximas partidas' : 'Primeiras partidas'}</caption><thead><tr><th style="padding-right:10px">Linha</th><th>Sentido</th><th style="text-align:right">Horas</th></tr></thead><tbody>
 <!-- /@@ -->

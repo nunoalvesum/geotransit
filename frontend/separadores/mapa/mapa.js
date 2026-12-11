@@ -105,14 +105,14 @@ function renderMapPage() {
   const o = { region: S.view === 'pentagon' && S.mode === 'regiao' ? null : G, routes: S.view === 'pentagon' && S.mode === 'regiao' ? [] : mapRoutes(), showStops: S.mode === 'regiao' && S.themes.paragens, selectedStop: S.stop,
     chargers: (S.mode === 'regiao' && S.themes.carregadores && G) ? G.chargers : (S.mode === 'destino' && S.dest.res && S.dest.res.chargers && S.dest.temas.carregadores ? S.dest.res.chargers : []),   // no destino só se se ligar o tema
     parking: (S.mode === 'regiao' && S.themes.estacionamento && G) ? G.parking : (S.mode === 'destino' && S.dest.res && S.dest.res.parking && S.dest.temas.estacionamento ? S.dest.res.parking : []),
-    vehicles: S.vehOn ? S.vehicles : [], selectedVehicle: S.veh, hideLines: S.hideLines, markers: {}, near: [],
+    vehicles: S.vehOn ? S.vehicles : S.stop && S.stopData && S.stopData.buses ? S.stopData.buses : [], selectedVehicle: S.veh, hideLines: S.hideLines, markers: {}, near: [],
     onStop: id => { if (S.vehOn) return; openStop(id); },
     onRoute: id => {                     // clicar numa linha no mapa faz o mesmo que escolhê-la na lista ao lado
       const noDestino = S.mode === 'destino' && S.dest.res && S.dest.res.routes.some(r => r.id === id);
       if (S.vehOn || !(noDestino || (S.mode === 'regiao' && regionRouteIds().includes(id)))) return;
       S.stop = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage(); if (S.selRoute) GTMap.focusRoute(S.selRoute); else if (noDestino) GTMap.focusPonto(S.dest.res.place); else GTMap.fit();
       const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(S.vehicles, S.veh); } };
+    }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(id); } };
   if (S.selRoute) o.highlight = [S.selRoute];
   if (S.mode === 'regiao' && S.minhaPos) { o.markers.me = S.minhaPos.xy; o.markers.meLabel = 'Está aqui'; }   // ◎: onde estou
   if (S.mode === 'regiao' && S.selRoute) {   // linha escolhida: os temas mostram só o que é dessa linha (também com uma paragem aberta)
@@ -144,7 +144,7 @@ function renderMapPage() {
     if (S.perto.phase === 'marking') { o.marking = true; o.onMapClick = xy => { S.perto.me = xy.map(v => Math.round(v)); S.perto.meLabel = 'Ponto de partida'; S.perto.phase = 'ready'; renderMapPage(); }; }
     const r = S.perto.res;
     if (r && r.place) o.markers.dest = r.place;
-    if (r && r.route) { o.highlight = [r.route.id]; o.markers.entry = r.stop; o.markers.walk = [S.perto.me, [r.stop.x, r.stop.y]]; }
+    if (r && r.route) { o.highlight = [r.route.id]; o.markers.entry = r.stop; o.markers.walk = [S.perto.me, [r.stop.x, r.stop.y]]; o.markers.walkGeo = r.walkIn; o.markers.walkOutGeo = r.walkOut; if (r.destStop) o.markers.exit = r.destStop; }   // a pé pelas ruas e a paragem de saída, como no Destino
     else if (r && r.none) o.highlight = r.routes.map(x => x.id);
     else o.highlight = [];
     o.routes = o.highlight.length ? o.routes.filter(id => o.highlight.includes(id)) : []; o.noContext = true;   // Perto de mim: só a linha do resultado; antes de procurar não se vê nenhuma
@@ -231,12 +231,12 @@ function bindSide() {
     S.selRoute = S.selRoute === b.dataset.selroute ? null : b.dataset.selroute; renderMapPage();
   });
   side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); if (S.mode === 'destino') { if (S.dest.origem) GTMap.focusPontos(pontosDoPercurso()); return; } if (S.selRoute) GTMap.focusRoute(S.selRoute); else GTMap.fit(); });   // no destino o zoom enquadra origem, destino, entrada e saída da linha   // a linha escolhida aparece toda, com uma animação
-  side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); });
-  side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderSide(); GTMap.vehicles(S.vehicles, S.veh); });
+  side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); });
+  side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(S.veh); });
   const act = {
     'veh-on': async () => { S.vehOn = true; S.veh = null; S.stop = null; await tickVehicles(); renderMapPage(); },   // UC02 passo 1
     'veh-off': () => { S.vehOn = false; S.veh = null; renderMapPage(); },
-    'veh-unsel': () => { S.veh = null; renderSide(); GTMap.vehicles(S.vehicles, null); },
+    'veh-unsel': () => { S.veh = null; renderSide(); GTMap.vehicles(veiculosAtuais(), null); },
     'stop-back': () => { S.stop = null; renderMapPage(); },
     'loc-yes': async () => {
       if (GT.real) {                      // UC03 passo 3 com a localização verdadeira (A1: recusada ou fora da zona -> marcar no mapa)

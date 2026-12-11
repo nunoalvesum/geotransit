@@ -18,7 +18,7 @@ function Retencao($topico, $ms) {
     if ($LASTEXITCODE -ne 0) { $script:falhas += "$topico : $(($saida | Where-Object { $_ -notmatch 'log4j' } | Select-Object -Last 1))" }
 }
 foreach ($t in "map.gtfs","map.temas","map.regioes","map.gtfs.validado","map.temas.validado","map.regioes.validado") { Retencao $t -1 }
-foreach ($t in "map.tempo-real","map.estado") { Retencao $t 86400000 }
+foreach ($t in "map.tempo-real","map.tempo-real.validado","map.estado") { Retencao $t 86400000 }
 if ($falhas.Count -eq 0) { Write-Host "Kafka: retencao aplicada (dados ficam para sempre; tempo real e estado 1 dia)." }
 else { Write-Host "Kafka: retencao FALHOU em:"; $falhas | ForEach-Object { Write-Host "  $_" } }
 

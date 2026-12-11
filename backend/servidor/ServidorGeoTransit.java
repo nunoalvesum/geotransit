@@ -559,7 +559,67 @@ public class ServidorGeoTransit {
         }
         rows.sort(Comparator.comparing(o -> c.rotas.get(Long.parseLong(((String) ((Map<?, ?>) o).get("route")).substring(1))).curto));
         Set<String> validades = new TreeSet<>(); for (long pdb : pg.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) { Versao v = c.versoes.get(c.viagens.get(pa[0]).versao); if (v.validade != null) validades.add(v.validade); }
-        return obj("stop", pg.id, "day", tipo, "date", d.toString(), "rows", rows, "semServico", !algumAtivo, "validade", String.join(", ", validades));
+        return obj("stop", pg.id, "day", tipo, "date", d.toString(), "rows", rows, "semServico", !algumAtivo, "validade", String.join(", ", validades),
+            "buses", ehHoje ? proximosVeiculos(c, pg, t) : List.of());
+    }
+
+    // UC02: por linha desta paragem, os 3 autocarros mais proximos a chegar (observado, simulado ou, sem dados dinamicos, planeado pelo horario).
+    // Com a viagem conhecida, o tempo vem do horario (mais o atraso, se o houver); sem ela, so se conta a distancia (a ~5 m/s) e nao se mostra tempo.
+    static List<Object> proximosVeiculos(Catalogo c, Paragem pg, LocalDateTime t) {
+        LocalDate d = t.toLocalDate(); int s = seg(t);
+        Map<Long, Integer> idx = new HashMap<>();                                  // viagem -> posicao desta paragem nessa viagem
+        for (long pdb : pg.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) idx.putIfAbsent(pa[0], (int) pa[1]);
+        List<Object[]> cand = new ArrayList<>();                                   // {rota, tempo estimado (s), tipo, objeto}
+        Set<Long> comDinamicos = new HashSet<>(); Set<String> comObservado = new HashSet<>();
+        // observados e simulados: so de fornecimentos a atualizar e com posicao de ha menos de 10 min (FUN-09, UC02 A1)
+        try (Connection db = ligar()) {
+            for (String[] l : q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
+                    + "vp.tipo, vp.atraso_s, DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s') FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id JOIN autoridade a ON a.id = f.autoridade_id "
+                    + "WHERE f.estado = 'a_atualizar' AND vp.atualizada_em >= NOW() - INTERVAL 10 MINUTE")) {
+                Rota r = null; for (Rota x : c.rotas.values()) if (x.aut.equals(l[0]) && x.ext.equals(l[2])) { r = x; break; }
+                if (r == null || !pg.rotas.contains(r.id)) continue;
+                double[] geo = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) }; double m = metros(geo[0], geo[1], pg.lat, pg.lng);
+                Viagem v = null; for (Viagem x : c.viagens.values()) if (x.rota == r.id && x.ext.equals(l[3])) { v = x; break; }
+                Integer eta = null; String sentido = "\u2014";
+                if (v != null) {
+                    comObservado.add(v.ext); sentido = c.destino(v);
+                    Integer i = idx.get(v.id); if (i == null || i == v.paragens.length - 1) continue;    // a viagem nao serve esta paragem (ou acaba nela)
+                    int k = -1; if (l[4] != null) for (int j = 0; j < v.paragens.length; j++) if (l[4].equals(String.valueOf(v.paragens[j]))) { k = j; break; }
+                    if (k >= 0 && i < k) continue;                                                       // ja passou por esta paragem
+                    int atraso = l[8] == null ? 0 : Integer.parseInt(l[8]);
+                    int e = v.chegada[i] - s + atraso;
+                    if (k < 0 && e < -60) continue;                                                      // sem proxima paragem: se pelo horario ja devia ter passado, ignora
+                    eta = Math.max(0, e);
+                }
+                int chave = eta != null ? eta : (int) (m / 5);
+                String prox = "\u2014"; if (l[4] != null) for (Paragem q2 : c.paragens.values()) if (q2.db.stream().anyMatch(x -> l[4].equals(String.valueOf(x)))) { prox = q2.nome; break; }
+                comDinamicos.add(r.id);
+                cand.add(new Object[] { r.id, chave, l[7], obj("route", "r" + r.id, "id", "o" + l[0] + ":" + l[1], "type", l[7], "etaMin", eta == null ? null : (int) Math.ceil(eta / 60.0),
+                    "meters", Math.round(m / 10) * 10, "headsign", sentido, "geo", geo,
+                    "delay", l[8] == null ? null : Math.round(Integer.parseInt(l[8]) / 60.0), "nextStop", prox, "updated", l[9]) });
+            }
+        } catch (SQLException e) { System.out.println("proximosVeiculos: " + e.getMessage()); }
+        // planeados: pelo horario, so nas linhas que nao tem nenhum veiculo com dados dinamicos
+        for (Viagem v : c.viagens.values()) {
+            if (!pg.rotas.contains(v.rota) || comObservado.contains(v.ext) || comDinamicos.contains(v.rota)) continue;
+            Integer i = idx.get(v.id); if (i == null) continue;
+            int n = v.paragens.length; if (i == n - 1) continue;
+            if (s < v.partida[0] || s > v.chegada[n - 1] || !c.ativo(v, d)) continue;
+            int j = 0; while (j < n - 1 && v.chegada[j + 1] <= s) j++;
+            int eta; if (i > j) eta = v.chegada[i] - s; else if (i == j && s <= v.partida[j]) eta = 0; else continue;      // ainda vai chegar a esta paragem
+            Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[j])), b = c.paragens.get(c.paragemDb.get(v.paragens[Math.min(j + 1, n - 1)]));
+            double f = 0; int dur = v.chegada[Math.min(j + 1, n - 1)] - v.partida[j];
+            if (s > v.partida[j] && dur > 0) f = Math.min(1, (s - v.partida[j]) / (double) dur);
+            double[] geo = { a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f };
+            cand.add(new Object[] { v.rota, eta, "planeado", obj("route", "r" + v.rota, "id", "v" + v.id, "type", "planeado", "etaMin", (int) Math.ceil(eta / 60.0),
+                "meters", Math.round(metros(geo[0], geo[1], pg.lat, pg.lng) / 10) * 10, "headsign", c.destino(v), "geo", geo,
+                "delay", null, "nextStop", j + 1 < n ? b.nome : a.nome, "updated", null) });
+        }
+        // por linha ficam os 3 que chegam primeiro (por ordem de chegada)
+        cand.sort(Comparator.comparingInt((Object[] x) -> (int) x[1]));
+        Map<Long, Integer> porLinha = new HashMap<>(); List<Object> out = new ArrayList<>();
+        for (Object[] x : cand) { long r = (long) x[0]; int n = porLinha.merge(r, 1, Integer::sum); if (n <= 3) out.add(x[3]); }
+        return out;
     }
 
     // procura um destino pelo nome: paragens das cinco regiões e parques de estacionamento com nome

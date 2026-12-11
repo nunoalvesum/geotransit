@@ -154,7 +154,8 @@
         note: r.headsign === 'Não circula neste dia' ? soOutrosDias(r.outrosDias) : null }));
       let notice = null;
       if (d.semServico) notice = `Nenhuma linha desta paragem tem horários válidos para ${d.date.split('-').reverse().join('-')}.` + (d.validade ? ` Os horários publicados no MAP são válidos até ${d.validade}.` : '');
-      return { stop: stopsById[stopId], rows, day, notice };
+      const buses = (d.buses || []).filter(b => routesById[b.route]).map(b => Object.assign({}, b, { xy: toXY(b.geo[0], b.geo[1]), dir: 0, updated: b.updated ? new Date(b.updated) : null }));   // UC02: os autocarros mais próximos a chegar, por linha
+      return { stop: stopsById[stopId], rows, day, notice, buses };
     },
     async destino(qq, region) {          // UC01 A1 / A2
       const d = await get('consulta/destino', { q: qq, regiao: region });
@@ -182,12 +183,15 @@
     async pertoDeMim(me, qq, region) {   // UC03 passo 4 (+A2)
       if (!me) return { notFound: true };
       const [lat, lng] = toLL(me[0], me[1]);
-      const d = await get('consulta/perto', { lat: lat.toFixed(6), lng: lng.toFixed(6), q: qq, regiao: region });
+      const d = await get('consulta/perto', { lat: lat.toFixed(6), lng: lng.toFixed(6), q: qq, regiao: region, hoje: 1 });   // a mesma regra do Destino: só viagens de hoje e só se compensar face a ir a pé (medido pelas ruas)
       if (d.notFound) return { notFound: true };
       await loadRegion(region);
       const place = withXY(d.place);
       if (d.none) return { place, none: true, routes: (d.routes || []).map(r => addRoute(r)) };
-      return { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, region), meters: d.meters, next: d.next };
+      const res = { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, d.place.region || region), meters: d.meters, next: d.next,
+        arrive: d.arrive, destMeters: d.destMeters, path: d.path, walkIn: d.walkIn, walkOut: d.walkOut };
+      usarSentido(res);   // a linha é desenhada no sentido em que se viaja
+      return res;
     },
     async veiculos(routeIds) {           // UC02: o servidor calcula as posições planeadas e junta as observadas
       const key = routeIds.join(',');

@@ -10,7 +10,7 @@
 //   map.temas.validado   -> conjunto_versao, ponto_tema               ({0a.1.4.d} "dados de temas do MAP", FUN-05)
 //   map.estado           -> fornecimento (estado, ultimo_erro, validade_horarios_ate)
 //                           {0a.4.1.d} "dados de fontes e fornecimentos" (estado, ultimo erro; UC05, FUN-11; alimenta {0a.5.1} e {0a.5.2})
-//   map.tempo-real       -> veiculo_posicao                           ({0a.2.1.d} "dados de posicoes dos veiculos", FUN-09, INT-06)
+//   map.tempo-real.validado -> veiculo_posicao                           ({0a.2.1.d} "dados de posicoes dos veiculos", FUN-09, INT-06)
 //
 // Versoes (DC6 / FUN-11): cada importacao nova cria uma versao nova e so no fim passa a ativa, tudo numa transacao.
 // Se algo falhar, a versao anterior continua ativa e nada fica a meio. As versoes antigas ficam guardadas (historico).
@@ -818,28 +818,35 @@ public class MapGravar {
 
     public static void main(String[] a) throws Exception { System.exit(executar(a)); }
 
+    static List<Fonte> fontesRT; static boolean canalRT = false;   // modo "so-tempo-real" (rota "tempo-real" do Camel)
     /** Corre o passo "gravar" (usado por main e pela rota do Camel em Ingestao.java). Devolve 0 se correu bem, 1 se houve erros. */
     static int executar(String[] a) throws Exception {
-        boolean umaVez = Arrays.asList(a).contains("uma-vez"), doInicio = Arrays.asList(a).contains("do-inicio");
+        boolean soTempoReal = Arrays.asList(a).contains("so-tempo-real");                 // rota "tempo-real" do Camel: so o tempo real e o estado dos fornecimentos
+        boolean umaVez = Arrays.asList(a).contains("uma-vez") || soTempoReal, doInicio = Arrays.asList(a).contains("do-inicio");
         String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
         if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";
         String user = System.getenv().getOrDefault("DB_USER", "root"), pass = System.getenv().getOrDefault("DB_PASS", "geotransit");
         ObjectMapper om = new ObjectMapper(JsonFactory.builder().streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build());
 
         // a ordem importa: as regioes primeiro (os horarios apontam para elas)
-        List<Fonte> fontes = List.of(
+        List<Fonte> fontes;
+        if (soTempoReal) {                   // os leitores ficam abertos entre passagens (continuam de onde ficaram)
+            if (fontesRT == null) { fontesRT = List.of(new Fonte("map.estado", MapGravar::estado, false), new Fonte("map.tempo-real.validado", MapGravar::tempoReal, true)); for (Fonte f : fontesRT) f.abre(false); }
+            fontes = fontesRT;
+            if (!canalRT) { Canal.abrir(); canalRT = true; }
+        } else fontes = List.of(
             new Fonte("map.regioes.validado", MapGravar::regioes, false),
             new Fonte("map.gtfs.validado", MapGravar::horarios, false),
             new Fonte("map.temas.validado", MapGravar::tema, false),
             new Fonte("map.estado", MapGravar::estado, false),
-            new Fonte("map.tempo-real", MapGravar::tempoReal, true));
+            new Fonte("map.tempo-real.validado", MapGravar::tempoReal, true));
 
-        Canal.abrir();                       // o Kafka e lido pelo Camel (Canal)
+        if (!soTempoReal) Canal.abrir();     // o Kafka e lido pelo Camel (Canal)
         try (Connection c = DriverManager.getConnection(url, user, pass)) {
-            log("ligado a " + url.split("\\?")[0]);
+            if (!soTempoReal) log("ligado a " + url.split("\\?")[0]);
             preparar(c);
             c.setAutoCommit(false); c.commit();
-            for (Fonte f : fontes) f.abre(doInicio);
+            if (!soTempoReal) for (Fonte f : fontes) f.abre(doInicio);
             int vazios = 0;
             while (true) {
                 boolean algo = false;
@@ -849,9 +856,10 @@ public class MapGravar {
                 else if (!umaVez) Thread.sleep(1500);
             }
             boolean erro = fontes.stream().anyMatch(f -> f.falhou);
-            boolean bdMal = umaVez && verificaBD(c);
-            log(erro ? "Terminou COM ERROS (ver acima)." : bdMal ? "Terminou: a BD tem problemas (ver acima)." : "Fim.");
+            boolean bdMal = umaVez && !soTempoReal && verificaBD(c);
+            if (!soTempoReal) log(erro ? "Terminou COM ERROS (ver acima)." : bdMal ? "Terminou: a BD tem problemas (ver acima)." : "Fim.");
+            else for (Fonte f : fontes) f.falhou = false;
             return (erro || bdMal) ? 1 : 0;
-        } finally { Canal.fechar(); }
+        } finally { if (!soTempoReal) Canal.fechar(); }
     }
 }

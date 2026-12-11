@@ -109,6 +109,7 @@
     'Há uma versão nova.': 'A new version is available.', 'Atualizar': 'Update', 'A atualizar…': 'Updating…',
     'Ocorrências': 'Occurrences', 'linhas com o mesmo problema': 'lines with the same problem', 'Valor': 'Value',
     'O servidor está a arrancar. Tente daqui a um minuto.': 'The server is starting. Try again in a minute.',
+    'O serviço de avisos do telemóvel respondeu': 'The phone push service answered', 'Tente outra vez.': 'Try again.',
     'Os dados estão a chegar.': 'The data is arriving.', 'Ligado, mas sem dados novos há algum tempo.': 'Connected, but no new data for a while.',
     'Não conseguimos falar com a fonte.': 'We cannot reach the source.', 'Foi desligado. O mapa usa só os horários.': 'It was switched off. The map uses only the timetables.',
     'horários': 'timetables', 'posições': 'positions', 'O que quer dizer cada termo?': 'What does each term mean?',

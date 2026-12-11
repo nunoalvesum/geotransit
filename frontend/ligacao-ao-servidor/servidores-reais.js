@@ -37,7 +37,7 @@
     return j;
   }
   async function post(path, body) {
-    const r = await fetch(url(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const r = await fetch(url(path), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Aparelho': (window.GTPush && GTPush.endpoint()) || '' }, body: JSON.stringify(body || {}) });
     const j = await r.json().catch(() => ({ erro: 'Resposta inválida do servidor.' }));
     if (!r.ok || (j && j.erro)) { aviso(j.erro || 'O servidor não respondeu.'); return Object.assign({ ok: false, reason: j.erro }, j); }
     return j;

@@ -69,8 +69,22 @@ Fica igual ao guia: MySQL 8.0 em `localhost:3306` (root / geotransit), já com o
 - O `Dockerfile` junta num só contentor o MySQL 8.0, com os dados de `deploy/geotransit.sql.gz`, e o servidor Java. O `render.yaml` cria o serviço gratuito no Render, que volta a publicar a cada push para o `main`.
 - **Atualizar os dados online:** correr a ingestão no PC, depois `deploy/exportar-dados.ps1`, commit de `deploy/geotransit.sql.gz` e push.
 - No plano gratuito o serviço adormece ao fim de 15 minutos sem visitas. A primeira visita a seguir mostra «A abrir o GeoTransit» durante cerca de 2 minutos e depois entra sozinha.
+- **Sempre acordado:** o [cron-job.org](https://cron-job.org) chama `/api/estado` de 10 em 10 minutos (o serviço não adormece; cabe nas 750 horas grátis por mês) e `/api/push/verificar` todos os dias às 9h (aviso de horários a acabar).
 - Os pedidos de suporte e as mudanças de fornecimentos feitos online perdem-se quando o serviço reinicia: a base online é sempre a do último `geotransit.sql.gz`.
-- PWA: `frontend/manifest.webmanifest`, `frontend/sw.js` (funciona sem rede com a última cópia) e os ícones em `frontend/recursos/icones/`. Ao mudar ficheiros da interface, subir `VERSAO` no `sw.js`.
+- PWA: `frontend/manifest.webmanifest`, `frontend/sw.js` (funciona sem rede com a última cópia) e os ícones em `frontend/recursos/icones/`. O service worker vai sempre primeiro à rede, por isso um deploy nunca deixa a app com ficheiros antigos.
+
+## Avisos no telemóvel e vibração
+
+- **Ativar:** em *Fornecimentos*, secção «Avisos neste aparelho» → *Ativar avisos*. Na app instalada aparece também um cartão uma vez por aparelho.
+  - **iPhone (iOS 16.4+):** só funciona com a app no ecrã principal (Safari → Partilhar → *Adicionar ao ecrã principal*) e aberta pelo ícone. A app mostra estas instruções quando é preciso.
+  - **Android:** funciona no Chrome, instalada ou não.
+- **Avisos enviados:** fornecimento ligado, desligado, sem ligação ou desatualizado; erro novo na importação; horários a acabar (às 9h, nos dias 15, 7, 3, 1 e 0 antes do fim). Ao tocar, abre o fornecimento. Quem faz a ação não recebe o aviso dela.
+- **Demonstração:** com os avisos ligados no telemóvel, desligue um fornecimento em *Fontes de dados* no portátil. O telemóvel avisa em segundos.
+- **A ingestão no PC também avisa:** antes de `correr.ps1`, defina `$env:PUSH_URL = "https://<endereço do Render>"` e `$env:PUSH_TOKEN = "<valor do PUSH_TOKEN no Render → Environment>"`. Sem estas variáveis, a ingestão não envia nada.
+- **Servidor:** as chaves derivam de `VAPID_SEED`. No Render é gerada sozinha (`render.yaml`). Sem ela, os avisos ficam desligados sem erro. Testes das regras e da cifra: `java -cp ... ServidorGeoTransit testar-push`.
+- **Testar no computador:** arranque o servidor com `$env:VAPID_SEED = "qualquer-texto"` e abra `http://localhost:8080/?sw=1`. Em localhost o service worker só se regista com `?sw=1`; `?sw=0` desliga-o.
+- **Um deploy apaga a lista de aparelhos** (a base online volta ao `geotransit.sql.gz`). Cada aparelho volta a inscrever-se sozinho na próxima vez que abrir a app.
+- **Vibração:** os botões com `data-haptic` vibram ao toque: Autorizar localização, Confirmar ativação, Ligar/Desligar, Pedir novo teste de ligação e Enviar pedido. No Android usa `navigator.vibrate`; no iPhone (iOS 18+) usa o interruptor nativo escondido. Ver `frontend/comum/vibracao.js`.
 
 ## Regras para trabalhar em grupo
 

@@ -4,5 +4,15 @@
 if (window.ResizeObserver) { let rt; new ResizeObserver(() => { if (innerWidth > 760 || S.view !== 'map' || document.body.classList.contains('nomap')) return; clearTimeout(rt); rt = setTimeout(() => { GTMap.resize(); GTMap.fit(); }, 120); }).observe($('#stage')); }
 // no telemóvel a página principal é «Perto de mim» (UC03)
 if (window.matchMedia('(max-width:760px)').matches) { S.mode = 'perto'; S.view = 'map'; $('#stage').classList.remove('pentagon'); }
+// vindo de um aviso: abre o fornecimento (f) ou filtra a autoridade (a), e limpa o endereço
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get('p') === 'fornecimentos') {
+    S.page = 'fornecimentos';
+    if (q.get('f')) S.sup.sel = q.get('f');
+    if (q.get('a')) S.sup.filter = q.get('a');
+    history.replaceState(null, '', location.pathname);
+  }
+})();
 renderAll();
 if (S.mode === 'perto') setTimeout(() => GTMap.fit(), 50);

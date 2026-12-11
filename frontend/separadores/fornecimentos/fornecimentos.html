@@ -30,7 +30,7 @@
 <!-- @@ fornecimentos/renderFornecimentos-2 -->
 <span class="lbl" style="color:var(--muted)">Fornecimento</span><h2 style="margin:0;font-family:var(--display);font-size:28px;line-height:1.05">${esc(sel.kind)} · ${esc(sel.authorityName)}</h2><p class="st">${ST[sel.state]}<b>${esc(sel.state)}</b></p>
       <h3 class="lbl" style="margin-top:6px">Último erro</h3>${e ? `<dl class="kv" style="grid-template-columns:80px 1fr">${e.when ? `<dt>Quando</dt><dd>${esc(e.when)}</dd>` : ''}${e.file ? `<dt>Ficheiro</dt><dd><code>${esc(e.file)}</code></dd><dt>Linha</dt><dd>${e.line}</dd><dt>Campo</dt><dd><code>${esc(e.field)}</code></dd>` : ''}<dt>Motivo</dt><dd>${esc(e.reason)}</dd></dl>` : `<p class="muted">${sel.state === 'desatualizado' ? 'Ligado, mas sem dados válidos há mais de 60 s.' : 'Sem erros registados.'}</p>`}
-      <button class="btn" data-retest="${sel.id}">Pedir novo teste de ligação</button>${U.retest ? `<div class="note ${U.retest.ok ? 'ok' : 'bad'}">${esc(U.retest.reason)}</div>` : ''}
+      <button class="btn" data-retest="${sel.id}" data-haptic>Pedir novo teste de ligação</button>${U.retest ? `<div class="note ${U.retest.ok ? 'ok' : 'bad'}">${esc(U.retest.reason)}</div>` : ''}
       ${sel.id === 'gw-sim' ? `<div class="note info" style="display:flex;flex-direction:column;gap:8px"><b>Teste da vigilância (FUN-06)</b><span>Pare o envio do gateway simulado: ao fim de 60 s fica «desatualizado» e os veículos simulados passam a planeados no mapa.</span>${sel.sending ? '<button class="btn light small" data-stopsend="gw-sim">Parar envio</button>' : `<span>Envio parado há ${Math.round((Date.now() - (sel.stoppedAt || Date.now())) / 1000)} s.</span><button class="btn light small" data-resume="gw-sim">Retomar envio</button>`}</div>` : ''}
       <button class="btn light small" data-pick="" style="align-self:flex-start">← Todos</button>
 <!-- /@@ -->
@@ -39,3 +39,18 @@
 <div class="page"><main>${main}</main><aside>${aside}</aside></div>
 <!-- /@@ -->
 
+<!-- @@ fornecimentos/avisos -->
+<section class="avisos" aria-labelledby="avisos-t">
+  <h2 class="lbl" id="avisos-t">Avisos neste aparelho</h2>
+  ${!A ? `<p class="muted" style="margin:0">A verificar…</p>`
+  : A.ios && !A.instalada ? `<p style="margin:0">No iPhone, os avisos só funcionam com o GeoTransit no ecrã principal.</p>
+    <ol class="passos"><li>No Safari, toque em <b>Partilhar</b> <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-2px"><path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>.</li><li>Escolha <b>Adicionar ao ecrã principal</b>.</li><li>Abra o GeoTransit pelo ícone novo e volte a esta página.</li></ol>`
+  : !A.suportado ? `<p class="muted" style="margin:0">Este browser não recebe avisos.</p>`
+  : !A.servidor ? `<p class="muted" style="margin:0">Os avisos estão desligados neste servidor.</p>`
+  : A.permissao === 'denied' ? `<p class="muted" style="margin:0">Os avisos estão bloqueados neste aparelho. Para os ligar, abra as definições do browser para este site e permita as notificações.</p>`
+  : !A.subscrito ? `<p style="margin:0">Receba um aviso quando um fornecimento pára, aparece um erro novo ou os horários estão a acabar.</p><button class="btn" data-av="ativar">Ativar avisos</button>`
+  : `<div class="avtipos">${Object.entries(GTPush.TIPOS).map(([k, l]) => `<label class="avtipo"><input type="checkbox" switch data-avtipo="${k}" ${A.prefs[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn light small" data-av="teste">Enviar aviso de teste</button><button class="btn light small" data-av="desligar">Desligar avisos</button></div>`}
+  ${A && A.msg ? `<div class="note ${A.msg.ok ? 'ok' : 'bad'}" role="status">${esc(A.msg.t)}</div>` : ''}
+</section>
+<!-- /@@ -->

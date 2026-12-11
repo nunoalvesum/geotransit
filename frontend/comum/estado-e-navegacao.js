@@ -17,7 +17,7 @@ const S = {
   dest: { q: '', res: null, temas: { carregadores: false, estacionamento: false }, origem: null, oq: '', marcar: false, melhor: null },
   perto: { phase: 'ask', me: null, meLabel: null, q: '', res: null, region: 'braga' },
   wiz: { step: 1, kind: 'Gateway', authorityId: 'braga', url: '', secret: '', format: 'GTFS-Realtime (a confirmar)', simulated: false, datasets: true, test: null, testing: false, active: null },
-  sup: { filter: 'todas', sel: null, retest: null, list: [] },
+  sup: { filter: 'todas', sel: null, retest: null, list: [] }, avisos: undefined,
   help: { open: false, sent: null, errors: {}, form: { modelo: 'Reportar um problema', texto: '', email: '', nome: '' }, topic: null },
 };
 

@@ -194,3 +194,19 @@ details.faq{border-top:1px solid var(--rule)}
 /* mapa: o pentágono e as etiquetas não se selecionam nem arrastam com o rato (só os campos de texto) */
 #mapapp .pent,#mapapp .pentbg,#mapwrap{-webkit-user-select:none;user-select:none}
 #mapapp .pent img,#mapwrap img{-webkit-user-drag:none}
+
+@media (max-width:760px){
+  /* o painel do mapa reserva o espaço da barra de navegação, que no iPhone sobe por causa da zona do gesto */
+  #mapapp .side{padding-bottom:calc((66px + env(safe-area-inset-bottom)) / .8)!important}
+}
+
+/* aviso de versão nova (comum/atualizacao.js) */
+.novaversao{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:3000;display:flex;align-items:center;gap:14px;
+  background:rgba(28,28,30,.94);color:#fff;border-radius:999px;padding:8px 8px 8px 18px;box-shadow:var(--sombra-flut);font-size:15px;
+  max-width:calc(100vw - 24px);animation:novaversao .3s ease-out}
+.novaversao button{border:0;border-radius:999px;background:var(--accent);color:#fff;font:inherit;font-weight:600;padding:9px 16px;cursor:pointer;white-space:nowrap}
+.novaversao>span{white-space:nowrap}
+.novaversao .haptic{display:inline-flex;flex:none}
+@keyframes novaversao{from{opacity:0;transform:translate(-50%,12px)}}
+@media (max-width:760px){.novaversao{bottom:calc(84px + env(safe-area-inset-bottom));font-size:14px}}
+@media (prefers-reduced-motion:reduce){.novaversao{animation:none}}

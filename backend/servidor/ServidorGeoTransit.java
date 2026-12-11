@@ -1107,15 +1107,19 @@ public class ServidorGeoTransit {
 
     // um envio a uma assinatura; trata o resultado (sucesso, morta, erro) e nunca lança
     static boolean enviarA(String[] s, Map<String, Object> payload, int ttl, String urgencia, String topico) {
+        int c = enviarCodigo(s, payload, ttl, urgencia, topico); return c >= 200 && c < 300;
+    }
+    // devolve o código do serviço de push (-1 se nem chegou a responder); 404/410 apaga a inscrição morta
+    static int enviarCodigo(String[] s, Map<String, Object> payload, int ttl, String urgencia, String topico) {
         try {
             int c = Push.enviar(s[1], s[2], s[3], json(payload), ttl, urgencia, topico);
             try (Connection db = ligar()) {
-                if (c == 404 || c == 410) { x(db, "DELETE FROM push_subscricao WHERE id = ?", Long.parseLong(s[0])); return false; }
-                if (c >= 200 && c < 300) { x(db, "UPDATE push_subscricao SET ultimo_sucesso_em = NOW(3) WHERE id = ?", Long.parseLong(s[0])); return true; }
+                if (c == 404 || c == 410) x(db, "DELETE FROM push_subscricao WHERE id = ?", Long.parseLong(s[0]));
+                if (c >= 200 && c < 300) { x(db, "UPDATE push_subscricao SET ultimo_sucesso_em = NOW(3) WHERE id = ?", Long.parseLong(s[0])); return c; }
             }
             System.out.println("push: o serviço respondeu " + c + " (" + URI.create(s[1]).getHost() + ")");
-        } catch (Exception e) { System.out.println("push: " + e.getMessage()); }
-        return false;
+            return c;
+        } catch (Exception e) { System.out.println("push: " + e.getMessage()); return -1; }
     }
     // envia a todos os aparelhos que querem este tipo de aviso, menos o que fez a ação; em segundo plano, nunca lança
     static void enviarPush(Map<String, Object> payload, String tipo, String excluirEndpoint, int ttl, String urgencia, String topico) {
@@ -1136,8 +1140,8 @@ public class ServidorGeoTransit {
         try (Connection db = ligar()) {
             List<String[]> l = q(db, "SELECT id, endpoint, p256dh, auth FROM push_subscricao WHERE endpoint_hash = ?", hashEndpoint(e));
             if (l.isEmpty()) throw new Recusado(404, "Este aparelho não está inscrito. Ative os avisos outra vez.");
-            boolean ok = enviarA(l.get(0), aviso("GeoTransit", "Os avisos estão a funcionar neste aparelho.", "/?p=fornecimentos", "teste"), 600, "high", "teste");
-            return obj("ok", ok);
+            int c = enviarCodigo(l.get(0), aviso("GeoTransit", "Os avisos estão a funcionar neste aparelho.", "/?p=fornecimentos", "teste"), 600, "high", "teste");
+            return obj("ok", c >= 200 && c < 300, "codigo", c, "morta", c == 404 || c == 410);
         }
     }
 

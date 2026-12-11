@@ -72,14 +72,24 @@ const GTPush = (() => {
     if (sub) await enviar(sub);
   }
   async function teste() {
-    const reg = await registo(); const sub = reg && await reg.pushManager.getSubscription();
+    const reg = await registo(); let sub = reg && await reg.pushManager.getSubscription();
     if (!sub) return { ok: false, erro: 'Este aparelho não está inscrito.' };
     const pedir = () => fetch('/api/push/teste', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => null);
     let r = await pedir();
     // a base de produção vem dentro da imagem: depois de cada publicação o servidor esquece as inscrições. Reinscreve e tenta de novo
     if (r && r.status === 404) { await enviar(sub); r = await pedir(); }
-    const j = r ? await r.json().catch(() => ({})) : {};
+    let j = r ? await r.json().catch(() => ({})) : {};
+    // o serviço da Apple/Google diz que a inscrição morreu (o aparelho trocou-a): faz uma nova e tenta de novo
+    if (r && r.ok && j.morta) {
+      try {
+        const i = await obterInfo(); try { await sub.unsubscribe(); } catch {}
+        sub = await subscrever(reg, i.publicKey); await enviar(sub);
+        r = await pedir(); j = r ? await r.json().catch(() => ({})) : {};
+      } catch {}
+    }
     if (r && r.ok && j.ok) return { ok: true };
+    if (r && r.ok && j.codigo === -1) return { ok: false, erro: 'O servidor não conseguiu contactar o serviço de avisos. Tente outra vez.' };
+    if (r && r.ok && j.codigo) return { ok: false, erro: 'O serviço de avisos do telemóvel respondeu ' + j.codigo + '. Tente outra vez.' };
     if (!r || r.status >= 502) return { ok: false, erro: 'O servidor está a arrancar. Tente daqui a um minuto.' };
     return { ok: false, erro: j.erro || 'O aviso não saiu. Tente outra vez.' };
   }

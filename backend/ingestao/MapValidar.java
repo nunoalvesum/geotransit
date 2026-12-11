@@ -90,7 +90,7 @@ public class MapValidar {
             String k = ficheiro + "|" + motivo;
             r.rejeitados.merge(k, 1, Integer::sum);
             List<String> ex = r.exemplos.computeIfAbsent(k, x -> new ArrayList<>());
-            if (ex.size() < 5) ex.add("linha " + (linha + 2) + ": " + chave);
+            if (ex.size() < 5) ex.add(linha < 0 ? chave : "linha " + (linha + 2) + ": " + chave);   // linha < 0: o erro é do conjunto, não de uma linha
         }
     }
     static String g(String[] f, int i) { return i >= 0 && i < f.length ? f[i].trim() : ""; }
@@ -194,7 +194,7 @@ public class MapValidar {
             }
             List<String[]> ok = new ArrayList<>();
             for (Map.Entry<String, List<String[]>> e : porId.entrySet()) {
-                if (e.getValue().size() < 2) { c.rej("shapes.txt", 0, "tracado com menos de 2 pontos", e.getKey()); continue; }
+                if (e.getValue().size() < 2) { c.rej("shapes.txt", -1, "tracado com menos de 2 pontos", e.getKey()); continue; }
                 shapeIds.add(e.getKey()); ok.addAll(e.getValue());
             }
             mantidas.put("shapes.txt", ok);
@@ -745,6 +745,23 @@ public class MapValidar {
     // "a atualizar" e o motivo dos dados recusados (FIA-03, FUN-11, DC4). Vai pelo topico map.estado.
     static void estadoFornecimento(ObjectMapper om, String aut, String tipo, String recurso, String data,
                                    String validadeAte, Map<String, Integer> erros) throws Exception {
+        estadoFornecimento(om, aut, tipo, recurso, data, validadeAte, erros, null);
+    }
+    // "ficheiro|motivo" + total + exemplos ("linha N: valor") -> "ficheiro, linha N: motivo [valor] (total)"
+    static String textoErro(String chave, int total, Map<String, List<String>> exemplos) {
+        String[] fm = chave.split("\\|", 2);
+        String linha = "", valor = "";
+        List<String> exs = exemplos == null ? null : exemplos.get(chave);
+        if (exs != null && !exs.isEmpty()) {
+            String x = exs.get(0);
+            if (x.startsWith("linha ") && x.contains(": ")) { linha = ", " + x.substring(0, x.indexOf(": ")); x = x.substring(x.indexOf(": ") + 2); }
+            if (!x.isBlank()) valor = " [" + x + "]";
+        }
+        return fm[0] + linha + ": " + (fm.length > 1 ? fm[1] : fm[0]) + valor + " (" + total + ")";
+    }
+    // ultimo erro no formato "ficheiro, linha N: motivo [valor] (total)"; o servidor separa-o em campos para o painel (UC05 passo 3, USA-04)
+    static void estadoFornecimento(ObjectMapper om, String aut, String tipo, String recurso, String data,
+                                   String validadeAte, Map<String, Integer> erros, Map<String, List<String>> exemplos) throws Exception {
         ObjectNode o = om.createObjectNode();
         o.put("fonte", "MAP").put("autoridade", aut).put("tipo", tipo).put("recurso", recurso).put("estado", "a_atualizar")
          .put("ultimaAtualizacaoValida", data).put("quando", Instant.now().toString());
@@ -754,7 +771,7 @@ public class MapValidar {
         for (var e : erros.entrySet()) {
             String[] fm = e.getKey().split("\\|", 2);
             ex.addObject().put("ficheiro", fm[0]).put("motivo", fm.length > 1 ? fm[1] : fm[0]).put("total", e.getValue());
-            if (ultimo == null) ultimo = fm[0] + ": " + (fm.length > 1 ? fm[1] : fm[0]) + " (" + e.getValue() + ")";
+            if (ultimo == null) ultimo = textoErro(e.getKey(), e.getValue(), exemplos);
         }
         if (ultimo != null) o.put("motivo", ultimo);                    // ultimo erro, para o painel (UC05 passo 3)
         Canal.enviar("map.estado", aut, om.writeValueAsString(o));
@@ -847,7 +864,7 @@ public class MapValidar {
                     for (var e : rg.rota.entrySet()) { ArrayNode ar = rReg.putArray(e.getKey()); for (String x : e.getValue()) ar.add(x); }
                     ok.put("zipBase64", Base64.getEncoder().encodeToString(r.zip));
                     Canal.enviar("map.gtfs.validado", aut, om.writeValueAsString(ok));
-                    estadoFornecimento(om, aut, "horarios", m.path("recurso").asText(), m.path("data").asText(), r.validadeAte, r.rejeitados);
+                    estadoFornecimento(om, aut, "horarios", m.path("recurso").asText(), m.path("data").asText(), r.validadeAte, r.rejeitados, r.exemplos);
                 }
             }
             // ---- Temas (4.6 · FIA-02, DC2, DC10; objeto de dados 1.4 "dados de temas do MAP") ----

@@ -830,10 +830,18 @@ public class ServidorGeoTransit {
                 out.add(obj("id", "f" + l[0], "kind", mapa ? "MAP" : sim ? "Gateway simulado" : "Gateway", "name", mapa ? "MAP \u00b7 rotas, paragens, hor\u00e1rios e temas" : "Gateway",
                     "authority", l[1], "authorityName", nomeAutoridade(l[1]), "simulated", sim, "url", l[4], "state", estadoTexto(l[5]),
                     "last", l[6] == null ? "\u2014" : l[6], "lastIso", l[11], "validity", l[7] == null ? "\u2014" : l[7], "validityWarn", nota != null, "validityNote", nota,
-                    "lastError", l[9] == null ? null : obj("when", l[10], "reason", l[9])));
+                    "lastError", l[9] == null ? null : ultimoErro(l[10], l[9])));
             }
         }
         return out;
+    }
+    // UC05 passo 3 / USA-04: a ingestão grava "ficheiro, linha N: motivo [valor] (total)"; o painel mostra cada parte no seu campo
+    static final java.util.regex.Pattern ERRO = java.util.regex.Pattern.compile("^([\\w.-]+\\.(?:txt|csv|json|geojson|zip))(?:, linha (\\d+))?: (.+?)(?: \\[(.*)\\])?(?: \\((\\d+)\\))?$");
+    static Map<String, Object> ultimoErro(String quando, String texto) {
+        java.util.regex.Matcher m = ERRO.matcher(texto.trim());
+        if (!m.matches()) return obj("when", quando, "reason", texto);
+        return obj("when", quando, "file", m.group(1), "line", m.group(2), "value", m.group(4), "reason", m.group(3),
+            "count", m.group(5) == null ? null : Integer.parseInt(m.group(5)));
     }
     static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
 

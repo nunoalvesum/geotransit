@@ -227,13 +227,15 @@ class ServidorVeiculos extends ServidorBase {
                     double[] pr = eTerm != null ? null : projetaNaViagem(c, v, geo[0], geo[1], s - atraso);
                     if (pr != null && pr[2] <= 150) {
                         int jj = (int) pr[0]; double tt = pr[1];
-                        boolean aEsperar = i == 0 && jj == 0 && m <= 150;           // no terminal, a espera de sair: ainda nao passou pela paragem de partida
+                        Paragem p0 = c.paragens.get(c.paragemDb.get(v.paragens[0]));
+                        double m0 = i == 0 ? m : p0 == null ? Double.MAX_VALUE : metros(geo[0], geo[1], p0.lat, p0.lng);
+                        boolean aEsperar = jj == 0 && m0 <= 150;                   // no terminal, a espera de sair: ainda nao passou pela paragem de partida (qualquer que seja a paragem pedida)
                         if (jj >= i && !aEsperar) continue;                        // ja passou por esta paragem
-                        double resta = aEsperar ? m : (1 - tt) * distTroco(c, v, jj);
-                        for (int q2 = jj + 1; q2 < i; q2++) resta += distTroco(c, v, q2);
+                        double resta = aEsperar ? (i == 0 ? m : m0) : (1 - tt) * distTroco(c, v, jj);
+                        for (int q2 = aEsperar ? 0 : jj + 1; q2 < i; q2++) resta += distTroco(c, v, q2);
                         if (resta < 30 && !aEsperar) continue;                     // chegou a beira da paragem
                         int dur = v.chegada[jj + 1] - v.partida[jj];
-                        e = aEsperar ? Math.max(0, v.partida[0] - s + atraso) : (int) Math.round((1 - tt) * dur + (v.chegada[i] - v.chegada[jj + 1]));
+                        e = aEsperar ? Math.max(0, v.partida[0] - s + atraso) + (v.chegada[i] - v.partida[0]) : (int) Math.round((1 - tt) * dur + (v.chegada[i] - v.chegada[jj + 1]));
                         m = resta;                                                 // distancia pelo percurso, a mesma que da o tempo
                     }
                     if (k < 0 && e < -60) continue;                                                      // sem proxima paragem: se pelo horario ja devia ter passado, ignora

@@ -14,14 +14,14 @@
 <meta name="claude:search" content="Protótipo navegável de uma aplicação de mapa de transportes públicos para a região do Minho, com dados fictícios. Começa num símbolo em pentágono com cinco cidades, anima para um mapa esquemático a 45 graus ao estilo metro, e deixa filtrar rotas por região ou destino, ver horários de paragens, veículos em movimento, a paragem mais próxima, ligar fontes de dados e acompanhar fornecimentos.">
 <link rel="icon" href="recursos/imagens/pentagono-urbano.png">
 <link rel="stylesheet" href="recursos/bibliotecas/leaflet/leaflet.css">
-<link rel="stylesheet" href="comum/base.css?v=52">
-<link rel="stylesheet" href="separadores/mapa/mapa.css?v=52">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=52">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=52">
-<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=52">
-<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=52">
-<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=52">
-<link rel="stylesheet" href="comum/tema.css?v=52">
+<link rel="stylesheet" href="comum/base.css?v=55">
+<link rel="stylesheet" href="separadores/mapa/mapa.css?v=55">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=55">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=55">
+<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=55">
+<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=55">
+<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=55">
+<link rel="stylesheet" href="comum/tema.css?v=55">
 </head>
 <body>
 <header class="floattop" aria-label="GeoTransit">
@@ -31,9 +31,9 @@
   </button>
   <nav class="seg fseg" aria-label="Secções" id="nav">
     <button data-page="mapa"><svg class="navico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="navtxt">Mapa</span></button>
-    <button data-page="fontes"><svg class="navico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="navtxt">Fontes de dados</span></button>
-    <button data-page="fornecimentos"><svg class="navico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="navtxt">Fornecimentos</span></button>
     <button data-page="ajuda"><svg class="navico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".7" fill="currentColor"/></svg><span class="navtxt">Ajuda</span></button>
+    <button data-page="fontes" class="gestao" title="Gestão do Pentágono Urbano"><svg class="navico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="navtxt">Fontes de dados</span></button>
+    <button data-page="fornecimentos" class="gestao" title="Gestão do Pentágono Urbano"><svg class="navico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="navtxt">Fornecimentos</span></button>
   </nav>
 </header>
 <div class="seg fseg langfloat" role="group" aria-label="Língua" id="lang">
@@ -47,23 +47,23 @@
 
 <script src="recursos/bibliotecas/leaflet/leaflet.js"></script>
 <!-- modelos HTML de cada separador (tem de ser o primeiro script do GeoTransit) -->
-<script src="comum/modelos.js?v=52"></script>
+<script src="comum/modelos.js?v=55"></script>
 <!-- dados fictícios e servidores simulados (a trocar pelos servidores reais do M2) -->
-<script src="demonstracao/dados-ficticios.js?v=52"></script>
-<script src="demonstracao/servidores-simulados.js?v=52"></script>
+<script src="demonstracao/dados-ficticios.js?v=55"></script>
+<script src="demonstracao/servidores-simulados.js?v=55"></script>
 <!-- desenho do mapa (Geográfico e Esquema 45°) e tradução para inglês -->
-<script src="separadores/mapa/desenho-do-mapa.js?v=52"></script>
-<script src="comum/traducao/ingles.js?v=52"></script>
+<script src="separadores/mapa/desenho-do-mapa.js?v=55"></script>
+<script src="comum/traducao/ingles.js?v=55"></script>
 <!-- interface: núcleo, mapa e painel lateral (a ordem importa) -->
-<script src="comum/estado-e-navegacao.js?v=52"></script>
-<script src="separadores/mapa/mapa.js?v=52"></script>
-<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=52"></script>
-<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=52"></script>
-<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=52"></script>
-<script src="separadores/fornecimentos/fornecimentos.js?v=52"></script>
-<script src="separadores/ajuda/ajuda.js?v=52"></script>
-<script src="comum/notificacoes.js?v=52"></script>
-<script src="comum/vibracao.js?v=52"></script>
-<script src="comum/arranque.js?v=52"></script>
+<script src="comum/estado-e-navegacao.js?v=55"></script>
+<script src="separadores/mapa/mapa.js?v=55"></script>
+<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=55"></script>
+<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=55"></script>
+<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=55"></script>
+<script src="separadores/fornecimentos/fornecimentos.js?v=55"></script>
+<script src="separadores/ajuda/ajuda.js?v=55"></script>
+<script src="comum/notificacoes.js?v=55"></script>
+<script src="comum/vibracao.js?v=55"></script>
+<script src="comum/arranque.js?v=55"></script>
 </body>
 </html>

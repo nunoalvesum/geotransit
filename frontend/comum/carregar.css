@@ -1,0 +1,17 @@
+/* GeoTransit · Ecrã de carregamento: o símbolo do Pentágono Urbano com as cinco linhas a percorrer o seu traçado.
+   Aparece ao abrir a app e por cima de tudo quando um pedido ao servidor demora (comum/carregar.js). O traçado vem da imagem recursos/imagens/pentagono-urbano.png. */
+.carregar{position:fixed;inset:0;z-index:5000;background:#f8f7f3;display:flex;align-items:center;justify-content:center;transition:opacity .4s}
+.carregar[hidden]{display:none}
+.carregar.sobre{background:rgba(248,247,243,.9)}
+.carregar.sai{opacity:0;pointer-events:none}
+.cl-in{display:flex;flex-direction:column;align-items:center;gap:16px}
+.cl-in svg{width:150px;height:152px;overflow:visible}
+.cl-in path{fill:none;stroke-width:12;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:cl-linha 3.4s cubic-bezier(.45,0,.2,1) infinite}
+.cl-in path:nth-child(2){animation-delay:.24s}
+.cl-in path:nth-child(3){animation-delay:.48s}
+.cl-in path:nth-child(4){animation-delay:.72s}
+.cl-in path:nth-child(5){animation-delay:.96s}
+@keyframes cl-linha{0%{stroke-dashoffset:1.01}38%{stroke-dashoffset:0}70%{stroke-dashoffset:0}100%{stroke-dashoffset:-1.01}}
+.cl-in b{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;font-size:30px;letter-spacing:.5px;line-height:1;color:#1b2026}
+.cl-in span{font-family:Barlow,"Helvetica Neue",Arial,sans-serif;font-size:13px;color:#5b646e;margin-top:-8px}
+@media (prefers-reduced-motion:reduce){.cl-in path{animation:none;stroke-dashoffset:0}}

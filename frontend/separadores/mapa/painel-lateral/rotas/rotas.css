@@ -281,3 +281,7 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 #mapapp .side.solinha .sec.fill .list{max-height:none;overflow:visible}
 #mapapp .side.solinha .sec.fill{flex:0 0 auto}
 }
+@media (max-width:760px){
+/* o painel acaba antes da barra de navegação (o painel tem zoom .8, daí o / .8) */
+#mapapp .side{padding-bottom:calc(var(--navh, 84px) / .8)}
+}

@@ -40,8 +40,9 @@
     const s = u.toString(); return API + path + (s ? '?' + s : '');
   }
   function aviso(msg) { if (typeof window.toast === 'function') window.toast(msg); else console.warn(msg); }
+  const SEM_ECRA = /^(consulta\/veiculos|consulta\/paragem|push)/;   // pedidos repetidos de segundo a segundo: sem ecrã de carregamento
   async function get(path, params) {
-    const r = await fetch(url(path, params));
+    const r = await (SEM_ECRA.test(path) || !window.GTCarregar ? fetch(url(path, params)) : GTCarregar.durante(fetch(url(path, params))));
     const j = await r.json().catch(() => ({ erro: 'Resposta inválida do servidor.' }));
     if (!r.ok || (j && j.erro)) { aviso(j.erro || 'O servidor não respondeu.'); throw new Error(j.erro); }
     return j;

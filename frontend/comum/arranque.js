@@ -14,4 +14,5 @@ if (window.ResizeObserver) { let rt; new ResizeObserver(() => { if (innerWidth >
   }
 })();
 renderAll();
+if (document.readyState === 'complete') GTCarregar.pronto(); else addEventListener('load', () => GTCarregar.pronto());   // tira o ecrã de carregamento
 if (S.mode === 'perto') setTimeout(() => GTMap.fit(), 50);

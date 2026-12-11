@@ -26,16 +26,19 @@
 <meta name="claude:search" content="Protótipo navegável de uma aplicação de mapa de transportes públicos para a região do Minho, com dados fictícios. Começa num símbolo em pentágono com cinco cidades, anima para um mapa esquemático a 45 graus ao estilo metro, e deixa filtrar rotas por região ou destino, ver horários de paragens, veículos em movimento, a paragem mais próxima, ligar fontes de dados e acompanhar fornecimentos.">
 <link rel="icon" href="recursos/imagens/pentagono-urbano.png">
 <link rel="stylesheet" href="recursos/bibliotecas/leaflet/leaflet.css">
-<link rel="stylesheet" href="comum/base.css?v=73">
-<link rel="stylesheet" href="separadores/mapa/mapa.css?v=73">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=73">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=73">
-<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=73">
-<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=73">
-<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=73">
+<link rel="stylesheet" href="comum/carregar.css?v=74">
+<link rel="stylesheet" href="comum/base.css?v=74">
+<link rel="stylesheet" href="separadores/mapa/mapa.css?v=74">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=74">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=74">
+<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=74">
+<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=74">
+<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=74">
 <!-- tema iOS (comum/tema.css) desligado: o Nuno prefere o aspeto anterior -->
 </head>
 <body>
+<!-- ecrã de carregamento: à vista desde o primeiro instante (sai quando a app está pronta; comum/carregar.js) -->
+<div id="carregar" class="carregar" role="status" aria-live="polite"><div class="cl-in"><svg viewBox="0 0 509 514" aria-hidden="true"><path pathLength="1" stroke="#0e6a87" d="M42 336 L37 321 L36 316 L35 311 L33 306 L32 301 L30 296 L28 291 L27 286 L25 281 L24 276 L22 271 L20 266 L19 261 L17 256 L16 251 L14 246 L12 241 L11 236 L9 231 L8 226 L7 221 L6 216 L6 211 L7 206 L8 201 L9 196 L11 191 L13 186 L16 181 L20 176 L24 171 L29 167 L34 163 L39 159 L44 155 L49 152 L54 148 L59 144 L64 141 L69 137 L74 134 L79 131 L84 129 L89 127 L94 126 L99 125 L104 124 L109 124 L114 125 L119 126 L124 127 L129 129 L134 130 L139 132 L144 134 L149 135 L154 137 L159 139 L164 141 L169 142 L174 144 L179 146 L184 148 L189 149 L194 151 L199 153 L204 154 L209 156 L214 158 L219 160 L224 162 L229 163 L234 165 L239 167 L244 168 L249 170 L254 172 L259 174 L264 175 L269 177 L274 179 L279 181 L284 182 L289 184 L294 186 L299 188 L304 189 L309 191 L314 193 L319 194 L324 196 L329 198 L334 200 L339 202 L344 203 L349 205 L354 207 L359 209 L364 212 L369 216 L374 220 L378 225 L382 230 L385 235 L387 240 L389 245 L390 250 L391 255 L391 260 L391 265 L391 270 L390 275 L389 280 L388 285 L386 290 L383 295 L380 300 L376 305 L371 309 L366 313 L361 316 L356 319 L351 321 L346 323 L341 325 L336 327 L331 329 L326 331 L321 333 L316 335 L311 337 L306 339 L301 341 L296 343 L291 345 L286 347 L281 349 L276 351 L271 353 L266 355 L261 357 L256 359 L251 361 L246 363 L241 365 L236 366 L214 375"/><path pathLength="1" stroke="#1a7a45" d="M103 117 L114 106 L119 102 L124 98 L129 94 L134 90 L139 87 L144 83 L149 80 L154 76 L159 73 L164 69 L169 65 L174 62 L179 58 L184 55 L189 51 L194 48 L199 44 L204 40 L209 37 L214 33 L219 30 L224 26 L229 22 L234 19 L239 16 L244 12 L249 10 L254 8 L259 7 L264 7 L269 7 L274 8 L279 9 L284 12 L289 15 L294 18 L299 22 L304 26 L309 30 L314 33 L319 37 L324 40 L329 44 L334 48 L339 52 L344 55 L349 59 L354 63 L359 66 L364 70 L369 75 L374 82 L377 91 L378 101 L379 108 L378 113 L376 118 L373 123 L370 128 L367 133 L363 138 L359 143 L355 148 L352 153 L348 158 L344 163 L340 168 L337 173 L333 178 L329 182 L325 188 L320 195 L315 202 L310 208 L307 213 L303 218 L299 223 L296 228 L292 233 L288 238 L284 243 L280 248 L277 253 L273 258 L269 263 L265 268 L262 273 L258 278 L254 283 L250 288 L247 293 L243 298 L239 303 L226 311"/><path pathLength="1" stroke="#f5ad00" d="M240 505 L258 505 L263 505 L268 505 L273 505 L278 505 L283 505 L288 505 L293 505 L298 505 L303 505 L308 505 L313 505 L318 505 L323 505 L328 505 L333 505 L338 505 L343 505 L348 505 L353 505 L358 505 L363 505 L368 505 L373 504 L378 504 L383 502 L388 500 L393 497 L398 493 L402 489 L405 484 L408 479 L410 474 L412 469 L413 464 L415 459 L416 454 L418 449 L420 444 L421 439 L423 434 L424 429 L426 424 L428 419 L429 414 L431 409 L433 404 L434 399 L436 394 L438 389 L439 384 L441 379 L442 374 L444 369 L446 364 L447 359 L449 354 L450 349 L452 344 L454 339 L455 334 L457 329 L459 324 L460 319 L462 314 L464 309 L465 304 L467 299 L468 294 L470 289 L472 284 L473 279 L475 274 L476 269 L478 264 L480 259 L482 254 L483 249 L485 244 L486 239 L488 234 L490 229 L491 224 L493 219 L494 214 L496 209 L498 204 L499 199 L500 194 L500 189 L499 184 L498 179 L497 174 L494 169 L491 164 L487 159 L482 155 L477 151 L472 148 L467 145 L462 141 L457 138 L452 134 L447 131 L442 127 L437 124 L432 120 L427 117 L422 113 L417 110 L412 106 L407 103 L402 99 L397 96 L392 93 L387 91 L382 90 L377 89 L372 89 L367 90 L362 91 L357 93 L352 96 L347 99 L342 104 L338 109 L334 114 L330 119 L327 124 L323 129 L319 134 L316 139 L312 144 L309 148 L305 153 L301 158 L298 163 L294 168 L289 174 L282 183 L275 192 L270 200 L266 205 L262 210 L259 215 L255 220 L251 225 L248 230 L244 235 L240 240 L236 245 L233 250 L229 255 L225 260 L221 265 L218 270 L214 275 L210 280 L206 285 L194 300"/><path pathLength="1" stroke="#424848" d="M203 306 L198 306 L193 306 L188 306 L183 306 L178 306 L173 307 L168 307 L163 307 L158 307 L153 308 L148 308 L143 308 L138 308 L133 308 L128 309 L123 309 L118 309 L113 309 L108 310 L103 310 L98 310 L93 310 L88 311 L83 311 L78 311 L73 312 L68 312 L63 314 L58 317 L53 320 L50 325 L47 330 L46 335 L45 340 L46 345 L47 350 L49 355 L50 360 L52 365 L53 370 L55 375 L57 380 L58 385 L60 390 L62 395 L63 400 L65 405 L66 410 L68 415 L70 420 L71 425 L73 430 L75 435 L76 440 L78 445 L80 450 L81 455 L83 460 L85 465 L88 470 L92 474 L97 478 L102 480 L107 481 L112 481 L117 480 L122 479 L127 476 L131 472 L135 467 L139 462 L143 457 L147 452 L151 447 L155 442 L158 437 L162 432 L166 427 L170 422 L174 417 L178 412 L182 407 L186 402 L189 397 L193 392 L197 387 L201 382 L205 377 L209 372 L212 368 L216 363 L220 358 L223 353 L226 348 L229 343 L230 338 L231 333 Q233 306 203 306 Z"/><path pathLength="1" stroke="#dc0a14" d="M107 504 L112 505 L117 505 L122 505 L127 505 L132 505 L137 505 L142 505 L147 505 L152 505 L157 505 L162 505 L167 505 L172 505 L177 505 L182 505 L187 505 L192 505 L197 505 L202 505 L207 505 L212 505 L217 505 L222 505 L227 505 L232 504 L237 503 L241 500 L243 495 L243 490 L242 485 L241 480 L240 475 L238 470 L236 465 L235 460 L234 455 L232 450 L231 445 L229 440 L228 435 L226 430 L225 425 L223 420 L222 415 L220 410 L219 405 L218 400 L216 395 L215 390 L214 385 L211 377 L205 371 L198 366 L192 367 L188 370 L183 375 L179 380 L175 385 L171 390 L167 395 L164 400 L160 405 L156 410 L152 415 L148 420 L144 425 L140 430 L136 435 L132 440 L128 445 L124 450 L120 455 L116 460 L112 465 L100 481 Q90 497 107 504 Z"/></svg><b>GEOTRANSIT</b><span>A carregar…</span></div></div>
 <header class="floattop" aria-label="GeoTransit">
   <button class="brand fcard" id="home" aria-label="GeoTransit, início">
     <img src="recursos/imagens/pentagono-urbano.png" alt="">
@@ -59,26 +62,27 @@
 
 <div class="app" id="pageapp" style="display:none"></div>
 
+<script src="comum/carregar.js?v=74"></script>
 <script src="recursos/bibliotecas/leaflet/leaflet.js"></script>
 <!-- modelos HTML de cada separador (tem de ser o primeiro script do GeoTransit) -->
-<script src="comum/modelos.js?v=73"></script>
+<script src="comum/modelos.js?v=74"></script>
 <!-- dados fictícios e servidores simulados (a trocar pelos servidores reais do M2) -->
-<script src="demonstracao/dados-ficticios.js?v=73"></script>
-<script src="demonstracao/servidores-simulados.js?v=73"></script>
+<script src="demonstracao/dados-ficticios.js?v=74"></script>
+<script src="demonstracao/servidores-simulados.js?v=74"></script>
 <!-- desenho do mapa (Geográfico e Esquema 45°) e tradução para inglês -->
-<script src="separadores/mapa/desenho-do-mapa.js?v=73"></script>
-<script src="comum/traducao/ingles.js?v=73"></script>
+<script src="separadores/mapa/desenho-do-mapa.js?v=74"></script>
+<script src="comum/traducao/ingles.js?v=74"></script>
 <!-- interface: núcleo, mapa e painel lateral (a ordem importa) -->
-<script src="comum/estado-e-navegacao.js?v=73"></script>
-<script src="separadores/mapa/mapa.js?v=73"></script>
-<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=73"></script>
-<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=73"></script>
-<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=73"></script>
-<script src="separadores/fornecimentos/fornecimentos.js?v=73"></script>
-<script src="separadores/ajuda/ajuda.js?v=73"></script>
-<script src="comum/notificacoes.js?v=73"></script>
-<script src="comum/vibracao.js?v=73"></script>
-<script src="comum/atualizacao.js?v=73"></script>
-<script src="comum/arranque.js?v=73"></script>
+<script src="comum/estado-e-navegacao.js?v=74"></script>
+<script src="separadores/mapa/mapa.js?v=74"></script>
+<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=74"></script>
+<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=74"></script>
+<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=74"></script>
+<script src="separadores/fornecimentos/fornecimentos.js?v=74"></script>
+<script src="separadores/ajuda/ajuda.js?v=74"></script>
+<script src="comum/notificacoes.js?v=74"></script>
+<script src="comum/vibracao.js?v=74"></script>
+<script src="comum/atualizacao.js?v=74"></script>
+<script src="comum/arranque.js?v=74"></script>
 </body>
 </html>

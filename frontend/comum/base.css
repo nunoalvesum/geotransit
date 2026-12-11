@@ -210,3 +210,9 @@ label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}
 .avtipos{display:flex;flex-direction:column;gap:2px}
 .avtipo{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
 .avtipo input{width:22px;height:22px;margin:0;accent-color:var(--ok);flex:none}
+
+@media (max-width:760px){
+/* barra de navegação mais perto do fundo do ecrã; o conteúdo das páginas acaba antes dela (--navh, medido no mapa.js) */
+.floattop #nav{bottom:calc(4px + env(safe-area-inset-bottom) * .45)}
+#pageapp{padding-bottom:var(--navh,96px)}
+}

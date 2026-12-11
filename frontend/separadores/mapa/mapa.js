@@ -25,7 +25,7 @@ const CITY = { braga: [261, 9, 'translate(-50%,-150%)'], guimaraes: [498, 183, '
 function fitPentagon() {               // o pentágono cabe sempre no espaço do mapa
   const st = $('#stage'); const h = st.clientHeight, w = st.clientWidth; if (!h || !w) return;
   const mob = innerWidth <= 760;   // no telemóvel o pentágono encolhe mais para caber inteiro (os nomes ficam por cima dos pontos)
-  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 24) / 590)) : Math.max(0.25, Math.min(0.8, (h - 110) / 560, (w - 120) / 820))).toFixed(3);   // no computador conta com os nomes das cidades
+  $('#pent').style.zoom = (mob ? Math.max(0.3, Math.min(0.85, (h - 190) / 570, (w - 16) / 680)) : Math.max(0.25, Math.min(0.8, (h - 110) / 560, (w - 120) / 820))).toFixed(3);   // no computador conta com os nomes das cidades
 }
 // fundo do pentágono: o Minho (mapa do OpenStreetMap em cinzento claro, para não competir com as cinco cidades)
 let bgMap = null;
@@ -40,6 +40,13 @@ function pentBackground() {
 window.addEventListener('resize', () => { if (bgMap) { bgMap.invalidateSize({ animate: false }); bgMap.fitBounds([[41.36, -8.92], [41.80, -8.22]], { animate: false }); } });
 setTimeout(pentBackground, 0);
 window.addEventListener('resize', fitPentagon);
+// telemóvel: altura que a barra de navegação (Mapa / Ajuda / ...) ocupa em baixo, para nada ficar escondido atrás dela (--navh)
+function medirNav() {
+  const n = document.querySelector('#nav'), raiz = document.documentElement;
+  if (!n || innerWidth > 760) { raiz.style.removeProperty('--navh'); return; }
+  raiz.style.setProperty('--navh', Math.ceil(innerHeight - n.getBoundingClientRect().top + 8) + 'px');
+}
+window.addEventListener('resize', medirNav); window.addEventListener('load', medirNav); setTimeout(medirNav, 0);
 setTimeout(fitPentagon, 0);
 // UC01 passo 1 · {0a.1.1.i} pesquisa no mapa (região): escolher a região no pentágono.
 function chooseRegion(id) {            // UC01 passo 1
@@ -186,6 +193,14 @@ function cabecalhoModo() {
   if (S.mode === 'destino') return `<div class="sec">${tabs()}<div class="chips">${D.regions.map(r => `<button type="button" class="chip" data-destcid="${r.id}" aria-pressed="${destCidade() === r.id}">${esc(r.name)}</button>`).join('')}</div></div>`;
   return `<div class="sec">${tabs()}</div>`;
 }
+// o painel passa da altura h0 à nova altura a deslizar; no fim o mapa ajusta-se ao espaço novo e volta a enquadrar a linha
+function cortina(side, h0, focar) {
+  const fim = () => { side.style.height = ''; side.style.transition = ''; if (window.GTMap) { GTMap.resize(); if (focar && S.selRoute) GTMap.focusRoute(S.selRoute); } };
+  const h1 = parseFloat(getComputedStyle(side).height); if (!h1 || Math.abs(h1 - h0) < 4) { fim(); return; }
+  side.style.transition = 'none'; side.style.height = h0 + 'px'; void side.offsetHeight;
+  side.style.transition = 'height .45s cubic-bezier(.4,0,.2,1)'; side.style.height = h1 + 'px';
+  clearTimeout(cortina.t); cortina.t = setTimeout(fim, 470);
+}
 function tabs() {
   const t = [['regiao', 'Região'], ['destino', 'Destino'], ['perto', 'Perto de mim']];
   return modelo('mapa/tabs-1', { t });
@@ -199,10 +214,11 @@ function renderSide() {
   if (S.mode === 'regiao') h = S.vehOn ? sideVehicles() : S.stop ? sideStop() : sideRegion();
   else if (S.mode === 'destino') h = S.vehOn ? sideVehicles() : S.stop ? sideStop() : sideDestino();   // no destino também se abre uma paragem
   else h = S.vehOn ? sideVehicles() : sidePerto();
+  // telemóvel: com uma linha escolhida na Região, a lista mostra só essa linha e o painel desce como uma cortina (o mapa fica com mais espaço)
+  const soLinha = S.mode === 'regiao' && !!S.selRoute && !S.stop && !S.vehOn, muda = side.classList.contains('solinha') !== soLinha;
+  const h0 = muda && innerWidth <= 760 ? parseFloat(getComputedStyle(side).height) : 0;
   side.innerHTML = h;
-  // telemóvel: com uma linha escolhida na Região, a lista mostra só essa linha e o painel baixa (o mapa fica com mais espaço)
-  const soLinha = S.mode === 'regiao' && !!S.selRoute && !S.stop && !S.vehOn;
-  if (side.classList.contains('solinha') !== soLinha) { side.classList.toggle('solinha', soLinha); if (innerWidth <= 760 && window.GTMap) { GTMap.resize(); if (soLinha) setTimeout(() => { if (S.selRoute) GTMap.focusRoute(S.selRoute); }, 60); } }   // reenquadra a linha no mapa, agora maior
+  if (muda) { side.classList.toggle('solinha', soLinha); if (h0) cortina(side, h0, soLinha); }
   const home = S.mode === 'regiao' && !S.region && !S.vehOn, was = side.classList.contains('home');   // separadores grandes na lista de regiões
   side.classList.toggle('home', home);
   if (home !== was && renderSide.done) { side.classList.remove('tabgrow', 'tabshrink'); void side.offsetWidth; side.classList.add(home ? 'tabgrow' : 'tabshrink'); clearTimeout(renderSide.tt); renderSide.tt = setTimeout(() => side.classList.remove('tabgrow', 'tabshrink'), 600); }

@@ -1,5 +1,5 @@
 <!-- @@ veiculos/h-1 -->
-<div class="sec"><div class="row between"><h2 class="lbl">Veículos · ${vs.length}</h2><button class="btn light small" data-act="veh-off">Esconder veículos</button></div></div>
+<div class="sec vhead"><div class="row between"><h2 class="lbl">Veículos · ${vs.length}</h2><button class="btn light small" data-act="veh-off">Esconder veículos</button></div></div>
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-1 -->
@@ -15,7 +15,14 @@
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-3 -->
-<div class="sec fill"><ul class="list">${vs.slice().sort((a, b) => (+a.route || 999) - (+b.route || 999)).map(v => { const r = routesById[v.route]; return `<li>${badge(r)}${vt(v.type)}<span class="grow"><button class="linklike" data-veh="${v.id}">${TYPE[v.type]}</button><br><span class="muted">→ ${esc(v.headsign)}</span></span><span class="muted">${v.updated ? v.updated.toLocaleTimeString('pt-PT') : 'do horário'}</span></li>`; }).join('')}</ul><p class="muted">Escolha um veículo no mapa ou na lista.</p></div>
+<div class="sec fill"><ul class="list">${(() => {
+  const li = v => { const r = routesById[v.route]; return `<li>${badge(r)}${vt(v.type)}<span class="grow"><button class="linklike" data-veh="${v.id}">${TYPE[v.type]}</button><br><span class="muted">→ ${esc(v.headsign)}</span></span><span class="muted">${v.updated ? v.updated.toLocaleTimeString('pt-PT') : 'do horário'}</span></li>`; };
+  const ord = vs.slice().sort((a, b) => (+a.route || 999) - (+b.route || 999));
+  const lp = S.mode === 'destino' && S.dest.origem ? linhaDoDestino() : null;   // Destino: primeiro os da linha da viagem, depois os das outras rotas
+  if (!lp) return ord.map(li).join('');
+  const outros = ord.filter(v => v.route !== lp);
+  return ord.filter(v => v.route === lp).map(li).join('') + (outros.length ? `<li class="vsub">Outros autocarros que passam no destino</li>` + outros.map(li).join('') : '');
+})()}</ul><p class="muted">Escolha um veículo no mapa ou na lista.</p></div>
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-4 -->
@@ -26,6 +33,6 @@
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-5 -->
-<div class="sec" style="border:0"><div class="note warn">Há veículos <b>planeados</b>: sem dados dinâmicos ou com o fornecimento desatualizado, a posição vem do horário e está assinalada como tal.</div></div>
+<div class="sec"><button class="btn" data-act="veh-off">← Voltar</button></div>
 <!-- /@@ -->
 

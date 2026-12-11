@@ -69,8 +69,7 @@ function sideRegion() {
   const nOn = Object.values(S.themes).filter(Boolean).length;
   h += modelo('rotas/sideRegion-6', { au, nOn, theme, warn });
   h += modelo('rotas/sideRegion-7');
-  const im = GT.real && G && G.importacao;   // FIA-06: a data da última importação do MAP volta a estar à vista
-  if (im && im.last) h += `<div class="sec" style="border:0"><p class="muted" style="margin:0">Dados do MAP importados em ${esc(im.last)}${im.validade ? ' · válidos até ' + esc(im.validade) : ''}</p></div>`;
+  // (a data da última importação do MAP já não aparece aqui, para poupar espaço: FIA-06 continua a vê-la nos Fornecimentos, UC05)
   return h;
 }
 // UC01 passo 4 (+A5)

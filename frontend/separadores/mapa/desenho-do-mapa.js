@@ -236,13 +236,14 @@
   }
   function vehSvg(v, sel) {
     const r = routesById[v.route]; const [x, y] = v.xy; const w = 14 + 7 * r.short.length;
-    const box = v.type === 'observado' ? `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="#1b2026" stroke="#fffefb" stroke-width="2"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#fffefb">${r.short}</text>`
+    let box = v.type === 'observado' ? `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="#1b2026" stroke="#fffefb" stroke-width="2"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#fffefb">${r.short}</text>`
       : v.type === 'planeado' ? `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="#fffefb" stroke="#1b2026" stroke-width="2.5" stroke-dasharray="4 3"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026">${r.short}</text>`
       : `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="url(#simpat)" stroke="#0b6bcb" stroke-width="2.5"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#fffefb" stroke-width="3">${r.short}</text><rect x="-27" y="14" width="54" height="15" fill="#0b6bcb"/><text y="25" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="11" fill="#fffefb">SIMULADO</text>`;
+    if (opts.vehFaded && opts.vehFaded.has(v.route)) box = box.replace(/(<rect[^>]*?)stroke="[^"]*"/, '$1stroke="#f2b705"');   // outras rotas que passam no destino: o contorno (tracejado) a amarelo
     return `<g class="veh" data-veh="${v.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${f === 1 ? '' : ` scale(${f.toFixed(4)})`}" role="button" aria-label="Veículo da linha ${r.short}, ${v.type}">${sel ? '<circle r="26" fill="none" stroke="#0b6bcb" stroke-width="3"/>' : ''}${box}</g>`;
   }
   // com uma paragem aberta e um autocarro escolhido, o mapa mostra so esse autocarro (a lista do painel continua completa)
-  function vistos() { const vs = opts.vehicles || []; return opts.selectedVehicle && typeof S !== 'undefined' && S && !S.vehOn && S.stop ? vs.filter(v => v.id === opts.selectedVehicle) : vs; }
+  function vistos() { const vs = (opts.vehicles || []).filter(v => !opts.vehOnly || opts.vehOnly.has(v.route)); return opts.selectedVehicle && typeof S !== 'undefined' && S && !S.vehOn && S.stop ? vs.filter(v => v.id === opts.selectedVehicle) : vs; }
   function drawVehiclesSchema() {
     const L = svg.querySelector('#vehlayer'); if (!L) return;
     const vs = vistos();
@@ -393,8 +394,12 @@
     const keep = new Set(o.keepRoutes || []); const rs = D.routes.filter(r => on.has(r.id) && r.geo && r.geo.length && (!o.hideLines || keep.has(r.id)));
     if (hi) rs.sort((a, b) => hi.has(a.id) - hi.has(b.id));              // a linha escolhida fica por cima das outras, sempre com a mesma cor
     // com origem e destino, a linha da viagem desenha-se so entre a paragem de entrada e a de saida
-    if (o.troco) for (let i = 0; i < rs.length; i++) if (rs[i].id === o.troco.id) { const g = trocoDaLinha(rs[i].geo, o.troco.a, o.troco.b); if (g) rs[i] = Object.assign({}, rs[i], { geo: g }); }
+    let resto = null;   // a linha toda, para o resto do percurso aparecer mais claro por baixo do troco da viagem
+    if (o.troco) for (let i = 0; i < rs.length; i++) if (rs[i].id === o.troco.id) { const g = trocoDaLinha(rs[i].geo, o.troco.a, o.troco.b); if (g) { resto = rs[i]; rs[i] = Object.assign({}, rs[i], { geo: g }); } }
     linhasGeo = [];
+    // Destino com os veículos ligados: as outras rotas que passam no destino (autocarros a amarelo) aparecem clarinhas, por baixo
+    if (o.rotasClaras) for (const id of o.rotasClaras) { const r = D.routes.find(x => x.id === id); if (r && r.geo && r.geo.length > 1 && !rs.some(x => x.id === id)) L.polyline(r.geo, { color: r.color, weight: 4, opacity: .3, interactive: false, className: 'gt-route gt-a-' + r.authority, lineJoin: 'round' }).addTo(lyr); }
+    if (resto) L.polyline(resto.geo, { color: resto.color, weight: 4, opacity: .3, interactive: false, className: 'gt-route gt-a-' + resto.authority, lineJoin: 'round' }).addTo(lyr);
     if (real()) {                        // dados reais: linhas finas, sem contorno, as que partilham a rua lado a lado
       const c = rs.length > 1 ? calcularCarris(rs.slice().sort((a, b) => (o.routes || []).indexOf(a.id) - (o.routes || []).indexOf(b.id))) : {};
       const st = estilo(lmap.getZoom());
@@ -474,7 +479,8 @@
       const st = v.type === 'observado' ? 'background:#1b2026;color:#fffefb' : v.type === 'planeado' ? 'background:#fffefb;color:#1b2026;border:2.5px dashed #1b2026' : 'background:repeating-linear-gradient(45deg,#0b6bcb 0 3px,#fffefb 3px 6px);color:#1b2026;border:2.5px solid #0b6bcb';
       const tag = v.type === 'simulado' ? '<div style="background:#0b6bcb;color:#fffefb;font:700 10px \'Barlow Condensed\';padding:1px 4px;margin-top:2px;text-align:center">SIMULADO</div>' : '';
       const sel = v.id === opts.selectedVehicle ? 'outline:3px solid #0b6bcb;outline-offset:3px;' : '';
-      const html = `<div style="transform:translate(-50%,-50%);display:inline-block"><div style="${st};${sel}border-radius:5px;padding:2px 7px;font:700 15px 'Barlow Condensed';text-align:center">${r.short}</div>${tag}</div>`;
+      const amarelo = !(opts.vehFaded && opts.vehFaded.has(v.route)) ? '' : v.type === 'planeado' ? ';border:3px dashed #f2b705' : ';border:3px solid #f2b705';   // outras rotas que passam no destino: o contorno (tracejado) a amarelo
+      const html = `<div style="transform:translate(-50%,-50%);display:inline-block"><div style="${st}${amarelo};${sel}border-radius:5px;padding:2px 7px;font:700 15px 'Barlow Condensed';text-align:center">${r.short}</div>${tag}</div>`;
       let mk = vmk.get(v.id);
       if (mk && vlyr.hasLayer(mk)) { mk.setLatLng(v.geo); if (mk._html !== html) { mk.setIcon(L.divIcon({ className: '', html })); mk._html = html; } }
       else { mk = L.marker(v.geo, { icon: L.divIcon({ className: '', html }) }).addTo(vlyr); mk._html = html; mk.on('click', () => opts.onVehicle && opts.onVehicle(v.id)); vmk.set(v.id, mk); }

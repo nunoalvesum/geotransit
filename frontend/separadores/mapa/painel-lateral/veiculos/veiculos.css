@@ -3,3 +3,9 @@
 .vt.planeado{border:2px dashed var(--ink)}
 .vt.simulado{border:2px solid var(--focus);background:repeating-linear-gradient(45deg,var(--focus) 0 3px,#fffefb 3px 6px)}
 .veh{cursor:pointer;transition:transform 1s linear}
+
+/* Destino: separador entre os autocarros da linha da viagem e os das outras rotas que passam no destino */
+#side .list li.vsub{display:block;padding:12px 0 6px;font:700 12.5px 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--rule)}
+/* cabeçalho «Veículos · n» mais apertado */
+#side .sec.vhead{padding-top:8px;padding-bottom:8px}
+#side .sec.vhead .btn.small{padding:5px 10px;font-size:11.5px}

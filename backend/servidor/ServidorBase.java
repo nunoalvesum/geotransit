@@ -139,11 +139,12 @@ class ServidorBase {
             }
             // paragens: a mesma paragem pode vir em duas versões (ex.: CIM do Cávado e Barcelos partilham as paragens).
             // Juntam-se quando têm o mesmo identificador e a mesma posição, para não aparecerem duas vezes no mapa.
+            // o nome mostra-se sem a marca da zona tarifaria da TUB, ex.: "Baixo II (Limite 2/1)" -> "Baixo II"
             for (String[] l : q(db, "SELECT p.id, p.id_externo, p.nome, ST_Latitude(p.posicao), ST_Longitude(p.posicao) FROM paragem p" + ativas.formatted("p"))) {
                 double lat = Double.parseDouble(l[3]), lng = Double.parseDouble(l[4]);
                 String chave = l[1] + "|" + Math.round(lat * 1e5) + "|" + Math.round(lng * 1e5);
                 Paragem p = c.paragens.get(chave);
-                if (p == null) { p = new Paragem(); p.id = chave; p.nome = l[2]; p.lat = lat; p.lng = lng; c.paragens.put(chave, p); }
+                if (p == null) { p = new Paragem(); p.id = chave; p.nome = l[2] == null ? null : l[2].replaceAll("\\s*\\(Limite [^)]*\\)", "").trim(); p.lat = lat; p.lng = lng; c.paragens.put(chave, p); }
                 p.db.add(Long.parseLong(l[0])); c.paragemDb.put(Long.parseLong(l[0]), chave);
             }
             // identificadores curtos para a interface

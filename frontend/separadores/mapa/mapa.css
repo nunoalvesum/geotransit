@@ -143,3 +143,8 @@ body.sideclosed .sidetoggle{right:0}
 
 /* sem o estilo iOS, o botão da localização fica só com o ícone, como antes */
 .zmetxt{display:none}
+@media (max-width:760px){
+/* Viana do Castelo e Guimarães: o nome vai para o lado de fora do ponto (Viana em cima à esquerda, Guimarães em cima à direita), para não ficar por cima das linhas do símbolo */
+.pent .city[data-pregion=viana]{transform:translate(calc(-100% + 4px),calc(-100% - 8px))!important;text-align:right;max-width:120px}
+.pent .city[data-pregion=guimaraes]{transform:translate(-4px,calc(-100% - 8px))!important;text-align:left}
+}

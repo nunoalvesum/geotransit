@@ -267,4 +267,17 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 #mapapp .side .dsec.melhor:not(.open) .dcin{padding-top:0;transition:padding-top .35s}
 #mapapp .side .dsec.melhor .dcin{transition:padding-top .35s}
 /* passo «Apanhar a …» numa só linha (se não couber, corta com …) */
-.dsec.melhor .passos .dumalinha{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* passo 2 numa só linha. Em bloco com overflow escondido, o Safari do iPhone deixava de mostrar o número «2.»; em inline-block, alinhado ao cimo, o número aparece */
+.dsec.melhor .passos .dumalinha{display:inline-block;max-width:100%;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* fim da caixa verde: «Ver paragens» à esquerda e as partidas seguintes no canto inferior direito */
+.dsec.melhor .dfim{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:4px}
+.dsec.melhor .dfim .dverpar{margin-top:0}
+.dsec.melhor .dfim .dnexts{margin-left:auto;font-size:12.5px;color:var(--muted);text-align:right;white-space:nowrap}
+
+/* telemóvel: com uma linha escolhida, fica só essa linha na lista (as outras escondem-se) e o painel baixa até ela */
+@media (max-width:760px){
+#mapapp .side.solinha .sec.fill .list li.routerow:not(.on){display:none}
+#mapapp .side.solinha .sec.fill .list{max-height:none;overflow:visible}
+#mapapp .side.solinha .sec.fill{flex:0 0 auto}
+}

@@ -75,10 +75,9 @@ public class MapTempoReal {
     // {0a.4.5.c} supervisao da ligacao: so avisa quando o estado muda (ok -> sem_ligacao -> ok ...). A idade dos dados ("desatualizado") e verificada na validacao (MapValidar).
     static void estado(ObjectMapper om, Feed f, String estado, String motivo) {
         String chave = f.aut + "|" + f.tipo;
-        String ant = estadoAnterior.get(chave);
-        if (estado.equals(ant)) return;
+        if (estado.equals(estadoAnterior.get(chave))) return;
         estadoAnterior.put(chave, estado);
-        if (estado.equals("ok")) { if (ant != null) MapValidar.estadoRT.remove(chave); return; }     // a ligacao voltou: o validador volta a dizer em que estado esta o feed
+        if (estado.equals("ok")) return;
         try {
             ObjectNode o = om.createObjectNode();
             o.put("fonte", f.fonte).put("autoridade", f.aut).put("tipo", "tempo-real:" + f.tipo).put("estado", estado).put("motivo", motivo).put("quando", Instant.now().toString());

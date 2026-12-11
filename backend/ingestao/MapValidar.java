@@ -910,10 +910,10 @@ public class MapValidar {
         String chave = aut + "|" + tipo;
         if (estado.equals(estadoRT.get(chave))) return;
         estadoRT.put(chave, estado);
+        if (estado.equals("ok")) return;
         try {
-            // "ok" = o feed chega e esta atualizado: o fornecimento volta a "a_atualizar" (senao ficava para sempre em "desatualizado" ou "sem_ligacao" e o mapa deixava de mostrar posicoes observadas, UC02 A1)
             ObjectNode o = om.createObjectNode();
-            o.put("fonte", fonte).put("autoridade", aut).put("tipo", "tempo-real:" + tipo).put("estado", estado.equals("ok") ? "a_atualizar" : estado).put("motivo", motivo).put("quando", Instant.now().toString());
+            o.put("fonte", fonte).put("autoridade", aut).put("tipo", "tempo-real:" + tipo).put("estado", estado).put("motivo", motivo).put("quando", Instant.now().toString());
             Canal.enviar("map.estado", aut, om.writeValueAsString(o));
         } catch (Exception e) { logRT("(nao consegui registar o estado em map.estado)"); }
     }

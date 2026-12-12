@@ -48,6 +48,16 @@ public class GravarSql {
     static List<String[]> q(Connection c, int cols, String sql, Object... a) throws SQLException {
         try { return Canal.sqlConsultar(c, cols, sql, a); } catch (Exception e) { throw sql(e); }
     }
+    /** CON-01: poe na versao a licenca que a mensagem traz (o "license_id" do MAP). Devolve true se mudou; sem licenca na mensagem nao toca em nada. */
+    static boolean licenca(Connection c, long versao, JsonNode m) throws SQLException {
+        String l = m.path("licenca").asText("");
+        if (l.isEmpty()) return false;
+        List<String[]> a = q(c, 1, "SELECT licenca FROM conjunto_versao WHERE id = ?", versao);
+        if (a.isEmpty() || l.equals(a.get(0)[0])) return false;
+        x(c, "UPDATE conjunto_versao SET licenca = ? WHERE id = ?", cut(l, 200), versao);
+        return true;
+    }
+
     static void x(Connection c, String sql, Object... a) throws SQLException {
         try { Canal.sqlAtualizar(c, sql, a); } catch (Exception e) { throw sql(e); }
     }

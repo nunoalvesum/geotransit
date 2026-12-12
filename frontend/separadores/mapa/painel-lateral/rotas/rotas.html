@@ -27,7 +27,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/theme-1 -->
-<label class="chk"><input type="checkbox" data-theme="${k}" ${S.themes[k] || (k === 'paragens' && verParagensDaLinha()) ? 'checked' : ''}><span><b style="font-weight:600">${TH[k]}</b></span></label>
+<label class="chk"${T ? ` title="${esc(T.origem)}"` : ''}><input type="checkbox" data-theme="${k}" ${S.themes[k] || (k === 'paragens' && verParagensDaLinha()) ? 'checked' : ''}><span><b style="font-weight:600">${TH[k]}</b>${T ? `<br><span class="muted" style="font-size:12px">${T.licenca === 'Sem licença' ? 'Sem licença' : `<span>Licença</span> <span>${esc(T.licenca)}</span>`}</span>` : ''}</span></label>
 <!-- /@@ -->
 
 <!-- @@ rotas/warn-1 -->

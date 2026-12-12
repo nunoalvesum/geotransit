@@ -36,6 +36,7 @@
     'Esta região ainda não tem dados publicados.': 'This region has no published data yet.',
     'Sem horários publicados': 'No published timetables', 'Sem horários': 'No timetables', 'sem horários': 'no timetables',
     'Temas do MAP nesta região': 'MAP themes in this region', 'Paragens': 'Stops', 'Carregadores': 'Chargers', 'Estacionamento': 'Parking',
+    'Sem licença': 'No licence', 'Licença': 'Licence',
     '⚠ Sem dados deste tema nesta região': '⚠ No data for this theme in this region', 'Sem dados deste tema nesta região': 'No data for this theme in this region',
     'Escolha uma paragem no mapa para ver os horários.': 'Choose a stop on the map to see the timetables.',
     'Ver veículos': 'Show vehicles', 'Esconder veículos': 'Hide vehicles', 'Paragem': 'Stop',

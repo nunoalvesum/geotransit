@@ -386,7 +386,7 @@ public class ValidarGtfs {
                     // 4.6 · DC2 / DC10: publica o resultado valido para os objetos de dados que o mapa le (por agora, topico Kafka).
                     ObjectNode ok = om.createObjectNode();
                     ok.put("autoridade", aut).put("tipo", "horarios").put("dado", "planeado")
-                      .put("recurso", m.path("recurso").asText()).put("data", m.path("data").asText())
+                      .put("recurso", m.path("recurso").asText()).put("data", m.path("data").asText()).put("licenca", m.path("licenca").asText(""))
                       .put("validadeAte", r.validadeAte);
                     ok.putObject("contagens").put("paragensDentro", rg.pDentro).put("paragensFora", rg.pFora).put("rotasDentro", rg.rDentro).put("rotasFora", rg.rFora);
                     ObjectNode pReg = ok.putObject("paragemRegiao");          // so as paragens dentro das regioes

@@ -48,7 +48,9 @@ class ServidorConsulta extends ServidorBase {
         for (Versao v : c.versoes.values()) vistos.add(v.aut);
         for (String a : vistos) {
             String reg = null; for (Regiao g : REGIOES) if (g.autoridade.equals(a)) reg = g.id;
-            auts.add(obj("id", a, "name", nomeAutoridade(a), "region", reg, "published", true, "license", "n\u00e3o indicada no MAP"));
+            Set<String> lics = new TreeSet<>();
+            for (Map.Entry<String, String> e : c.licencas.entrySet()) if (e.getKey().startsWith(a + "|")) lics.add(textoLicenca(e.getValue()));
+            auts.add(obj("id", a, "name", nomeAutoridade(a), "region", reg, "published", true, "license", lics.isEmpty() ? textoLicenca(null) : String.join(", ", lics)));
         }
         List<Object> rotas = new ArrayList<>();   // todas as rotas, sem traçado (o traçado vem com a região)
         for (Rota r : c.rotas.values()) rotas.add(obj("id", "r" + r.id, "short", r.curto, "name", r.nome, "color", r.cor, "authority", r.aut,
@@ -182,7 +184,11 @@ class ServidorConsulta extends ServidorBase {
         for (String pid : ps) paragens.add(paragemJson(c.paragens.get(pid)));
         List<Object> carregadores = new ArrayList<>(), estacionamento = new ArrayList<>();
         for (Ponto pt : c.pontosRegiao.getOrDefault(g.id, List.of())) (pt.tema.equals("carregadores") ? carregadores : estacionamento).add(pontoJson(pt));
-        return obj("region", g.id, "noData", rotas.isEmpty(), "routes", rotas, "stops", paragens, "chargers", carregadores, "parking", estacionamento,
+        // CON-01: a licenca e a autoridade de origem de cada tema (as paragens vêm dos horarios)
+        Map<String, Object> temas = new LinkedHashMap<>();
+        for (String k : new String[] { "paragens", "carregadores", "estacionamento" })
+            if (c.licencas.containsKey(g.autoridade + "|" + k)) temas.put(k, obj("origem", nomeAutoridade(g.autoridade), "licenca", textoLicenca(c.licencas.get(g.autoridade + "|" + k))));
+        return obj("region", g.id, "noData", rotas.isEmpty(), "routes", rotas, "stops", paragens, "chargers", carregadores, "parking", estacionamento, "temas", temas,
             "semServicoHoje", !rotas.isEmpty() && !algumAtivo, "validade", v == null ? null : v.validade);
     }
 

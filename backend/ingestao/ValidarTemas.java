@@ -315,7 +315,7 @@ public class ValidarTemas {
                     Canal.emitir("map.rejeitados", aut, om.writeValueAsString(o));
                 }
                 ObjectNode ok = om.createObjectNode();
-                ok.put("autoridade", aut).put("tema", tema).put("recurso", rec).put("formato", fmt).put("dado", "planeado").put("data", m.path("data").asText())
+                ok.put("autoridade", aut).put("tema", tema).put("recurso", rec).put("formato", fmt).put("dado", "planeado").put("data", m.path("data").asText()).put("licenca", m.path("licenca").asText(""))
                   .put("total", r.pontos.size());
                 ArrayNode arr = ok.putArray("pontos");
                 for (Ponto p : r.pontos) {

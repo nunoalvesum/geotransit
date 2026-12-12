@@ -62,7 +62,8 @@ function sideRegion() {
   const G = RG(S.region), au = regionAuth(S.region);
   const TH = { paragens: 'Paragens', carregadores: 'Carregadores', estacionamento: 'Estacionamento' };
   const empty = { paragens: false, carregadores: !G.chargers.length, estacionamento: !G.parking.length };
-  const theme = k => modelo('rotas/theme-1', { TH, k });
+  // CON-01: a licença de cada tema por baixo do seu nome (curta, para os três continuarem na mesma linha); a autoridade de origem vai no título (ao passar o rato)
+  const theme = k => modelo('rotas/theme-1', { TH, k, T: (G.temas || {})[k] });
   const warn = Object.keys(TH).filter(k => empty[k] && S.themes[k]).map(k => modelo('rotas/warn-1', { TH, k })).join('');
   if (rd.semServicoHoje) h += modelo('rotas/sideRegion-4', { rd });   // dados reais
   h += modelo('rotas/sideRegion-5', { a3, rd, rows, chips, shown });

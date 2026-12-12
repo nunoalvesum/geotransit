@@ -125,7 +125,7 @@
       d.routes.forEach(r => addRoute(r));
       d.stops.forEach(s => addStop(s, id));
       G.chargers = d.chargers.map(withXY); G.parking = d.parking.map(withXY);
-      G.loaded = true; G.semServicoHoje = d.semServicoHoje; G.validade = d.validade;
+      G.loaded = true; G.semServicoHoje = d.semServicoHoje; G.validade = d.validade; G.temas = d.temas || {};   // temas: autoridade de origem e licença (CON-01)
       return d;
     }).catch(e => { delete loading[id]; throw e; });
     return loading[id];

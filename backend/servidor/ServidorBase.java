@@ -63,6 +63,17 @@ class ServidorBase {
         "cm-vila-nova-de-famalicao", "Munic\u00edpio de Vila Nova de Famalic\u00e3o", "cm-viana-do-castelo", "Munic\u00edpio de Viana do Castelo");
     static String nomeAutoridade(String codigo) { return NOME_AUTORIDADE.getOrDefault(codigo, codigo); }
 
+    /** CON-01: a licenca como se mostra (o "license_id" do CKAN do MAP -> texto). Sem licenca (ou "notspecified" no MAP) diz so "Sem licenca"; um codigo desconhecido mostra-se como veio. */
+    static String textoLicenca(String id) {
+        if (id == null || id.isEmpty()) return "Sem licen\u00e7a";
+        return switch (id) {
+            case "cc-by" -> "CC BY";
+            case "cc-nc" -> "CC NC";
+            case "notspecified" -> "Sem licen\u00e7a";
+            default -> id;
+        };
+    }
+
     // O GTFS gravado não tem a cor das linhas: cores fixas, atribuídas por ordem dentro de cada autoridade.
     static final String[] CORES = { "#0b6bcb", "#c62828", "#1b8a5a", "#7b3fa0", "#d0650a", "#00838f", "#ad1457", "#3949ab",
                                     "#5d7a1f", "#8d5524", "#0f6b3f", "#b8336a" };
@@ -78,6 +89,7 @@ class ServidorBase {
         String assinatura, carregadoEm; int comTracado;
         Map<String, List<double[]>> tracados = new HashMap<>(); Map<Long, List<List<double[]>>> tracadosVersao = new HashMap<>();   // para desenhar o sentido de uma viagem concreta
         Map<Long, Versao> versoes = new HashMap<>();
+        Map<String, String> licencas = new HashMap<>();           // CON-01: "autoridade|tema" (paragens, carregadores, estacionamento) -> licenca da versao ativa (o license_id do MAP)
         Map<Long, Rota> rotas = new LinkedHashMap<>();
         Map<String, Paragem> paragens = new LinkedHashMap<>();
         Map<Long, String> paragemDb = new HashMap<>();            // id na base -> id da paragem na interface (juntas)
@@ -122,6 +134,8 @@ class ServidorBase {
                     + "FROM conjunto_versao v JOIN autoridade a ON a.id = v.autoridade_id WHERE v.ativa = 1 AND v.tipo = 'horarios'")) {
                 Versao v = new Versao(); v.id = Long.parseLong(l[0]); v.aut = l[1]; v.importada = l[2]; v.validade = l[3]; c.versoes.put(v.id, v);
             }
+            for (String[] l : q(db, "SELECT a.codigo, v.tipo, IFNULL(t.codigo, ''), v.licenca FROM conjunto_versao v JOIN autoridade a ON a.id = v.autoridade_id LEFT JOIN tema t ON t.id = v.tema_id WHERE v.ativa = 1"))
+                c.licencas.put(l[0] + "|" + (l[1].equals("horarios") ? "paragens" : l[2]), l[3] == null ? "" : l[3]);
             String ativas = " JOIN conjunto_versao v ON v.id = %s.versao_id AND v.ativa = 1 AND v.tipo = 'horarios' ";
             // rotas
             Map<String, Integer> corPorAut = new HashMap<>();

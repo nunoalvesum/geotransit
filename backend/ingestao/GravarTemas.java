@@ -62,10 +62,11 @@ public class GravarTemas extends GravarSql {
                     for (String id : ids) if (!existentes.contains(id)) faltam.add(id);
                     // versoes gravadas antes de os temas terem regiao: junta a regiao que a mensagem traz (so aos pontos que ainda nao a tem)
                     int nReg = completaRegiaoTemas(c, vv, m, ids);
-                    String extra = nReg > 0 ? " (regiao juntada a " + nReg + " pontos)" : "";
+                    boolean lic = licenca(c, vv, m);       // CON-01
+                    String extra = (nReg > 0 ? " (regiao juntada a " + nReg + " pontos)" : "") + (lic ? " (licenca " + m.path("licenca").asText() + ")" : "");
                     if (faltam.isEmpty()) {
                         log("tema " + aut + " | " + tm + " | " + rec + ": ja estava gravado" + extra);
-                        if (nReg > 0) c.commit(); else c.rollback();
+                        if (nReg > 0 || lic) c.commit(); else c.rollback();
                         return;
                     }
                     int n = inserePontos(c, vv, m, ids, faltam);
@@ -83,6 +84,7 @@ public class GravarTemas extends GravarSql {
                 vid = Long.parseLong(q(c, 1, "SELECT MAX(id) FROM conjunto_versao WHERE autoridade_id = ? AND tipo = 'tema' AND tema_id = ?", aid, tid).get(0)[0]);
             }
             final long V = vid;
+            licenca(c, V, m);       // CON-01
             int n = inserePontos(c, V, m, idsPontos(rec, m), null);
             if (!junta) {
                 if (antiga != null) x(c, "UPDATE conjunto_versao SET ativa = 0 WHERE id = ?", antiga);

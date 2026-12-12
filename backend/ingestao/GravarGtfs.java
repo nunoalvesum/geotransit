@@ -142,7 +142,7 @@ public class GravarGtfs extends GravarSql {
                     }
                     if (!refeita) {
                         // mensagens antigas (de antes de a validacao dar regioes) gravaram os horarios sem regioes: completa-se agora, se a mensagem as trouxer
-                        String extra = completaRegioes(c, vv, m, rec) + completaTarifas(c, vv, zip, rec);
+                        String extra = completaRegioes(c, vv, m, rec) + completaTarifas(c, vv, zip, rec) + (licenca(c, vv, m) ? " (licenca " + m.path("licenca").asText() + ")" : "");
                         log("horarios " + aut + " | " + rec + ": ja estava gravado" + extra);
                         c.commit(); return;
                     }
@@ -158,6 +158,7 @@ public class GravarGtfs extends GravarSql {
                 vid = Long.parseLong(q(c, 1, "SELECT MAX(id) FROM conjunto_versao WHERE autoridade_id = ? AND tipo = 'horarios'", aid).get(0)[0]);
             }
             final long V = vid;
+            licenca(c, V, m);       // CON-01
 
             // ---- ids das redes ja gravadas na mesma versao (so ao juntar redes, ex.: Cavado L1 + L2)
             Set<String> rotasEx = new HashSet<>(), servEx = new HashSet<>(), viagEx = new HashSet<>();

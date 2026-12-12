@@ -41,11 +41,13 @@ public class MapImportar {
 
     static class Rec {
         String aut, tipo, nome, formato, data, url;
+        String licenca = "";     // CON-01: o "license_id" do conjunto no catalogo do MAP (ex.: cc-by); vazio nas fontes diretas
         Rec(String aut, String tipo, String nome, String formato, String data, String url) {
             this.aut = aut; this.tipo = tipo; this.nome = nome; this.formato = formato; this.data = data; this.url = url;
         }
         // CORTE muda quando muda o que se guarda dos horarios (agora: tracado das linhas e tarifas); a chave nova obriga a importar outra vez
-        String chave() { return aut + "|" + tipo + "|" + nome + "|" + formato + (tipo.equals("horarios") ? "|" + CORTE : ""); }
+        // A licenca entra na chave: quando passa a haver licenca (ou ela muda), o recurso volta a ser enviado uma vez e a gravacao poe a licenca na versao que ja la esta.
+        String chave() { return aut + "|" + tipo + "|" + nome + "|" + formato + (tipo.equals("horarios") ? "|" + CORTE : "") + (licenca.isEmpty() ? "" : "|L=" + licenca); }
     }
 
     static String t(JsonNode n, String c) { JsonNode v = n.path(c); return v.isMissingNode() || v.isNull() ? "" : v.asText(""); }
@@ -172,11 +174,13 @@ public class MapImportar {
     }
 
 
+    static Rec comLicenca(Rec r, String lic) { r.licenca = lic == null ? "" : lic; return r; }
+
     // Escolhe, por autoridade (e por tema), os ficheiros com a data mais recente
     static List<Rec> escolher(JsonNode raiz) {
         Map<String, List<Rec>> grupos = new TreeMap<>();
         for (JsonNode ds : raiz.path("result").path("results")) {
-            String aut = t(ds.path("organization"), "name"), titulo = t(ds, "title").toLowerCase();
+            String aut = t(ds.path("organization"), "name"), titulo = t(ds, "title").toLowerCase(), lic = t(ds, "license_id");
             String tema = titulo.contains("carregamento") ? "carregadores" : titulo.contains("estacionamento") ? "estacionamento" : null;
             for (JsonNode r : ds.path("resources")) {
                 String nome = t(r, "name"), fmt = t(r, "format");
@@ -185,9 +189,9 @@ public class MapImportar {
                 boolean zip = fmt.toUpperCase().contains("ZIP") || t(r, "url").toLowerCase().endsWith(".zip");
                 if (fmt.isEmpty() && zip) fmt = "ZIP";
                 boolean gtfs = (nome + " " + t(ds, "title")).toUpperCase().contains("GTFS") && zip;
-                if (gtfs) grupos.computeIfAbsent(aut + "|horarios", k -> new ArrayList<>()).add(new Rec(aut, "horarios", nome, fmt, dia(quando), t(r, "url")));
+                if (gtfs) grupos.computeIfAbsent(aut + "|horarios", k -> new ArrayList<>()).add(comLicenca(new Rec(aut, "horarios", nome, fmt, dia(quando), t(r, "url")), lic));
                 else if (tema != null && !nome.contains("aggregated"))
-                    grupos.computeIfAbsent(aut + "|" + tema, k -> new ArrayList<>()).add(new Rec(aut, tema, nome, fmt, dia(quando), t(r, "url")));
+                    grupos.computeIfAbsent(aut + "|" + tema, k -> new ArrayList<>()).add(comLicenca(new Rec(aut, tema, nome, fmt, dia(quando), t(r, "url")), lic));
             }
         }
         List<Rec> res = new ArrayList<>();
@@ -336,12 +340,12 @@ public class MapImportar {
         ObjectNode msg = c.om.createObjectNode();
         String topico, chaveMsg = r.aut;
         if (r.tipo.equals("horarios")) {
-            msg.put("autoridade", r.aut).put("tipo", "horarios").put("recurso", r.nome).put("data", r.data)
+            msg.put("autoridade", r.aut).put("tipo", "horarios").put("recurso", r.nome).put("data", r.data).put("licenca", r.licenca)
                .put("zipBase64", Base64.getEncoder().encodeToString(cortar(b)));
             topico = "map.gtfs";
         } else {
             msg.put("autoridade", r.aut).put("tema", r.tipo).put("recurso", r.nome).put("formato", r.formato)
-               .put("data", r.data).put("base64", Base64.getEncoder().encodeToString(b));
+               .put("data", r.data).put("licenca", r.licenca).put("base64", Base64.getEncoder().encodeToString(b));
             topico = "map.temas"; chaveMsg = r.aut + "|" + r.tipo;
         }
         c.memoria.setProperty(r.chave(), r.data + "|" + r.url + "|" + h);

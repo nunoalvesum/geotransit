@@ -9,14 +9,14 @@ Os identificadores `{0a.x.y.i/c/d}`, `UC0x`, `FUN/FIA/DES...` e `DCx` são os do
 | Classe | Papel (Pipes and Filters) | Objeto(s) 4SRS | UC folha (M2 s.10) | Requisitos | Decisões | Entrada | Saída |
 |---|---|---|---|---|---|---|---|
 | `MapImportar` | Data source + filter (importação, de 6 em 6 h) | `{0a.4.4.i}`, `{0a.4.4.c}` | 4.4 | FUN-01, FUN-02, SUP-02, FIA-01, FIA-06, FUN-11, INT-14 | DC1, DC2, DC6, DC8, DC9 | API do MAP (externa) | `map.gtfs`, `map.temas`, `map.regioes`, `map.estado` |
-| `MapTempoReal` | Data source + filter (tempo real do MAP, de 15 em 15 s) | `{0a.4.4.i}`, `{0a.4.4.c}`; supervisão segue o `{0a.4.5.c}` | 4.4, 4.5 | FIA-03, DES-01, DES-02 | DC1, DC5, DC9 | feeds GTFS-Realtime (externos) | `map.tempo-real`, `map.estado` |
+| `MapTempoReal` | Data source + filter (tempo real do MAP, de 15 em 15 s) | `{0a.4.4.i}`, `{0a.4.4.c}`; supervisão segue o `{0a.4.5.c}` | 4.4, 4.5 | FIA-03, DES-01, DES-02 | DC1, DC5, DC9 | feeds GTFS-Realtime: o do MAP e os gateways configurados na tabela `fornecimento` (`tipo_fonte = gateway`) | `map.tempo-real`, `map.estado` |
 | `GatewaySimulado` | Data source simulada (ambiente de teste) | simula o gateway que a `{0a.4.5.i}` receberia | 4.5 (ambiente de teste); 2.1 (A1) | FUN-06, FUN-09, FUN-10, SUP-03, CON-04 | DC7 | horário na BD (SELECT) | `map.tempo-real` |
 | `MapValidar` | Orquestrador do passo de validação (chama os 3 filters abaixo) + funções comuns (`emPortugal`, `estadoFornecimento`, conversão de coordenadas) | `{0a.4.6.c}` (coordenação) | 4.6 | FIA-02, FUN-02 | DC1, DC2, DC9 | - | - |
 | `ValidarRegioes` | Filter: limites das regiões (regra 5.4) | `{0a.4.6.c}`; destino `{0a.1.1.d}` | 4.6 (alimenta o 1.1) | FIA-02, FUN-02, FUN-03 | DC1, DC2, DC4, DC9 | `map.regioes` | `map.regioes.validado`, `map.rejeitados` |
 | `ValidarGtfs` | Filter: horários GTFS (inclui dar região a paragens e rotas) | `{0a.4.6.c}`; destino `{0a.1.1.d}` | 4.6 (alimenta o 1.1) | FIA-02, FUN-02, FUN-03, FUN-09, FUN-11, DES-04 | DC1, DC2, DC4, DC6, DC9 | `map.gtfs` | `map.gtfs.validado`, `map.rejeitados`, `map.estado` |
 | `ValidarTemas` | Filter: temas do MAP (carregadores, estacionamento) | `{0a.4.6.c}`; destino `{0a.1.4.d}` | 4.6 (alimenta o 1.4) | FIA-02, FUN-02, FUN-05, FUN-09 | DC1, DC2, DC4, DC9 | `map.temas` | `map.temas.validado`, `map.rejeitados`, `map.estado` |
-| `ValidarTempoReal` | Filter: tempo real (separado do `MapValidar`) | `{0a.4.6.c}` | 4.6 (recebe do 4.5; alimenta o 2.1 e o 5.1) | FIA-02, FIA-03, FUN-09, FUN-11, DES-01 | DC2, DC4, DC5 | `map.tempo-real` | `map.tempo-real.validado`, `map.rejeitados`, `map.estado` |
-| `MapGravar` | Orquestrador do destino (Kafka -> classes Gravar*, verificação final da BD) | escreve `{0a.1.1.d}`, `{0a.1.4.d}`, `{0a.2.1.d}`, `{0a.4.1.d}` | 4.6 (passo F4, pipe P6a) | FUN-03, FUN-05, FUN-09, FIA-06, INT-06 | DC1, DC6, DC7, DC13 | `*.validado`, `map.estado` -> MySQL |
+| `ValidarTempoReal` | Filter: tempo real (separado do `MapValidar`). Corre como rota Camel `tempo-real-validar`, que consome `map.tempo-real` à chegada (`validar`); a rota `tempo-real-supervisao`, de 15 em 15 s, marca "desatualizado" o gateway calado há mais de 60 s (`supervisionar`) | `{0a.4.6.c}` | 4.6 (recebe do 4.5; alimenta o 2.1 e o 5.1) | FIA-02, FIA-03, FUN-09, FUN-11, DES-01 | DC2, DC4, DC5 | `map.tempo-real` | `map.tempo-real.validado`, `map.rejeitados`, `map.estado` |
+| `MapGravar` | Orquestrador do destino (Kafka -> classes Gravar*, verificação final da BD). No tempo real, cada mensagem é gravada por rotas Camel (`tempo-real-gravar`, `estado-gravar`) através de `gravarUma`; o pipeline de 6 h continua a usar `executar` | escreve `{0a.1.1.d}`, `{0a.1.4.d}`, `{0a.2.1.d}`, `{0a.4.1.d}` | 4.6 (passo F4, pipe P6a) | FUN-03, FUN-05, FUN-09, FIA-06, INT-06 | DC1, DC6, DC7, DC13 | `*.validado`, `map.estado` -> MySQL |
 | `GravarSql` | Utilitários de SQL partilhados (herdados) | - | 4.6 (passo F4) | FUN-11 | DC6 | - |
 | `GravarRegioes` | Destino: regiões | `{0a.1.1.d}` | 4.6 (dados do 1.1) | FUN-03 | DC6 | `map.regioes.validado` -> `regiao` |
 | `GravarGtfs` | Destino: horários (versão ativa só no fim) | `{0a.1.1.d}` | 4.6 (dados do 1.1) | FUN-03, FUN-11, FIA-06 | DC6, DC13 | `map.gtfs.validado` -> BD |
@@ -24,7 +24,7 @@ Os identificadores `{0a.x.y.i/c/d}`, `UC0x`, `FUN/FIA/DES...` e `DCx` são os do
 | `GravarEstado` | Destino: estado dos fornecimentos (+ push) | `{0a.4.1.d}` | 4.6 (dados do 5.1) | FUN-11 | DC5, DC6 | `map.estado` -> `fornecimento` |
 | `GravarTempoReal` | Destino: posições dos veículos | `{0a.2.1.d}` | 4.6 (dados do 2.1) | FUN-09, INT-06 | DC1, DC7 | `map.tempo-real.validado` -> `veiculo_posicao` |
 | `Canal` | Pipe: adaptador Camel/Kafka | realiza `{0a.4.4.c}`->`{0a.4.6.c}` e `{0a.4.5.c}`->`{0a.4.6.c}` | 4.4, 4.5, 4.6 | FIA-04, DES-02, DES-04 | DC1, DC9 | - | - |
-| `Ingestao` | Rotas Camel (6 h e 15 s) | liga os filters | 4.4, 4.5, 4.6 | DES-02, FIA-03, FIA-04 | DC1, DC2, DC9 | timers | chama os filters |
+| `Ingestao` | Rotas Camel: pipeline de 6 h; timer de 15 s (gateway simulado e feeds); `tempo-real-validar`, `tempo-real-gravar` e `estado-gravar` (consomem o Kafka, com Dead Letter Channel para `map.rejeitados`); `tempo-real-supervisao` | liga os filters | 4.4, 4.5, 4.6 | DES-02, FIA-03, FIA-04 | DC1, DC2, DC9 | timers; `map.tempo-real`, `map.tempo-real.validado` e `map.estado` (rotas que consomem o Kafka) | chama os filters; `map.rejeitados` (Dead Letter Channel) |
 
 ## 2. Servidor (`backend/servidor/`)
 
@@ -62,15 +62,17 @@ Cada ficheiro tem no topo o quadro "RASTREABILIDADE (M2)", com o UC folha da tab
 
 ## 4. Lacunas de rastreabilidade (a decidir: acrescentar ao M2 ou assumir como acrescento do protótipo)
 
-- **`{0a.4.5.i}` (interface com os gateways):** é o único dos 32 objetos vivos sem implementação (os outros 31 têm código e comentário). Não há receção de gateways de operadores; o `{0a.4.5.c}` existe só como a supervisão do feed do MAP e o gateway simulado.
+- **`{0a.4.5.i}` (interface com os gateways):** é o único dos 32 objetos vivos sem implementação (os outros 31 têm código e comentário). A receção de gateways é feita pelo `MapTempoReal`, que lê da tabela `fornecimento` os gateways configurados (só formato GTFS-Realtime, URL `https`); a supervisão ({0a.4.5.c}) está em `MapTempoReal` (feed do MAP) e em `ValidarTempoReal.supervisionar` (gateways: 60 s sem dados = "desatualizado", testado com o gateway simulado de Famalicão).
 - **`MapGravar` e os canais `*.validado`:** não constam da tabela 9.3 do M2 (só há o canal de recebidos e o de rejeitados).
 - **Tarifas** (`06_tarifas.sql`, `bilhete()`): o M2 deixa o tarifário integrado fora do âmbito.
 - **Notificações push** (`05_notificacoes.sql`, `/api/push/*`, `notificacoes.js`): sem caso de uso.
 - **Cálculo a pé (OSRM) em `perto()`:** serve o UC03, mas o relatório M2 não o menciona.
-- **DC3:** os feeds da MobiBus estão fixos em `MapTempoReal` (`FEEDS_EXTRA`), e não na configuração do fornecimento.
-- **FUN-11 / DC5:** se o gateway simulado parar, o fornecimento não passa a "desatualizado".
+- **DC3:** os gateways já saem da configuração (`fornecimento`), mas só há um formato (GTFS-Realtime); o tipo do feed (posições ou atrasos) deduz-se do URL. O M2 prevê adaptadores por formato, que não existem.
+- **Credenciais dos gateways (UC04):** o assistente não as guarda, porque falta a chave de cifra no servidor (o M2 pede que sejam guardadas cifradas).
+- **Camel (DC9, DC13):** há dois contextos Camel (o do `Main` e o do `Canal`); a BD é escrita por JDBC simples e não pelos componentes JDBC/SQL do Camel; o pipeline de 6 h continua com a lógica em métodos Java chamados por `.process`; o Dead Letter Channel só existe nas rotas de tempo real (ainda não testado com um erro provocado).
+- **UC01 A1 e UC03 (interface):** o destino pesquisa-se hoje no separador «Como chegar», que começa pelo cartão «Perto de mim» (pede a localização, UC03) e depois mostra a interface do Destino (com a origem preenchida se autorizou, ou escolhida pelo utilizador se recusou). O M2 põe a caixa de destino na interface do 1.1 e a pergunta da localização na `{0a.3.1.i}`.
 
-**Extras do protótipo (fora do M2, decisão pendente):** tarifas, notificações push, percurso a pé (OSRM/Valhalla) e os canais `*.validado` com o passo `MapGravar` (este último é o passo F4 do `{0a.4.6.c}` do M2, mas os canais não estão na tabela 9.3).
+**Extras do protótipo (fora do M2, decisão pendente):** atraso calculado a partir da hora prevista (o feed da MobiBus só dá a hora), pesquisa de linhas na lista da região, interruptor `GATEWAY_SIMULADO_PARAR` para testes, tarifas, notificações push, percurso a pé (OSRM/Valhalla) e os canais `*.validado` com o passo `MapGravar` (este último é o passo F4 do `{0a.4.6.c}` do M2, mas os canais não estão na tabela 9.3).
 
 ## 5. Divisão do código (feita, por testar ao vivo)
 

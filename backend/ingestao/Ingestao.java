@@ -56,7 +56,7 @@ public class Ingestao extends RouteBuilder {
             .to("direct:gravar")
             .process(x -> System.out.println("\n[Camel] rota ingestao concluida" + (Arrays.asList(args).contains("uma-vez") ? "." : ". Proxima passagem daqui a 6 horas (Ctrl+C para parar).")));
 
-        // Tempo real (4.5 receber e supervisionar -> gravar): de 15 em 15 s, o ritmo a que o feed da TUB e atualizado (DES-02). Corre ao lado da rota de 6 horas.
+        // Tempo real (4.5 receber; a supervisao e a rota "tempo-real-supervisao"): de 15 em 15 s, o ritmo a que o feed da TUB e atualizado (DES-02). Corre ao lado da rota de 6 horas.
         // Nao corre em "uma-vez" (essa passagem e so do pipeline de 6 h). Um erro aqui nao pára a rota: regista-se e tenta-se outra vez na passagem seguinte.
         if (!umaVez) from("timer:tempo-real?period=15000&delay=20000").routeId("tempo-real")
             .process(x -> {

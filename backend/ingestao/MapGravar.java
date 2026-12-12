@@ -192,10 +192,10 @@ public class MapGravar extends GravarSql {
 
     public static void main(String[] a) throws Exception { System.exit(executar(a)); }
 
-    static List<Fonte> fontesRT; static boolean canalRT = false;   // modo "so-tempo-real" (rota "tempo-real" do Camel)
+    static List<Fonte> fontesRT; static boolean canalRT = false;   // modo "so-tempo-real" (ja nao e chamado pela rota de 15 s: o tempo real grava-se por gravarUma, nas rotas "tempo-real-gravar" e "estado-gravar")
     /** Corre o passo "gravar" (usado por main e pela rota do Camel em Ingestao.java). Devolve 0 se correu bem, 1 se houve erros. */
     static int executar(String[] a) throws Exception {
-        boolean soTempoReal = Arrays.asList(a).contains("so-tempo-real");                 // rota "tempo-real" do Camel: so o tempo real e o estado dos fornecimentos
+        boolean soTempoReal = Arrays.asList(a).contains("so-tempo-real");                 // so o tempo real e o estado dos fornecimentos (modo antigo, ja nao e chamado pelo Ingestao)
         boolean umaVez = Arrays.asList(a).contains("uma-vez") || soTempoReal, doInicio = Arrays.asList(a).contains("do-inicio");
         String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
         if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";

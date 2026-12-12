@@ -45,21 +45,19 @@ public class GatewaySimulado {
     static void log(String m) { System.out.println("[" + LocalTime.now().toString().substring(0, 8) + "] gateway simulado: " + m); }
 
     // ---- horario de hoje (so SELECT) -------------------------------------------------------------------------------------------------------------
-    static List<String> autoridades(Connection c) throws SQLException {
+    static List<String> autoridades() throws Exception {
         List<String> l = new ArrayList<>();
-        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT DISTINCT a.codigo FROM conjunto_versao v JOIN autoridade a ON a.id = v.autoridade_id WHERE v.tipo = 'horarios' AND v.ativa = 1 ORDER BY a.codigo")) {
-            while (rs.next()) l.add(rs.getString(1));
-        }
+        // as consultas sao feitas pelo Camel (camel-sql) sobre o bean #geotransitLeitura (DC13)
+        for (String[] r : Canal.consultar("geotransitLeitura", 1, "SELECT DISTINCT a.codigo FROM conjunto_versao v JOIN autoridade a ON a.id = v.autoridade_id WHERE v.tipo = 'horarios' AND v.ativa = 1 ORDER BY a.codigo")) l.add(r[0]);
         if (!SO.isBlank()) { List<String> so = Arrays.asList(SO.split("\\s*,\\s*")); l.retainAll(so); }
         l.removeAll(EXCETO);
         return l;
     }
 
     static void carregar(LocalDate hoje) throws Exception {
-        String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
-        String user = System.getenv().getOrDefault("DB_USER", "root"), pass = System.getenv().getOrDefault("DB_PASS", "geotransit");
         String dia = DIA[hoje.getDayOfWeek().getValue() - 1], d = hoje.toString();
-        String base = "SELECT x.id_externo, r.id_externo, p.id_externo, ST_Latitude(p.posicao), ST_Longitude(p.posicao), TIME_TO_SEC(h.hora_chegada), TIME_TO_SEC(h.hora_partida) "
+        String base = "SELECT x.id_externo AS viagem, r.id_externo AS rota, p.id_externo AS paragem, ST_Latitude(p.posicao) AS lat, ST_Longitude(p.posicao) AS lon, "
+            + "TIME_TO_SEC(h.hora_chegada) AS cheg, TIME_TO_SEC(h.hora_partida) AS part "
             + "FROM viagem x JOIN rota r ON r.id = x.rota_id JOIN horario_paragem h ON h.viagem_id = x.id JOIN paragem p ON p.id = h.paragem_id "
             + "JOIN conjunto_versao v ON v.id = x.versao_id JOIN autoridade a ON a.id = v.autoridade_id "
             + "WHERE a.codigo = ? AND v.tipo = 'horarios' AND v.ativa = 1 AND (";
@@ -68,25 +66,20 @@ public class GatewaySimulado {
             + "OR EXISTS (SELECT 1 FROM servico_excecao e WHERE e.versao_id = x.versao_id AND e.servico_id = x.servico_id AND e.data = ? AND e.tipo = 1)) ORDER BY x.id, h.sequencia";
         String semExcecoes = base + "EXISTS (SELECT 1 FROM servico_calendario sc WHERE sc.versao_id = x.versao_id AND sc.servico_id = x.servico_id AND ? BETWEEN sc.data_inicio AND sc.data_fim AND sc." + dia + " = 1)) ORDER BY x.id, h.sequencia";
         Map<String, List<Viag>> todas = new LinkedHashMap<>();
-        try (Connection c = DriverManager.getConnection(url, user, pass)) {
-          for (String AUT : autoridades(c)) {
+        for (String AUT : autoridades()) {
             List<Viag> nova = new ArrayList<>();
-            ResultSet rs;
-            PreparedStatement ps;
-            try { ps = c.prepareStatement(comExcecoes); ps.setString(1, AUT); ps.setString(2, d); ps.setString(3, d); ps.setString(4, d); rs = ps.executeQuery(); }
-            catch (SQLException e) { ps = c.prepareStatement(semExcecoes); ps.setString(1, AUT); ps.setString(2, d); rs = ps.executeQuery(); }   // BD sem db/02_servico_excecao.sql
-            try (PreparedStatement p2 = ps; ResultSet r2 = rs) {
-                String atual = null; List<Object[]> buf = new ArrayList<>(); String rota = null;
-                while (r2.next()) {
-                    String t = r2.getString(1);
-                    if (!t.equals(atual)) { fechar(nova, atual, rota, buf); atual = t; buf.clear(); rota = r2.getString(2); }
-                    buf.add(new Object[] { r2.getString(3), r2.getDouble(4), r2.getDouble(5), r2.getInt(6), r2.getInt(7) });
-                }
-                fechar(nova, atual, rota, buf);
+            List<String[]> linhas;
+            try { linhas = Canal.consultar("geotransitLeitura", 7, comExcecoes, AUT, d, d, d); }
+            catch (Exception e) { linhas = Canal.consultar("geotransitLeitura", 7, semExcecoes, AUT, d); }   // BD sem db/02_servico_excecao.sql
+            String atual = null; List<Object[]> buf = new ArrayList<>(); String rota = null;
+            for (String[] r : linhas) {
+                String t = r[0];
+                if (!t.equals(atual)) { fechar(nova, atual, rota, buf); atual = t; buf.clear(); rota = r[1]; }
+                buf.add(new Object[] { r[2], Double.parseDouble(r[3]), Double.parseDouble(r[4]), (int) Double.parseDouble(r[5]), (int) Double.parseDouble(r[6]) });
             }
+            fechar(nova, atual, rota, buf);
             todas.put(AUT, nova);
             log(AUT + ": " + nova.size() + " viagens do horario de hoje");
-          }
         }
         viagens = todas;
     }

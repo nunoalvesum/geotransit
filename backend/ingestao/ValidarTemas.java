@@ -275,26 +275,28 @@ public class ValidarTemas {
     }
 
     /** Passo do pipeline: map.temas -> map.temas.validado. As regioes vem do ValidarRegioes (dar regiao a cada ponto). */
-    static void executar(ObjectMapper om, List<ValidarRegioes.ResRegiao> regs) throws Exception {
-            // ---- Temas (4.6 · FIA-02, DC2, DC10; objeto de dados 1.4 "dados de temas do MAP") ----
-            // ---- Temas (4.6 · FIA-02): le map.temas, valida/normaliza para pontos e escreve em map.temas.validado ----
+    /** Das mensagens de map.temas fica so a ultima de cada ficheiro. */
+    static Map<String, JsonNode> escolher(ObjectMapper om, List<Canal.Msg> msgs) throws Exception {
             Map<String, JsonNode> ultimos = new LinkedHashMap<>();      // fica so a ultima mensagem de cada ficheiro
-            for (Canal.Msg rec : new Canal.Leitor("map.temas", "validador-temas-" + UUID.randomUUID(), false, false).lerTudo()) {
+            for (Canal.Msg rec : msgs) {
                 JsonNode m = om.readTree(rec.valor);
                 ultimos.put(m.path("autoridade").asText() + "|" + m.path("tema").asText() + "|" + m.path("recurso").asText() + "|" + m.path("formato").asText(), m);
             }
-            System.out.println();
-            System.out.println("==== TEMAS ====");
-            for (var e : ultimos.entrySet()) {
-                JsonNode m = e.getValue();
+            return ultimos;
+    }
+    /** Valida um ficheiro de um tema (4.6 · FIA-02): emite map.temas.validado, map.rejeitados e map.estado. */
+    static void validarUm(ObjectMapper om, Map<String, JsonNode> ultimos, String chave, List<ValidarRegioes.ResRegiao> regs) throws Exception {
+        {
+            {
+                JsonNode m = ultimos.get(chave);
                 String aut = m.path("autoridade").asText(), tema = m.path("tema").asText(), fmt = m.path("formato").asText(), rec = m.path("recurso").asText();
                 String cab = "[" + aut + " | " + tema + " | " + rec + " | " + fmt + "]";
                 if (fmt.equalsIgnoreCase("ZIP") && ultimos.containsKey(aut + "|" + tema + "|" + rec + "|GeoJSON")) {
                     System.out.println(cab + "  ignorado: o mesmo conjunto ja veio em GeoJSON");   // evita pontos repetidos
-                    continue;
+                    return;
                 }
                 ResTema r = validarTema(fmt, Base64.getDecoder().decode(m.path("base64").asText()), rec, om);
-                if (!r.ignorado.isEmpty()) { System.out.println(cab + "  ignorado: " + r.ignorado); continue; }
+                if (!r.ignorado.isEmpty()) { System.out.println(cab + "  ignorado: " + r.ignorado); return; }
                 double la0 = 99, la1 = -99, lo0 = 99, lo1 = -99;
                 for (Ponto p : r.pontos) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
                 System.out.printf("%s  lidas %d   validos %d   repetidos descartados %d%n", cab, r.lidas, r.pontos.size(), r.repetidos);
@@ -310,7 +312,7 @@ public class ValidarTemas {
                     o.put("autoridade", aut).put("recurso", rec).put("ficheiro", rec).put("motivo", rj.getKey()).put("total", rj.getValue());
                     ArrayNode ex = o.putArray("exemplos");
                     for (String x : r.exemplos.get(rj.getKey())) ex.add(x);
-                    Canal.enviar("map.rejeitados", aut, om.writeValueAsString(o));
+                    Canal.emitir("map.rejeitados", aut, om.writeValueAsString(o));
                 }
                 ObjectNode ok = om.createObjectNode();
                 ok.put("autoridade", aut).put("tema", tema).put("recurso", rec).put("formato", fmt).put("dado", "planeado").put("data", m.path("data").asText())
@@ -322,10 +324,11 @@ public class ValidarTemas {
                     o.put("nome", p.nome).put("tipo", p.tipo).put("lat", p.lat).put("lon", p.lon);
                     if (p.regiao != null) o.put("regiao", p.regiao); else o.putNull("regiao");
                 }
-                Canal.enviar("map.temas.validado", aut + "|" + tema, om.writeValueAsString(ok));
+                Canal.emitir("map.temas.validado", aut + "|" + tema, om.writeValueAsString(ok));
                 Map<String, Integer> errosT = new LinkedHashMap<>();
                 for (var rj : r.rejeitados.entrySet()) errosT.put(rec + "|" + rj.getKey(), rj.getValue());
                 MapValidar.estadoFornecimento(om, aut, tema, rec, m.path("data").asText(), null, errosT);
             }
+        }
     }
 }

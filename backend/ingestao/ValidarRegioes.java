@@ -152,10 +152,14 @@ public class ValidarRegioes {
 
 
     /** Passo do pipeline: map.regioes -> map.regioes.validado. Devolve as regioes validas (null se nao ha mensagens). */
-    static List<ResRegiao> executar(ObjectMapper om) throws Exception {
+    /** Das mensagens lidas de map.regioes so interessa a ultima. */
+    static JsonNode ultima(ObjectMapper om, List<Canal.Msg> msgs) throws Exception {
+        JsonNode u = null;
+        for (Canal.Msg rec : msgs) u = om.readTree(rec.valor);
+        return u;
+    }
+    static List<ResRegiao> validar(ObjectMapper om, JsonNode ultimaReg) throws Exception {
         ResRegioes rr = null;
-        JsonNode ultimaReg = null;                                  // so interessa a ultima mensagem
-        for (Canal.Msg rec : new Canal.Leitor("map.regioes", "validador-regioes-" + UUID.randomUUID(), false, false).lerTudo()) ultimaReg = om.readTree(rec.valor);
         System.out.println();
         System.out.println("==== REGIOES ====");
         if (ultimaReg == null) System.out.println("sem mensagens em map.regioes (corre o MapImportar)");
@@ -170,13 +174,13 @@ public class ValidarRegioes {
                 o.put("autoridade", "DGT").put("recurso", "regioes").put("ficheiro", "regioes").put("motivo", rj.getKey()).put("total", rj.getValue());
                 ArrayNode ex = o.putArray("exemplos");
                 for (String x : rr.exemplos.get(rj.getKey())) ex.add(x);
-                Canal.enviar("map.rejeitados", "DGT", om.writeValueAsString(o));
+                Canal.emitir("map.rejeitados", "DGT", om.writeValueAsString(o));
             }
             ObjectNode ok = om.createObjectNode();
             ok.put("tipo", "regioes").put("fonte", ultimaReg.path("fonte").asText()).put("data", ultimaReg.path("data").asText()).put("total", rr.validas.size());
             ArrayNode arr = ok.putArray("regioes");
             for (ResRegiao x : rr.validas) arr.addObject().put("nome", x.nome).put("codigo", x.codigo).put("cim", x.cim);
-            Canal.enviar("map.regioes.validado", "DGT", om.writeValueAsString(ok));
+            Canal.emitir("map.regioes.validado", "DGT", om.writeValueAsString(ok));
         }
         return rr == null ? null : rr.validas;
     }

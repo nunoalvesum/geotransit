@@ -1,8 +1,6 @@
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.*;
-import java.net.URI;
-import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -252,29 +250,42 @@ public class MapImportar {
         }
         return regs;
     }
-    static void regioes(HttpClient http, ObjectMapper om, Properties memoria) {
-        String ant = memoria.getProperty("regioes|DGT", "");
-        try { if (!ant.isEmpty() && LocalDate.parse(ant.substring(0, 10)).plusDays(30).isAfter(LocalDate.now())) return; } catch (Exception e) { }
-        log("REGIOES   a ler limites da DGT (ficheiro local caop_cavado_ave.geojson, ou descarrega 36 MB se nao existir)...");
-        try {
-            // Se existir o ficheiro local (so os concelhos do Cavado e do Ave, da mesma CAOP), usa-o: evita descarregar 36 MB.
-            Path local = Path.of("caop_cavado_ave.geojson");
-            byte[] b = Files.exists(local) ? Files.readAllBytes(local)
-                : http.send(HttpRequest.newBuilder(URI.create(URL_CAOP)).header("User-Agent", "GeoTransit")
-                .timeout(Duration.ofMinutes(5)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).body();
-            String h = sha(b), hoje = LocalDate.now().toString();
-            if (ant.endsWith("|" + h)) { memoria.setProperty("regioes|DGT", hoje + "|" + h); log("REGIOES sem alteracoes"); return; }
-            ObjectNode msg = om.createObjectNode();
-            msg.put("tipo", "regioes").put("fonte", "DGT - CAOP (via github.com/nmota/caop_GeoJSON)").put("crs", "EPSG:3763").put("data", hoje);
-            msg.set("regioes", extrairRegioes(om.readTree(b), om, 5.0));
-            Canal.enviar("map.regioes", "DGT", om.writeValueAsString(msg));
-            memoria.setProperty("regioes|DGT", hoje + "|" + h);
-            log("REGIOES   " + msg.path("regioes").size() + " concelhos -> map.regioes");
-        } catch (Exception e) {
-            log("ERRO REGIOES -> " + e.getClass().getSimpleName() + ". Mantem-se a ultima versao.");
-        }
+    // ---- As regioes (DGT), em pecas para a rota "importar-regioes" (Ingestao.java): decidir -> pedido HTTP -> montar a mensagem -> canal map.regioes
+    /** O estado de uma passagem do importador. */
+    static class Ciclo {
+        final ObjectMapper om = new ObjectMapper(); final Properties memoria = new Properties();
+        List<Rec> recs = new ArrayList<>(); int novos, iguais, erros;
+        String corpoRegioes;
     }
-
+    static Ciclo iniciar() throws IOException {
+        Ciclo c = new Ciclo();
+        if (Files.exists(ESTADO)) try (InputStream i = Files.newInputStream(ESTADO)) { c.memoria.load(i); }
+        return c;
+    }
+    static void guardar(Ciclo c) {
+        try (OutputStream o = Files.newOutputStream(ESTADO)) { c.memoria.store(o, "importacao: data|url|sha256"); } catch (Exception e) { log("(nao consegui gravar " + ESTADO + ")"); }
+    }
+    /** As regioes so se leem de 30 em 30 dias. Devolve false se nao e preciso. */
+    static boolean regioesPrecisa(Ciclo c) {
+        String ant = c.memoria.getProperty("regioes|DGT", "");
+        try { if (!ant.isEmpty() && LocalDate.parse(ant.substring(0, 10)).plusDays(30).isAfter(LocalDate.now())) return false; } catch (Exception e) { }
+        log("REGIOES   a ler limites da DGT (ficheiro local caop_cavado_ave.geojson, ou descarrega 36 MB se nao existir)...");
+        return true;
+    }
+    /** Se existir o ficheiro local (so os concelhos do Cavado e do Ave, da mesma CAOP), usa-o: evita descarregar 36 MB. */
+    static byte[] regioesLocal() throws IOException { Path local = Path.of("caop_cavado_ave.geojson"); return Files.exists(local) ? Files.readAllBytes(local) : null; }
+    /** O ficheiro da CAOP -> mensagem para map.regioes; null se nao mudou desde a ultima vez. */
+    static String regioesMensagem(Ciclo c, byte[] b) throws Exception {
+        String ant = c.memoria.getProperty("regioes|DGT", ""), h = sha(b), hoje = LocalDate.now().toString();
+        if (ant.endsWith("|" + h)) { c.memoria.setProperty("regioes|DGT", hoje + "|" + h); log("REGIOES sem alteracoes"); return null; }
+        ObjectNode msg = c.om.createObjectNode();
+        msg.put("tipo", "regioes").put("fonte", "DGT - CAOP (via github.com/nmota/caop_GeoJSON)").put("crs", "EPSG:3763").put("data", hoje);
+        msg.set("regioes", extrairRegioes(c.om.readTree(b), c.om, 5.0));
+        c.memoria.setProperty("regioes|DGT", hoje + "|" + h);
+        log("REGIOES   " + msg.path("regioes").size() + " concelhos -> map.regioes");
+        return c.om.writeValueAsString(msg);
+    }
+    static void regioesFalhou(Throwable e) { log("ERRO REGIOES -> " + e.getClass().getSimpleName() + ". Mantem-se a ultima versao."); }
     static void estado(ObjectMapper om, String aut, String estado, String motivo) {
         try {
             ObjectNode o = om.createObjectNode();
@@ -289,101 +300,64 @@ public class MapImportar {
     static final String[][] DIRETAS = {
         { "cm-braga", "horarios", "GTFS TUB (direto, tub.pt)", "ZIP", "https://tub.pt/developer/gtfs/feed/tub.zip" },
     };
-    static List<Rec> diretas(HttpClient http) {
-        List<Rec> r = new ArrayList<>();
-        for (String[] d : DIRETAS) {
-            try {
-                HttpResponse<Void> h = http.send(HttpRequest.newBuilder(URI.create(d[4])).header("User-Agent", "GeoTransit")
-                    .timeout(Duration.ofSeconds(30)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
-                if (h.statusCode() != 200) { log("FONTE DIRETA " + d[2] + ": resposta " + h.statusCode() + " (ignorada)"); continue; }
-                String lm = h.headers().firstValue("Last-Modified").orElse("");
-                String dia = lm.isEmpty() ? java.time.LocalDate.now().toString()
-                    : java.time.ZonedDateTime.parse(lm, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalDate().toString();
-                r.add(new Rec(d[0], d[1], d[2], d[3], dia, d[4]));
-            } catch (Exception e) { log("FONTE DIRETA " + d[2] + " sem ligacao: " + e.getClass().getSimpleName() + " (ignorada)"); }
-        }
-        return r;
+    /** Uma fonte direta: a resposta ao HEAD (codigo e Last-Modified) -> o recurso a importar (null se nao responde). */
+    static Rec direta(String[] d, int codigo, String lm) {
+        if (codigo != 200) { log("FONTE DIRETA " + d[2] + ": resposta " + codigo + " (ignorada)"); return null; }
+        String dia = lm == null || lm.isEmpty() ? java.time.LocalDate.now().toString()
+            : java.time.ZonedDateTime.parse(lm, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalDate().toString();
+        return new Rec(d[0], d[1], d[2], d[3], dia, d[4]);
     }
 
-    static void ciclo(HttpClient http, ObjectMapper om, Properties memoria) {
-        String corpo;
-        try {
-            // {0a.4.4.i}: pedido ao catalogo do MAP (so leitura, FIA-01)
-            corpo = http.send(HttpRequest.newBuilder(URI.create(API)).header("User-Agent", "GeoTransit").timeout(Duration.ofSeconds(60)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()).body();
-        } catch (Exception e) {
-            // 4.4 · FIA-06 / DC6 / FUN-11: o MAP falhou -> nao se apaga nada, continua a ultima versao valida
-            log("MAP SEM LIGACAO: " + e.getClass().getSimpleName() + ". Mantem-se a ultima versao importada.");
-            estado(om, "*", "sem_ligacao", e.toString());
-            return;
+    // ---- Uma passagem do importador, em pecas para as rotas "importar", "importar-diretas" e "importar-recurso" (Ingestao.java)
+    /** A resposta do catalogo do MAP. Devolve false (e regista o estado) se o MAP falhou: nao se apaga nada, continua a ultima versao valida (FIA-06 / DC6 / FUN-11). */
+    static boolean catalogo(Ciclo c, Integer codigo, byte[] corpo, Throwable erro) {
+        String motivo = erro != null ? erro.toString() : codigo == null || codigo < 200 || codigo >= 300 ? "HTTP " + codigo : null;
+        if (motivo != null) {
+            log("MAP SEM LIGACAO: " + (erro != null ? erro.getClass().getSimpleName() : motivo) + ". Mantem-se a ultima versao importada.");
+            estado(c.om, "*", "sem_ligacao", motivo);
+            return false;
         }
-        List<Rec> recs;
-        try { recs = escolher(om.readTree(corpo)); }
-        catch (Exception e) { log("Resposta do MAP ilegivel: " + e); estado(om, "*", "sem_ligacao", "resposta ilegivel"); return; }
-
-        recs = new ArrayList<>(recs);
-        recs.addAll(diretas(http));          // fontes que nao vem do MAP (ver DIRETAS)
-        int novos = 0, iguais = 0, erros = 0;
-        for (Rec r : recs) {
-            String id = String.format("%-28s %-15s %s | %s", r.aut, r.tipo, r.data, r.nome);
-            try {
-                String ant = memoria.getProperty(r.chave(), "");
-                String[] p = ant.split("\\|", 3);          // data | url | sha
-                if (p.length == 3 && p[0].equals(r.data) && p[1].equals(r.url)) { iguais++; continue; }   // MAP nao mudou: nem se descarrega
-                byte[] b = http.send(HttpRequest.newBuilder(URI.create(r.url)).header("User-Agent", "GeoTransit")
-                    .timeout(Duration.ofMinutes(3)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).body();
-                String h = sha(b);
-                if (p.length == 3 && p[2].equals(h)) {                            // mudou a data mas nao o conteudo
-                    memoria.setProperty(r.chave(), r.data + "|" + r.url + "|" + h); iguais++; continue;
-                }
-                ObjectNode msg = om.createObjectNode();
-                String topico, chaveMsg = r.aut;
-                if (r.tipo.equals("horarios")) {
-                    byte[] cortado = cortar(b);
-                    msg.put("autoridade", r.aut).put("tipo", "horarios").put("recurso", r.nome).put("data", r.data)
-                       .put("zipBase64", Base64.getEncoder().encodeToString(cortado));
-                    topico = "map.gtfs";
-                } else {
-                    msg.put("autoridade", r.aut).put("tema", r.tipo).put("recurso", r.nome).put("formato", r.formato)
-                       .put("data", r.data).put("base64", Base64.getEncoder().encodeToString(b));
-                    topico = "map.temas"; chaveMsg = r.aut + "|" + r.tipo;
-                }
-                Canal.enviar(topico, chaveMsg, om.writeValueAsString(msg));
-                memoria.setProperty(r.chave(), r.data + "|" + r.url + "|" + h);
-                estado(om, r.aut, "a_atualizar", "importado " + r.nome);
-                novos++;
-                log((p.length == 3 ? "ALTERADO " : "NOVO     ") + id + String.format(" | %.2f MB -> %s", b.length / 1048576.0, topico));
-            } catch (Exception e) {
-                erros++;
-                log("ERRO     " + id + " -> " + e.getClass().getSimpleName() + ". Mantem-se a ultima versao.");
-                estado(om, r.aut, "sem_ligacao", r.nome + ": " + e);
-            }
-        }
-        try (OutputStream o = Files.newOutputStream(ESTADO)) { memoria.store(o, "importacao: data|url|sha256"); } catch (Exception e) { log("(nao consegui gravar " + ESTADO + ")"); }
-        log("Ciclo: " + recs.size() + " ficheiros | novos/alterados " + novos + " | sem alteracoes " + iguais + " | erros " + erros);
+        try { c.recs = new ArrayList<>(escolher(c.om.readTree(new String(corpo, java.nio.charset.StandardCharsets.UTF_8)))); return true; }
+        catch (Exception e) { log("Resposta do MAP ilegivel: " + e); estado(c.om, "*", "sem_ligacao", "resposta ilegivel"); return false; }
     }
-
-    public static void main(String[] a) throws Exception { System.exit(executar(a)); }
-
-    /** Corre o importador (usado por main e pela rota do Camel em Ingestao.java). Devolve 0 se correu bem. */
-    static int executar(String[] a) throws Exception {
-        boolean umaVez = a.length > 0 && a[0].equals("uma-vez");
-        int minutos = a.length > 0 && !umaVez ? Integer.parseInt(a[0]) : 360;
-        HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build();
-        ObjectMapper om = new ObjectMapper();
-        Properties memoria = new Properties();
-        if (Files.exists(ESTADO)) try (InputStream i = Files.newInputStream(ESTADO)) { memoria.load(i); }
-        Canal.abrir();                       // o Kafka e escrito pelo Camel (Canal.enviar)
-        try {
-            while (true) {
-                ciclo(http, om, memoria);
-                regioes(http, om, memoria);
-                try (OutputStream o = Files.newOutputStream(ESTADO)) { memoria.store(o, "importacao: data|url|sha256"); } catch (Exception e) { }
-                if (umaVez) break;
-                log("Proximo ciclo daqui a " + minutos + " min (Ctrl+C para parar)");
-                Thread.sleep(minutos * 60_000L);
-            }
-        } finally { Canal.fechar(); }
-        return 0;
+    static String idRec(Rec r) { return String.format("%-28s %-15s %s | %s", r.aut, r.tipo, r.data, r.nome); }
+    /** Antes de descarregar: o MAP nao mudou? Entao nem se descarrega. */
+    static boolean precisaDescarregar(Ciclo c, Rec r) {
+        String[] p = c.memoria.getProperty(r.chave(), "").split("\\|", 3);
+        if (p.length == 3 && p[0].equals(r.data) && p[1].equals(r.url)) { c.iguais++; return false; }
+        return true;
+    }
+    /** O que veio do download -> {topico, chave, json}; null se a data mudou mas o conteudo nao. Lanca erro se o download falhou. */
+    static String[] mensagem(Ciclo c, Rec r, Integer codigo, byte[] b) throws Exception {
+        if (codigo == null || codigo < 200 || codigo >= 300) throw new java.io.IOException("HTTP " + codigo + " em " + r.url);
+        String[] p = c.memoria.getProperty(r.chave(), "").split("\\|", 3);
+        String h = sha(b);
+        if (p.length == 3 && p[2].equals(h)) { c.memoria.setProperty(r.chave(), r.data + "|" + r.url + "|" + h); c.iguais++; return null; }      // mudou a data mas nao o conteudo
+        ObjectNode msg = c.om.createObjectNode();
+        String topico, chaveMsg = r.aut;
+        if (r.tipo.equals("horarios")) {
+            msg.put("autoridade", r.aut).put("tipo", "horarios").put("recurso", r.nome).put("data", r.data)
+               .put("zipBase64", Base64.getEncoder().encodeToString(cortar(b)));
+            topico = "map.gtfs";
+        } else {
+            msg.put("autoridade", r.aut).put("tema", r.tipo).put("recurso", r.nome).put("formato", r.formato)
+               .put("data", r.data).put("base64", Base64.getEncoder().encodeToString(b));
+            topico = "map.temas"; chaveMsg = r.aut + "|" + r.tipo;
+        }
+        c.memoria.setProperty(r.chave(), r.data + "|" + r.url + "|" + h);
+        log((p.length == 3 ? "ALTERADO " : "NOVO     ") + idRec(r) + String.format(" | %.2f MB -> %s", b.length / 1048576.0, topico));
+        c.novos++;
+        return new String[] { topico, chaveMsg, c.om.writeValueAsString(msg) };
+    }
+    /** Depois de enviado: o estado do fornecimento. */
+    static void enviado(Ciclo c, Rec r) { estado(c.om, r.aut, "a_atualizar", "importado " + r.nome); }
+    static void falhou(Ciclo c, Rec r, Throwable e) {
+        c.erros++;
+        log("ERRO     " + idRec(r) + " -> " + e.getClass().getSimpleName() + ". Mantem-se a ultima versao.");
+        estado(c.om, r.aut, "sem_ligacao", r.nome + ": " + e);
+    }
+    static void fim(Ciclo c) {
+        guardar(c);
+        log("Ciclo: " + c.recs.size() + " ficheiros | novos/alterados " + c.novos + " | sem alteracoes " + c.iguais + " | erros " + c.erros);
     }
 }

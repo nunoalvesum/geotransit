@@ -56,48 +56,43 @@ public class MapGravar extends GravarSql {
     interface Trata { void faz(Connection c, JsonNode m) throws Exception; }
     static class Fonte {
         final String topico; final Trata t; final boolean soUltimaPorChave;
-        Canal.Leitor k; boolean falhou = false;
+        boolean falhou = false;
         Fonte(String topico, Trata t, boolean soUltimaPorChave) { this.topico = topico; this.t = t; this.soUltimaPorChave = soUltimaPorChave; }
 
-        /** Liga ao canal (via Camel). Com doInicio le tudo desde o principio; senao continua onde o grupo ficou. */
-        void abre(boolean doInicio) { k = new Canal.Leitor(topico, "geotransit-gravar", doInicio, true); }
-
-        /** Devolve true se leu alguma coisa. */
-        boolean passo(Connection c, ObjectMapper om) {
-            List<Canal.Msg> lista = new ArrayList<>();
-            Canal.Msg m = k.ler(k.primeira ? 3000 : 500);
-            while (m != null && lista.size() < 500) { lista.add(m); m = k.ler(150); }
-            if (m != null) lista.add(m);
-            if (lista.isEmpty()) return false;
-            Set<Integer> manter = null;
-            if (soUltimaPorChave) {                                    // tempo real: so interessa a ultima fotografia de cada feed
-                Map<String, Integer> ultimo = new HashMap<>();
-                for (int i = 0; i < lista.size(); i++) ultimo.put(lista.get(i).particao + "|" + lista.get(i).chave, i);
-                manter = new HashSet<>(ultimo.values());
+        /** Identidade de uma mensagem: duas mensagens com a mesma chave dizem o mesmo e so a ultima conta (o canal guarda todas as passagens). */
+        static String chaveDe(String topico, JsonNode m) {
+            if (topico.equals("map.estado") && m.path("tipo").asText("").startsWith("tempo-real"))      // estado do feed: so conta o ultimo de cada autoridade, tipo e fornecimento
+                return "tr|" + m.path("autoridade").asText("") + "|" + m.path("tipo").asText("") + "|" + m.path("fornecimentoId").asText("");
+            if (topico.equals("map.estado")) {            // o mesmo estado repetido: igual em tudo menos na hora
+                com.fasterxml.jackson.databind.node.ObjectNode o = m.deepCopy();
+                o.remove("quando"); o.remove("recebidoEm");
+                return o.toString();
             }
-            for (int i = 0; i < lista.size(); i++) {
-                Canal.Msg r = lista.get(i);
-                JsonNode msg = null;
-                try {
-                    msg = om.readTree(r.valor);
-                    if (manter == null || manter.contains(i)) t.faz(c, msg);
-                } catch (Exception e) {
-                    // nada fica a meio (rollback) e a versao anterior continua ativa (DC6); regista-se o erro e segue-se para a mensagem seguinte
-                    falhou = true;
-                    log("ERRO em " + topico + " (offset " + r.offset + "): " + cut(String.valueOf(e), 300) + "  -> a versao anterior mantem-se");
-                    try {
-                        c.rollback();
-                        String aut = msg == null ? "" : msg.path("autoridade").asText("");
-                        if (!aut.isEmpty() && !aut.equals("*")) {
-                            x(c, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", "gravar na BD (" + topico + "): " + cut(String.valueOf(e), 300),
-                              ts(null), fornecimento(c, autoridade(c, aut)));
-                            c.commit();
-                        }
-                    } catch (Exception e2) { try { c.rollback(); } catch (Exception e3) { } }
-                }
-            }
-            return true;
+            return m.path("autoridade").asText("") + "|" + m.path("tipo").asText("") + "|" + m.path("tema").asText("") + "|" + m.path("recurso").asText("");   // horarios, temas, regioes: o ficheiro
         }
+
+        /** Grava uma mensagem; se falhar, nada fica a meio (rollback) e regista o erro. */
+        void aplicar(Connection c, ObjectMapper om, Canal.Msg r, JsonNode msg0, boolean aplicarMesmo) {
+            JsonNode msg = msg0;
+            try {
+                if (msg == null) msg = om.readTree(r.valor);
+                if (aplicarMesmo) t.faz(c, msg);
+            } catch (Exception e) {
+                // nada fica a meio (rollback) e a versao anterior continua ativa (DC6); regista-se o erro e segue-se para a mensagem seguinte
+                falhou = true;
+                log("ERRO em " + topico + " (offset " + r.offset + "): " + cut(String.valueOf(e), 300) + "  -> a versao anterior mantem-se");
+                try {
+                    c.rollback();
+                    String aut = msg == null ? "" : msg.path("autoridade").asText("");
+                    if (!aut.isEmpty() && !aut.equals("*")) {
+                        x(c, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", "gravar na BD (" + topico + "): " + cut(String.valueOf(e), 300),
+                          ts(null), fornecimento(c, autoridade(c, aut)));
+                        c.commit();
+                    }
+                } catch (Exception e2) { try { c.rollback(); } catch (Exception e3) { } }
+            }
+        }
+
     }
 
     // ------------------------------------------------------------------ verificacao final da BD (so le)
@@ -138,7 +133,7 @@ public class MapGravar extends GravarSql {
                 System.out.printf("  %-45s %d%n", t[0], n);
                 if (n > 0) prob.add(t[0] + ": " + n);
             }
-            for (String[] l : q(c, 5, "SELECT a.codigo, t.codigo, v.id, COUNT(p.id), "
+            for (String[] l : q(c, 5, "SELECT a.codigo AS autoridade, t.codigo AS tema, v.id, COUNT(p.id), "
                 + "SUM(JSON_EXTRACT(p.atributos, '$.regiao') IS NULL) "
                 + "FROM conjunto_versao v JOIN autoridade a ON a.id = v.autoridade_id JOIN tema t ON t.id = v.tema_id "
                 + "LEFT JOIN ponto_tema p ON p.versao_id = v.id WHERE v.tipo = 'tema' AND v.ativa = 1 GROUP BY a.codigo, t.codigo, v.id ORDER BY a.codigo, t.codigo")) {
@@ -160,80 +155,90 @@ public class MapGravar extends GravarSql {
 
     // ------------------------------------------------------------------ tempo real: uma mensagem de cada vez (rotas do Camel em Ingestao.java)
     // "tempo-real-gravar" (map.tempo-real.validado) e "estado-gravar" (map.estado): cada mensagem e gravada assim que chega, sem esperar pelo relogio de 15 s.
-    static Connection cRT; static ObjectMapper omRT;
-    static synchronized void gravarUma(String topico, String valor) throws Exception {
-        Trata t = topico.equals("map.estado") ? GravarEstado::estado : GravarTempoReal::tempoReal;
-        JsonNode msg = null;
-        try {
-            if (omRT == null) omRT = new ObjectMapper(JsonFactory.builder().streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build());
-            if (cRT == null || cRT.isClosed() || !cRT.isValid(2)) {
-                String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
-                if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";
-                cRT = DriverManager.getConnection(url, System.getenv().getOrDefault("DB_USER", "root"), System.getenv().getOrDefault("DB_PASS", "geotransit"));
-                preparar(cRT); cRT.setAutoCommit(false); cRT.commit();
-            }
-            msg = omRT.readTree(valor);
-            t.faz(cRT, msg);
-        } catch (Exception e) {
-            log("ERRO em " + topico + ": " + cut(String.valueOf(e), 300) + "  -> a versao anterior mantem-se");
-            try {
-                if (cRT != null && !cRT.isClosed()) {
-                    cRT.rollback();
-                    String aut = msg == null ? "" : msg.path("autoridade").asText("");
-                    if (!aut.isEmpty() && !aut.equals("*")) {
-                        x(cRT, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", "gravar na BD (" + topico + "): " + cut(String.valueOf(e), 300), ts(null), fornecimento(cRT, autoridade(cRT, aut)));
-                        cRT.commit();
-                    }
-                }
-            } catch (Exception e2) { try { cRT.close(); } catch (Exception e3) { } cRT = null; }
-            throw e;                                  // a rota do Camel manda a mensagem para map.rejeitados (Dead Letter Channel)
+    static ObjectMapper omRT;
+    /** A ligacao da BD do tempo real: a do bean #geotransitDS do Camel (a mesma que as rotas to("sql:...") usam). Volta a ligar-se se tiver caido. */
+    static synchronized Connection ligacaoRT() throws Exception {
+        var ds = Canal.geotransitDS();
+        Connection c;
+        try { c = ds.getConnection(); if (!c.isValid(2)) throw new SQLException("ligacao invalida"); }
+        catch (SQLException e) {
+            ds.resetConnection();
+            c = ds.getConnection();
+            preparar(c); c.commit();
         }
+        if (!preparadoRT) { preparar(c); c.commit(); preparadoRT = true; }
+        return c;
     }
-
-    public static void main(String[] a) throws Exception { System.exit(executar(a)); }
-
-    static List<Fonte> fontesRT; static boolean canalRT = false;   // modo "so-tempo-real" (ja nao e chamado pela rota de 15 s: o tempo real grava-se por gravarUma, nas rotas "tempo-real-gravar" e "estado-gravar")
-    /** Corre o passo "gravar" (usado por main e pela rota do Camel em Ingestao.java). Devolve 0 se correu bem, 1 se houve erros. */
-    static int executar(String[] a) throws Exception {
-        boolean soTempoReal = Arrays.asList(a).contains("so-tempo-real");                 // so o tempo real e o estado dos fornecimentos (modo antigo, ja nao e chamado pelo Ingestao)
-        boolean umaVez = Arrays.asList(a).contains("uma-vez") || soTempoReal, doInicio = Arrays.asList(a).contains("do-inicio");
-        String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
-        if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";
-        String user = System.getenv().getOrDefault("DB_USER", "root"), pass = System.getenv().getOrDefault("DB_PASS", "geotransit");
-        ObjectMapper om = new ObjectMapper(JsonFactory.builder().streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build());
-
-        // a ordem importa: as regioes primeiro (os horarios apontam para elas)
-        List<Fonte> fontes;
-        if (soTempoReal) {                   // os leitores ficam abertos entre passagens (continuam de onde ficaram)
-            if (fontesRT == null) { fontesRT = List.of(new Fonte("map.estado", GravarEstado::estado, false), new Fonte("map.tempo-real.validado", GravarTempoReal::tempoReal, true)); for (Fonte f : fontesRT) f.abre(false); }
-            fontes = fontesRT;
-            if (!canalRT) { Canal.abrir(); canalRT = true; }
-        } else fontes = List.of(
-            new Fonte("map.regioes.validado", GravarRegioes::regioes, false),
-            new Fonte("map.gtfs.validado", GravarGtfs::horarios, false),
-            new Fonte("map.temas.validado", GravarTemas::tema, false),
-            new Fonte("map.estado", GravarEstado::estado, false),
-            new Fonte("map.tempo-real.validado", GravarTempoReal::tempoReal, true));
-
-        if (!soTempoReal) Canal.abrir();     // o Kafka e lido pelo Camel (Canal)
-        try (Connection c = DriverManager.getConnection(url, user, pass)) {
-            if (!soTempoReal) log("ligado a " + url.split("\\?")[0]);
-            preparar(c);
-            c.setAutoCommit(false); c.commit();
-            if (!soTempoReal) for (Fonte f : fontes) f.abre(doInicio);
-            int vazios = 0;
-            while (true) {
-                boolean algo = false;
-                for (Fonte f : fontes) algo |= f.passo(c, om);
-                if (algo) vazios = 0;
-                else if (umaVez && ++vazios >= 2) break;
-                else if (!umaVez) Thread.sleep(1500);
+    static boolean preparadoRT = false;
+    static synchronized ObjectMapper omRT() {
+        if (omRT == null) omRT = new ObjectMapper(JsonFactory.builder().streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build());
+        return omRT;
+    }
+    /** Planear a gravacao de uma mensagem validada (veiculos/atrasos): a rota "tempo-real-gravar" grava depois com to("sql:...") e chama GravarTempoReal.concluir. */
+    static synchronized GravarTempoReal.Plano planearRT(String valor) throws Exception {
+        return GravarTempoReal.planear(ligacaoRT(), omRT().readTree(valor));
+    }
+    static synchronized void concluirRT(GravarTempoReal.Plano p) throws Exception { GravarTempoReal.concluir(ligacaoRT(), p); }
+    /** Estado: prepara os UPDATE e os avisos (a rota grava com to("sql:...") e envia o push com to("https:...")). */
+    static synchronized GravarEstado.PlanoEstado planearEstado(String valor) throws Exception {
+        return GravarEstado.planear(ligacaoRT(), omRT().readTree(valor));
+    }
+    static synchronized void concluirEstado(GravarEstado.PlanoEstado p) throws Exception { GravarEstado.concluir(ligacaoRT(), p); }
+    /** Falha ao gravar: desfaz o que ficou a meio e regista o erro no fornecimento. Chamado pelo Dead Letter Channel antes de a mensagem seguir para map.rejeitados. */
+    static synchronized void reverterRT(String topico, String valor, Throwable e) {
+        log("ERRO em " + topico + ": " + cut(String.valueOf(e), 300) + "  -> a versao anterior mantem-se");
+        try {
+            Connection c = Canal.geotransitDS().getConnection();
+            c.rollback();
+            JsonNode msg = null;
+            try { msg = omRT().readTree(valor); } catch (Exception e0) { }
+            String aut = msg == null ? "" : msg.path("autoridade").asText("");
+            if (!aut.isEmpty() && !aut.equals("*")) {
+                x(c, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", "gravar na BD (" + topico + "): " + cut(String.valueOf(e), 300), ts(null), fornecimento(c, autoridade(c, aut)));
+                c.commit();
             }
-            boolean erro = fontes.stream().anyMatch(f -> f.falhou);
-            boolean bdMal = umaVez && !soTempoReal && verificaBD(c);
-            if (!soTempoReal) log(erro ? "Terminou COM ERROS (ver acima)." : bdMal ? "Terminou: a BD tem problemas (ver acima)." : "Fim.");
-            else for (Fonte f : fontes) f.falhou = false;
-            return (erro || bdMal) ? 1 : 0;
-        } finally { if (!soTempoReal) Canal.fechar(); }
+        } catch (Exception e2) { Canal.geotransitDS().resetConnection(); }
+    }
+    // ------------------------------------------------------------------ gravar de 6 h, em pecas para a rota "gravar" (Ingestao.java):
+    //   para cada canal: ler-canal (rota) -> distintas -> split -> aplicarUm  ;  no fim: terminarLote (verificacao da BD)
+    static final String[] CANAIS_LOTE = { "map.regioes.validado", "map.gtfs.validado", "map.temas.validado", "map.estado" };       // a ordem importa: as regioes primeiro
+    // Sem synchronized: so a rota "gravar" (um fio) chama estes metodos, com a sua propria ligacao. Se partilhassem o monitor da classe com os metodos do tempo real
+    // (planearRT/concluirRT, que deixam uma transacao aberta entre os dois), o lote ficava a espera de uma linha bloqueada por uma transacao que so acaba quando ele largar o monitor.
+    static Map<String, Fonte> lote = new LinkedHashMap<>(); static Connection cLote;
+    static void iniciarLote() throws Exception {
+        lote.clear();
+        lote.put("map.regioes.validado", new Fonte("map.regioes.validado", GravarRegioes::regioes, false));
+        lote.put("map.gtfs.validado", new Fonte("map.gtfs.validado", GravarGtfs::horarios, false));
+        lote.put("map.temas.validado", new Fonte("map.temas.validado", GravarTemas::tema, false));
+        lote.put("map.estado", new Fonte("map.estado", GravarEstado::estado, false));
+        var ds = Canal.loteDS();
+        ds.resetConnection();
+        cLote = ds.getConnection();
+        log("ligado a " + System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit").split("\\?")[0]);
+        preparar(cLote);
+        cLote.setAutoCommit(false); cLote.commit();
+    }
+    /** Das mensagens lidas de um canal ficam so as distintas: de cada ficheiro (ou estado) conta a ultima, pela ordem em que chegaram. */
+    static List<Canal.Msg> distintas(String topico, List<Canal.Msg> msgs, ObjectMapper om) {
+        Map<String, Canal.Msg> ultimas = new LinkedHashMap<>();
+        int n = 0;
+        for (Canal.Msg m : msgs) {
+            String chave;
+            try { chave = Fonte.chaveDe(topico, om.readTree(m.valor)); } catch (Exception e) { chave = "ilegivel|" + (n++) + "|" + ultimas.size(); }   // o erro regista-se ao gravar
+            ultimas.remove(chave);                                   // a mais recente passa para o fim
+            ultimas.put(chave, m);
+        }
+        if (!msgs.isEmpty() && msgs.size() > ultimas.size()) log(topico + ": " + msgs.size() + " mensagens lidas, " + ultimas.size() + " distintas (so conta a ultima de cada)");
+        return new ArrayList<>(ultimas.values());
+    }
+    /** Grava uma mensagem (se falhar, nada fica a meio e regista-se o erro: a rota segue para a seguinte). */
+    static void aplicarUm(String topico, Canal.Msg m, ObjectMapper om) { lote.get(topico).aplicar(cLote, om, m, null, true); }
+    /** No fim: confere a BD e devolve 0 se correu tudo bem, 1 se houve erros. */
+    static int terminarLote() {
+        boolean erro = lote.values().stream().anyMatch(f -> f.falhou);
+        boolean bdMal = verificaBD(cLote);
+        log(erro ? "Terminou COM ERROS (ver acima)." : bdMal ? "Terminou: a BD tem problemas (ver acima)." : "Fim.");
+        Canal.loteDS().resetConnection();
+        return (erro || bdMal) ? 1 : 0;
     }
 }

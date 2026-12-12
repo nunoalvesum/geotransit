@@ -39,37 +39,33 @@ public class GravarSql {
     static void log(String m) { System.out.println("[" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "] " + m); }
 
     // ------------------------------------------------------------------ utilitarios de SQL
+    // O SQL e executado pelo Apache Camel (componente camel-sql, DC13): ver Canal.sqlConsultar / sqlAtualizar / sqlLote.
+    /** O Camel/Spring embrulha o erro da BD; os chamadores continuam a ver o SQLException de sempre. */
+    static SQLException sql(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) if (t instanceof SQLException se) return se;
+        return new SQLException(e.getMessage(), e);
+    }
     static List<String[]> q(Connection c, int cols, String sql, Object... a) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
-            for (int i = 0; i < a.length; i++) ps.setObject(i + 1, a[i]);
-            List<String[]> r = new ArrayList<>();
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    String[] l = new String[cols];
-                    for (int i = 0; i < cols; i++) l[i] = rs.getString(i + 1);
-                    r.add(l);
-                }
-            }
-            return r;
-        }
+        try { return Canal.sqlConsultar(c, cols, sql, a); } catch (Exception e) { throw sql(e); }
     }
     static void x(Connection c, String sql, Object... a) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
-            for (int i = 0; i < a.length; i++) ps.setObject(i + 1, a[i]);
-            ps.executeUpdate();
-        }
+        try { Canal.sqlAtualizar(c, sql, a); } catch (Exception e) { throw sql(e); }
     }
     /** Insercao em lotes: guarda as linhas e envia de LOTE em LOTE. */
     static class Lote implements AutoCloseable {
-        final PreparedStatement ps; int n = 0; long total = 0;
-        Lote(Connection c, String sql) throws SQLException { ps = c.prepareStatement(sql); }
+        final Connection c; final String sql; final List<List<Object>> linhas = new ArrayList<>(); int n = 0; long total = 0;
+        Lote(Connection c, String sql) throws SQLException { this.c = c; this.sql = sql; }
         void add(Object... a) throws SQLException {
-            for (int i = 0; i < a.length; i++) ps.setObject(i + 1, a[i]);
-            ps.addBatch();
+            linhas.add(new ArrayList<>(Arrays.asList(a)));
             if (++n >= LOTE) fecha();
         }
-        void fecha() throws SQLException { if (n > 0) { ps.executeBatch(); total += n; n = 0; } }
-        public void close() throws SQLException { fecha(); ps.close(); }
+        void fecha() throws SQLException {
+            if (n > 0) {
+                try { Canal.sqlLote(c, sql, new ArrayList<>(linhas)); } catch (Exception e) { throw sql(e); }
+                total += n; n = 0; linhas.clear();
+            }
+        }
+        public void close() throws SQLException { fecha(); }
     }
 
     static String cut(String s, int n) { return s == null ? null : s.length() <= n ? s : s.substring(0, n); }

@@ -69,7 +69,7 @@ public class MapValidar {
             if (ultimo == null) ultimo = textoErro(e.getKey(), e.getValue(), exemplos);
         }
         if (ultimo != null) o.put("motivo", ultimo);                    // ultimo erro, para o painel (UC05 passo 3)
-        Canal.enviar("map.estado", aut, om.writeValueAsString(o));
+        Canal.emitir("map.estado", aut, om.writeValueAsString(o));
     }
 
     // Leitura de campos e numeros (GTFS, temas e regioes).
@@ -121,21 +121,8 @@ public class MapValidar {
         + "PARAMETER[\"False_Northing\",0.0],PARAMETER[\"Central_Meridian\",-8.13310833333333],PARAMETER[\"Scale_Factor\",1.0],"
         + "PARAMETER[\"Latitude_Of_Origin\",39.6682583333333],UNIT[\"Meter\",1.0]]";
 
-    public static void main(String[] a) throws Exception { System.exit(executar(a)); }
-
-    /** Corre o validador (usado por main e pela rota do Camel em Ingestao.java): regioes -> horarios -> temas. Devolve 0 se correu bem. */
-    static int executar(String[] a) throws Exception {
-        JsonFactory jf = JsonFactory.builder().streamReadConstraints(
-            StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build();
-        ObjectMapper om = new ObjectMapper(jf);
-        Canal.abrir();                       // o Kafka e lido e escrito pelo Camel (Canal)
-        try {
-            List<ValidarRegioes.ResRegiao> regs = ValidarRegioes.executar(om);   // 4.6 / regra 5.4: usadas abaixo para dar regiao a paragens, rotas e pontos
-            System.out.println();
-            ValidarGtfs.executar(om, regs);
-            ValidarTemas.executar(om, regs);
-            System.out.println("Fim.");
-        } finally { Canal.fechar(); }
-        return 0;
+    static ObjectMapper om() {
+        JsonFactory jf = JsonFactory.builder().streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build()).build();
+        return new ObjectMapper(jf);
     }
 }

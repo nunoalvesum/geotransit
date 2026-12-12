@@ -17,6 +17,7 @@
 //   enviar(...)   ->  ProducerTemplate  ->  kafka:<canal>        (escrever num canal)
 //   Leitor        ->  ConsumerTemplate  <-  kafka:<canal>        (ler de um canal)
 
+import java.sql.Connection;
 import java.util.*;
 import org.apache.camel.CamelContext;
 import org.apache.camel.ConsumerTemplate;
@@ -27,77 +28,224 @@ import org.apache.camel.impl.DefaultCamelContext;
 
 public class Canal {
     static final String BROKERS = System.getenv().getOrDefault("KAFKA_BROKERS", "localhost:9092");
-    static final long MAX = 33_554_432L;     // 32 MB: os GTFS e os temas podem passar 1 MB (o servidor Kafka tambem aceita 32 MB)
+    static final long MAX = 67_108_864L;     // 64 MB: os GTFS e os temas chegam aos 30 MB (em JSON ficam maiores); o servidor Kafka tem de aceitar pelo menos isto (message.max.bytes)
+
+    /** Nos testes (-Dgeotransit.teste=true) os canais Kafka sao trocados por seda: (fila em memoria); as rotas nao mudam. */
+    static final boolean TESTE = Boolean.getBoolean("geotransit.teste");
+    static String uriEscrita(String canal) {
+        return TESTE ? "seda:" + canal + "?size=10000&blockWhenFull=true" : "kafka:" + canal + "?brokers=" + BROKERS + "&maxRequestSize=" + MAX + "&bufferMemorySize=" + (2 * MAX) + "&requestRequiredAcks=all";
+    }
+    /** Consumo de um canal por uma rota (from): continua onde o grupo ficou; so le o que chega a partir de agora. */
+    static String uriLeitura(String canal, String grupo) {
+        return TESTE ? "seda:" + canal + "?size=10000&blockWhenFull=true"
+            : "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=" + grupo + "&autoOffsetReset=latest&autoCommitEnable=true&autoCommitIntervalMs=1000"
+              + "&maxPartitionFetchBytes=" + MAX + "&fetchMaxBytes=" + (2 * MAX);
+    }
+    /** Leitura de um canal desde o inicio, com um grupo novo (passos de 6 h): le tudo o que la esta e nao guarda onde ficou. */
+    static String uriLeituraInicio(String canal) {
+        return TESTE ? "seda:" + canal : "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=validador-" + canal + "-" + UUID.randomUUID() + "&autoOffsetReset=earliest"
+            + "&maxPartitionFetchBytes=" + MAX + "&fetchMaxBytes=" + (2 * MAX) + "&autoCommitEnable=false";
+    }
+    /** Um unico contexto do Camel: o da aplicacao (Main). Os passos usam-no em vez de abrirem o seu. */
+    static boolean externo = false;
+    static synchronized void usar(CamelContext c) {
+        ctx = c; externo = true;
+        prod = c.createProducerTemplate(); cons = c.createConsumerTemplate();
+        geotransitDS(); leituraDS();                      // a BD fica no registo do Camel como beans: #geotransitDS (gravar) e #geotransitLeitura (so SELECT)
+    }
+
+    // ---- A base de dados como bean do Camel (DC13): as rotas to("sql:...?dataSource=#geotransitDS") usam esta ligacao.
+    static org.springframework.jdbc.datasource.SingleConnectionDataSource dsGeo, dsLeitura;
+    /** A ligacao do passo de gravar de 6 h (transaccao por mensagem, em lotes): separada das do tempo real. */
+    static synchronized org.springframework.jdbc.datasource.SingleConnectionDataSource loteDS() {
+        if (dsLote == null) {
+            String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
+            if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";
+            dsLote = new org.springframework.jdbc.datasource.SingleConnectionDataSource(url, System.getenv().getOrDefault("DB_USER", "root"), System.getenv().getOrDefault("DB_PASS", "geotransit"), true);
+            dsLote.setAutoCommit(false);
+        }
+        return dsLote;
+    }
+    static org.springframework.jdbc.datasource.SingleConnectionDataSource dsLote;
+    /** A segunda ligacao, so para ler (feeds dos gateways, horario do gateway simulado): nao se mistura com as transaccoes de gravar. */
+    static synchronized org.springframework.jdbc.datasource.SingleConnectionDataSource leituraDS() {
+        if (dsLeitura == null) {
+            String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
+            dsLeitura = new org.springframework.jdbc.datasource.SingleConnectionDataSource(url, System.getenv().getOrDefault("DB_USER", "root"), System.getenv().getOrDefault("DB_PASS", "geotransit"), true);
+            dsLeitura.setAutoCommit(true);
+            if (ctx != null) ctx.getRegistry().bind("geotransitLeitura", dsLeitura);
+        }
+        return dsLeitura;
+    }
+    static synchronized org.springframework.jdbc.datasource.SingleConnectionDataSource geotransitDS() {
+        if (dsGeo == null) {
+            String url = System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3306/geotransit");
+            if (!url.contains("rewriteBatchedStatements")) url += (url.contains("?") ? "&" : "?") + "rewriteBatchedStatements=true&characterEncoding=UTF-8";
+            dsGeo = new org.springframework.jdbc.datasource.SingleConnectionDataSource(url, System.getenv().getOrDefault("DB_USER", "root"), System.getenv().getOrDefault("DB_PASS", "geotransit"), true);
+            dsGeo.setAutoCommit(false);                   // a transaccao e a da ligacao: a rota grava e depois faz commit (ou rollback se falhar)
+            if (ctx != null) ctx.getRegistry().bind("geotransitDS", dsGeo);
+        }
+        return dsGeo;
+    }
 
     static CamelContext ctx;
     static ProducerTemplate prod;
     static ConsumerTemplate cons;
     static int abertos = 0;
+    static boolean aberturaPeloSql = false;    // aberto pelo primeiro SQL (rota de tempo real): nao se fecha por causa dos outros passos
 
     /** Abre o Camel (se ainda nao estiver aberto). Cada abrir() tem de ter o seu fechar(). */
     static synchronized void abrir() throws Exception {
-        if (abertos++ > 0) return;
+        abertos++;
+        if (ctx != null) return;                         // ja aberto (por outro passo, ou pelo primeiro SQL)
         ctx = new DefaultCamelContext();
         ctx.disableJMX();
         ctx.start();
         prod = ctx.createProducerTemplate();
         cons = ctx.createConsumerTemplate();
+        geotransitDS(); leituraDS();
     }
 
     static synchronized void fechar() {
         if (--abertos > 0) return;
+        abertos = 0;
+        if (aberturaPeloSql || externo) return;
         try { cons.stop(); prod.stop(); ctx.stop(); } catch (Exception e) { }
+        ctx = null; prod = null; cons = null; fontes.clear();
     }
 
-    /** Escreve uma mensagem num canal (espera pela confirmacao do Kafka). */
+    /**
+     * Escreve uma mensagem num canal. Se a aplicacao tem a rota "canal-<canal>" (direct:canal-<canal> -> kafka:<canal>, ver Ingestao.java),
+     * a mensagem vai por essa rota; senao (passos corridos sozinhos) vai diretamente ao endpoint.
+     */
     static void enviar(String canal, String chave, String valor) throws Exception {
-        String uri = "kafka:" + canal + "?brokers=" + BROKERS + "&maxRequestSize=" + MAX + "&requestRequiredAcks=all";
+        boolean rota = ctx != null && ctx.getRoute("canal-" + canal) != null;
+        String uri = rota ? "direct:canal-" + canal : uriEscrita(canal);
         Exchange r = prod.send(uri, e -> { e.getIn().setHeader(KafkaConstants.KEY, chave); e.getIn().setBody(valor); });
         if (r.getException() != null) throw r.getException();
+    }
+
+    /** Resposta de um pedido HTTP feito pelo Camel. */
+    static class Resp {
+        int codigo; byte[] corpo = new byte[0]; String ultimaModificacao = "";
+    }
+
+    /**
+     * Pedido HTTP feito pelo Camel (componente camel-http), para o MAP e para os gateways (DC9).
+     * Segue redirecionamentos e nao lanca excecao por causa do codigo: quem chama ve o codigo. So lanca se nao houver ligacao.
+     */
+    static Resp http(String metodo, String url, int segundos) throws Exception { return http(metodo, url, segundos, Map.of(), null); }
+
+    /** O mesmo, com cabecalhos e corpo (usado no aviso push do servidor). */
+    static Resp http(String metodo, String url, int segundos, Map<String, String> cabecalhos, String corpo) throws Exception {
+        if (prod == null) throw new IllegalStateException("o Camel nao esta aberto (Canal.abrir)");
+        String esquema = url.startsWith("https") ? "https" : "http";
+        String uri = esquema + "://geotransit?throwExceptionOnFailure=false&followRedirects=true&connectTimeout=20000&responseTimeout=" + (segundos * 1000L);
+        Exchange r = prod.send(uri, e -> {
+            e.getIn().setHeader(Exchange.HTTP_URI, url);
+            e.getIn().setHeader(Exchange.HTTP_METHOD, metodo);
+            e.getIn().setHeader("User-Agent", "GeoTransit");
+            cabecalhos.forEach((k, v) -> e.getIn().setHeader(k, v));
+            e.getIn().setBody(corpo);
+        });
+        if (r.getException() != null) throw r.getException();
+        Resp x = new Resp();
+        x.codigo = r.getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class);
+        byte[] b = r.getMessage().getBody(byte[].class);
+        if (b != null) x.corpo = b;
+        String lm = r.getMessage().getHeader("Last-Modified", String.class);
+        if (lm != null) x.ultimaModificacao = lm;
+        return x;
+    }
+
+    /** GET que falha se a resposta nao for 2xx (o MAP falhou: quem chama trata como "sem ligacao"). */
+    static byte[] get(String url, int segundos) throws Exception {
+        Resp x = http("GET", url, segundos);
+        if (x.codigo < 200 || x.codigo >= 300) throw new java.io.IOException("HTTP " + x.codigo + " em " + url);
+        return x.corpo;
+    }
+
+    // ------------------------------------------------------------------ base de dados pelo Camel (componente camel-sql, DC13)
+    // O SQL do GravarSql (consultar, atualizar, inserir em lote) e executado por rotas sql: do Camel, sobre a ligacao que a classe que chama ja abriu
+    // (a transaccao continua a ser dessa ligacao: commit e rollback nao mudam).
+    static final Map<Connection, String> fontes = new WeakHashMap<>();
+
+    private static synchronized String fonte(Connection c) throws Exception {
+        if (ctx == null || prod == null) {                 // pode ser chamado por uma rota que ainda nao abriu o Camel
+            ctx = new DefaultCamelContext(); ctx.disableJMX(); ctx.start();
+            prod = ctx.createProducerTemplate(); cons = ctx.createConsumerTemplate();
+            aberturaPeloSql = true;
+            geotransitDS(); leituraDS();
+        }
+        String nome = fontes.get(c);
+        if (nome == null) {
+            nome = "bd" + System.identityHashCode(c);
+            ctx.getRegistry().bind(nome, new org.springframework.jdbc.datasource.SingleConnectionDataSource(c, true));
+            fontes.put(c, nome);
+        }
+        return nome;
+    }
+
+    /** Larga a ligacao do Camel quando a classe que chama a fecha (para nao ficarem ligacoes mortas no registo). */
+    static synchronized void soltar(Connection c) {
+        String nome = fontes.remove(c);
+        if (nome != null && ctx != null) ctx.getRegistry().unbind(nome);
+    }
+
+    private static Object correr(Connection c, String opcoes, String sql, Object corpo) throws Exception { return correrEm(fonte(c), opcoes, sql, corpo); }
+    private static Object correrEm(String bd, String opcoes, String sql, Object corpo) throws Exception {
+        if (prod == null) throw new IllegalStateException("o Camel nao esta aberto (Canal.abrir)");
+        Exchange r = prod.send("sql:geotransit?dataSource=#" + bd + opcoes, e -> {
+            e.getIn().setHeader("CamelSqlQuery", sql.replace('?', '#'));          // o camel-sql escreve os parametros com #
+            e.getIn().setBody(corpo);
+        });
+        if (r.getException() != null) throw r.getException();
+        return r.getMessage().getBody();
+    }
+
+    /** SELECT: devolve as linhas, cada uma com as colunas em texto (como getString). */
+    static List<String[]> sqlConsultar(Connection c, int colunas, String sql, Object... a) throws Exception { return linhas(correr(c, "&outputType=SelectList", sql, new ArrayList<>(Arrays.asList(a))), colunas, sql); }
+    /** O mesmo SELECT, sobre um bean DataSource do Camel (ex.: "geotransitLeitura"). */
+    static List<String[]> consultar(String bean, int colunas, String sql, Object... a) throws Exception { return linhas(correrEm(bean, "&outputType=SelectList", sql, new ArrayList<>(Arrays.asList(a))), colunas, sql); }
+    @SuppressWarnings("unchecked")
+    private static List<String[]> linhas(Object corpo, int colunas, String sql) {
+        List<Map<String, Object>> ls = (List<Map<String, Object>>) corpo;
+        List<String[]> r = new ArrayList<>();
+        if (ls == null) return r;
+        for (Map<String, Object> m : ls) {
+            if (m.size() < colunas) throw new IllegalStateException("o SELECT tem colunas com o mesmo nome (poe um AS): " + sql);
+            String[] l = new String[colunas]; int i = 0;
+            for (Object v : m.values()) { if (i >= colunas) break; l[i++] = v == null ? null : v.toString(); }
+            r.add(l);
+        }
+        return r;
+    }
+
+    /** INSERT / UPDATE / DELETE com uma linha de parametros. */
+    static void sqlAtualizar(Connection c, String sql, Object... a) throws Exception { correr(c, "", sql, new ArrayList<>(Arrays.asList(a))); }
+
+    /** O mesmo SQL para varias linhas de parametros de uma vez (lote). */
+    static void sqlLote(Connection c, String sql, List<List<Object>> linhas) throws Exception { correr(c, "&batch=true", sql, linhas); }
+
+    // ---- Saidas dos filters: um filter nao escreve nos canais; "emite" e a ROTA encaminha cada saida (split + choice, ver Ingestao.java).
+    // Fora de uma rota (passos corridos sozinhos) emite diretamente para o canal.
+    static class Saida { final String canal, chave, valor; Saida(String c, String k, String v) { canal = c; chave = k; valor = v; } }
+    static final ThreadLocal<List<Saida>> saidas = new ThreadLocal<>();
+    static void emitir(String canal, String chave, String valor) throws Exception {
+        List<Saida> l = saidas.get();
+        if (l != null) l.add(new Saida(canal, chave, valor)); else enviar(canal, chave, valor);
+    }
+    interface Passo { void faz() throws Exception; }
+    /** Corre um passo de um filter e devolve o que ele emitiu. */
+    static List<Saida> recolher(Passo p) throws Exception {
+        List<Saida> l = new ArrayList<>();
+        saidas.set(l);
+        try { p.faz(); } finally { saidas.remove(); }
+        return l;
     }
 
     /** Uma mensagem lida de um canal. */
     static class Msg {
         String canal, chave, valor; int particao; long offset;
-    }
-
-    /**
-     * Leitor de um canal. Leitura sempre "ate nao haver mais": quando ja nao chega nada durante um tempo, devolve vazio.
-     *  - grupo != null  : le como esse grupo (guarda o que ja leu: so a partir de commit())
-     *  - doInicio       : ignora o que o grupo ja leu e volta ao inicio do canal
-     */
-    static class Leitor {
-        final String canal, uri; boolean primeira = true;
-        Leitor(String canal, String grupo, boolean doInicio, boolean guardar) {
-            this.canal = canal;
-            this.uri = "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=" + (doInicio ? grupo + "-" + System.currentTimeMillis() : grupo) + "&autoOffsetReset=earliest"
-                + "&maxPartitionFetchBytes=" + MAX + "&fetchMaxBytes=" + (2 * MAX)
-                + "&autoCommitEnable=" + guardar + "&autoCommitIntervalMs=1000";
-        }
-        /** Le uma mensagem, ou null se nao chegou nada dentro do tempo. */
-        Msg ler(long esperaMs) {
-            Exchange e = cons.receive(uri, primeira ? Math.max(esperaMs, 8000) : esperaMs);   // a 1a leitura inclui ligar ao Kafka
-            if (e == null) return null;
-            primeira = false;
-            Msg m = new Msg();
-            m.canal = canal;
-            m.chave = e.getIn().getHeader(KafkaConstants.KEY, String.class);
-            m.valor = e.getIn().getBody(String.class);
-            Integer p = e.getIn().getHeader(KafkaConstants.PARTITION, Integer.class);
-            Long o = e.getIn().getHeader(KafkaConstants.OFFSET, Long.class);
-            m.particao = p == null ? 0 : p; m.offset = o == null ? -1 : o;
-            return m;
-        }
-        /** Le tudo o que ha neste momento (3 esperas vazias seguidas = acabou), por ordem. */
-        List<Msg> lerTudo() {
-            List<Msg> r = new ArrayList<>();
-            int vazios = 0;
-            while (vazios < 3) {
-                Msg m = ler(3000);
-                if (m == null) { vazios++; continue; }
-                vazios = 0; r.add(m);
-            }
-            return r;
-        }
     }
 }

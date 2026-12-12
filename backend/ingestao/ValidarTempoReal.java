@@ -174,7 +174,7 @@ public class ValidarTempoReal {
             ObjectNode o = om.createObjectNode();
             o.put("fonte", fonte).put("autoridade", aut).put("tipo", "tempo-real:" + tipo).put("estado", estado.equals("ok") ? "a_atualizar" : estado).put("motivo", motivo).put("quando", Instant.now().toString());
             if (fidRT.get(chave) != null) o.put("fornecimentoId", fidRT.get(chave));       // gateway configurado: o estado tambem vai para a sua linha
-            Canal.enviar("map.estado", aut, om.writeValueAsString(o));
+            emitir("map.estado", aut, om.writeValueAsString(o));
         } catch (Exception e) { logRT("(nao consegui registar o estado em map.estado)"); }
     }
 
@@ -183,6 +183,10 @@ public class ValidarTempoReal {
     //   "tempo-real-validar":     from("kafka:map.tempo-real") -> validar(mensagem)  (cada leitura e validada assim que chega, DES-01)
     //   "tempo-real-supervisao":  de 15 em 15 s -> supervisionar()  (FIA-03: gateway calado ha mais de 60 s = desatualizado)
     // ====================================================================================================================
+    /** Valida uma mensagem de map.tempo-real e devolve as saidas (estado, rejeitados, validado) por ordem; a rota encaminha-as (split + choice). */
+    static List<Canal.Saida> classificar(String valor) throws Exception { return Canal.recolher(() -> validar(valor)); }
+    static void emitir(String canal, String chave, String valor) throws Exception { Canal.emitir(canal, chave, valor); }
+
     static final long FRESCO_S = 120;       // uma leitura de tempo real com mais de 2 min ja nao interessa (o que conta e a ultima de cada feed)
     static boolean canalRT = false;
 
@@ -222,7 +226,7 @@ public class ValidarTempoReal {
                 ObjectNode rj = om.createObjectNode();
                 rj.put("autoridade", aut).put("recurso", recurso).put("ficheiro", "tempo-real:" + tipo).put("motivo", e.getKey()).put("total", e.getValue());
                 rj.putArray("exemplos");
-                Canal.enviar("map.rejeitados", aut, om.writeValueAsString(rj));
+                emitir("map.rejeitados", aut, om.writeValueAsString(rj));
             }
         }
         ObjectNode ok = om.createObjectNode();                              // 4.6 · FUN-09 / CON-04: cada leitura fica marcada com o tipo de dado ("observado", ou "simulado" se vier do gateway simulado)
@@ -232,7 +236,7 @@ public class ValidarTempoReal {
         ObjectNode mr = ok.putObject("motivosRejeicao");
         r.rej.forEach(mr::put);
         ok.set(tipo.equals("veiculos") ? "veiculos" : "atrasos", r.itens);
-        Canal.enviar("map.tempo-real.validado", chave, om.writeValueAsString(ok));
+        emitir("map.tempo-real.validado", chave, om.writeValueAsString(ok));
         if (idade <= MAX_IDADE_FEED_S) logRT(linha);
     }
 

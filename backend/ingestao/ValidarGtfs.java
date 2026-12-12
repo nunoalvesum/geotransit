@@ -343,10 +343,10 @@ public class ValidarGtfs {
     }
 
     /** Passo do pipeline: map.gtfs -> map.gtfs.validado. As regioes vem do ValidarRegioes (dar regiao a paragens e rotas). */
-    static void executar(ObjectMapper om, List<ValidarRegioes.ResRegiao> regs) throws Exception {
-            Canal.Leitor lg = new Canal.Leitor("map.gtfs", "validador-" + UUID.randomUUID(), false, false);
+    /** Das mensagens de map.gtfs ficam so as ultimas de cada rede e, por autoridade, as da versao mais recente. */
+    static List<JsonNode> escolher(ObjectMapper om, List<Canal.Msg> msgs) throws Exception {
             Map<String, JsonNode> ultimosGtfs = new LinkedHashMap<>();   // fica so a ultima mensagem de cada rede
-            for (Canal.Msg rec : lg.lerTudo()) {
+            for (Canal.Msg rec : msgs) {
                 JsonNode m0 = om.readTree(rec.valor);
                 ultimosGtfs.put(m0.path("autoridade").asText() + "|" + m0.path("recurso").asText(), m0);
             }
@@ -354,8 +354,12 @@ public class ValidarGtfs {
             Map<String, String> maisRecente = new HashMap<>();
             for (JsonNode m : ultimosGtfs.values()) maisRecente.merge(m.path("autoridade").asText(), m.path("data").asText(), (x, y) -> x.compareTo(y) >= 0 ? x : y);
             ultimosGtfs.values().removeIf(m -> m.path("data").asText().compareTo(maisRecente.get(m.path("autoridade").asText())) < 0);
+            return new ArrayList<>(ultimosGtfs.values());
+    }
+    /** Valida uma rede (uma mensagem de map.gtfs): emite map.gtfs.validado, map.rejeitados e map.estado. */
+    static void validarUm(ObjectMapper om, JsonNode m, List<ValidarRegioes.ResRegiao> regs) throws Exception {
+        {
             {
-                for (JsonNode m : ultimosGtfs.values()) {
                     String aut = m.path("autoridade").asText();
                     Resultado r = validar(Base64.getDecoder().decode(m.path("zipBase64").asText()));
                     System.out.println("[" + aut + " | " + m.path("recurso").asText() + "]  validade ate: " + r.validadeAte);
@@ -376,7 +380,7 @@ public class ValidarGtfs {
                         for (String s : r.exemplos.get(e.getKey())) System.out.println("      " + s);
                         // 4.6 · DC4 / FUN-02 / USA-04: dado invalido segue para o canal de rejeitados, com o motivo.
                         // (falta: registar tambem o motivo no fornecimento, 4.1.d - ultimo_erro, quando ligarmos a BD)
-                        Canal.enviar("map.rejeitados", aut, om.writeValueAsString(rj));
+                        Canal.emitir("map.rejeitados", aut, om.writeValueAsString(rj));
                     }
                     // 4.6 · FUN-09 / CON-04: cada dado fica marcado com o tipo; horarios do MAP sao sempre "planeado".
                     // 4.6 · DC2 / DC10: publica o resultado valido para os objetos de dados que o mapa le (por agora, topico Kafka).
@@ -390,9 +394,9 @@ public class ValidarGtfs {
                     ObjectNode rReg = ok.putObject("rotaRegioes");
                     for (var e : rg.rota.entrySet()) { ArrayNode ar = rReg.putArray(e.getKey()); for (String x : e.getValue()) ar.add(x); }
                     ok.put("zipBase64", Base64.getEncoder().encodeToString(r.zip));
-                    Canal.enviar("map.gtfs.validado", aut, om.writeValueAsString(ok));
+                    Canal.emitir("map.gtfs.validado", aut, om.writeValueAsString(ok));
                     MapValidar.estadoFornecimento(om, aut, "horarios", m.path("recurso").asText(), m.path("data").asText(), r.validadeAte, r.rejeitados, r.exemplos);
-                }
             }
+        }
     }
 }

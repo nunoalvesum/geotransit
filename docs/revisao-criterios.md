@@ -68,8 +68,39 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 | DOC-02/03 | Ajuda no ecrã / guia do gestor | 🟡 | Ajuda existe; o UC05 tem agora o glossário. O guia do gestor como documento não existe. |
 | DOC-04 | Manual de instalação e operação | ✅ | README e `LEIA-ME.md`. |
 
+## Ingestão: revisão face ao 4SRS (4.4, 4.5, 4.6) e ao UC04 (12-12-2026)
+
+Âmbito: só a ingestão (`backend/ingestao`), comparada com o texto do 4SRS do M2 e com os passos 6 a 8 e a variante A4 do UC04. Os UC01 a UC03, UC05 e UC06 e a interface não foram revistos aqui; para esses vale a tabela acima. Estado do código: branch Manel, ainda por commit. Testado ao vivo no PC (Kafka e MySQL reais) em 12-12-2026 às 19:19: passagem completa sem `ERRO`, termina em `BD CERTA`. O que só foi provado na cloud (H2 e `seda` no lugar do MySQL e do Kafka, ou um Kafka local) está dito em cada linha.
+
+| Origem | O que o M2 pede | Estado | Evidência / diferença |
+|---|---|---|---|
+| 4.4 | Importa do MAP, periodicamente, só a ler (FIA-01) | ✅ | Rota `importar`, de 6 em 6 h; só GET e HEAD. Corrida real: 23 ficheiros vistos. |
+| 4.4 | Entrega à validação por mensagens assíncronas (DC1, DC2) | ✅ | Canais Kafka `map.gtfs`, `map.temas`, `map.regioes`. |
+| 4.4 | API do MAP em baixo: continua com a última versão válida, «sem ligação» e data da importação (FIA-06, DC6) | 🟡 | Cloud: um recurso com HTTP 500 falha sozinho, o estado passa a «sem ligação» e as outras fontes seguem. 🧪 Falta simular o MAP todo em baixo no PC. |
+| 4.4 | Fonte por configuração, sem alterar código (DC3, SUP-01) | 🟡 | O endereço do MAP é configurável (`-Dmap.api`), mas a fonte direta da TUB está no código (`DIRETAS`). O importador traz todas as autoridades do catálogo: não lê os conjuntos nem a periodicidade escolhidos no assistente (6 h fixas). |
+| 4.4 | A importação calcula a validade dos horários | ✅ | Diferença de sítio: calcula-a o `ValidarGtfs` e guarda-a o passo de gravar (`validade_horarios_ate`). O efeito é o mesmo (FUN-11). |
+| 4.4 | HTTPS com TLS ≥ 1.2 (INT-14, DC8) | ✅ | Todos os endereços são `https`; o Java 17 negoceia TLS 1.2 ou 1.3. |
+| 4.5 | Uma falha de um gateway não afeta os outros (FIA-04) | ✅ | Uma rota Camel por feed; testado com Famalicão parado em 12-12-2026. |
+| 4.5 | 60 s sem dados válidos → «desatualizado» (FIA-03, DC5) | ✅ | Rota `tempo-real-supervisao`; ver FIA-03. |
+| 4.5 | Retoma sozinho depois de uma falha (FIA-05, DC5) | 🟡 | A retoma depois de reiniciar o gateway foi vista pelo utilizador. O reinício automático da rota de um feed em mau estado só foi provado na cloud. |
+| 4.5 | Sem perdas, com buffer (DES-02); aguenta 3 vezes o volume (DES-04) | 🟡 | O Kafka faz de buffer. 🧪 Falta medir perdas e o teste de volume. |
+| 4.5 | Credenciais cifradas (INT-14) | ❌ | Não são guardadas (ver INT-14). |
+| 4.5 | Um adaptador por formato (DC3) | 🟡 | Só GTFS-Realtime. |
+| 4.5 | Gateways simulados separados do real (DC7, FUN-10) | ✅ | Tipo «simulado» e fornecimento próprio. |
+| 4.6 | Verifica formato e campos; o inválido segue para os rejeitados, com o motivo no fornecimento (FIA-02, DC4, FUN-02, USA-04) | ✅ | Corrida real: 290 linhas de `fare_rules`, 11 traçados e 2 estacionamentos sem geometria rejeitados com motivo, a seguir para `map.rejeitados`; o motivo fica no estado do fornecimento. |
+| 4.6 | Converte para um formato comum e marca planeado, observado ou simulado (FUN-09, CON-04) | ✅ | 🧪 A inspeção da BD fica por fazer (FUN-09). |
+| 4.6 | Regista a data da última atualização válida, a validade dos horários e «a atualizar» (FIA-03, FUN-11) | ✅ | Escrito pelo passo de gravar, a partir do estado que a validação emite. |
+| 4.6 | Sem estado próprio, pode ter réplicas (DC2, DES-04) | 🟡 | A validação de 6 h não tem estado. A do tempo real (`ValidarTempoReal`) guarda mapas em memória (`estadoRT`, `chegouRT`, `fidRT`, `feedRT`, `tsAnteriorRT`): duas réplicas não os partilhariam. |
+| 4.6 | A posição chega ao mapa em ≤ 30 s (DES-01) | 🧪 | Falta medir. |
+| 4.6 | Publica nos objetos de dados que o mapa lê (DC2, DC10) | 🟡 | Passa pelos canais `*.validado` e pelo passo de gravar (ver `docs/rastreabilidade-codigo.md`, secção 4). |
+| UC04 passos 6 a 8 | Importa e recebe, valida, marca o tipo e vigia os 60 s | ✅ | Ver as linhas acima. |
+| UC04 A4 | Falha depois de ativada: «sem ligação» e volta a tentar sozinho; a API do MAP em baixo mantém a última versão e a data | 🟡 | «Sem ligação» e a nova tentativa: ✅. A data da importação no painel: ver FIA-06. |
+
+Camel (DC9, DC13), na ingestão: todo o caminho passa por rotas em `Ingestao.java`; ficam em Java, chamados pelas rotas, a lógica dos filters e a sequência de SQL de `GravarGtfs`, `GravarTemas` e `GravarRegioes`. O que só se prova no PC já foi provado em 12-12-2026: a leitura de canais do Kafka (corrigida nesse dia: lia só 1 mensagem por canal) e o gravar sem bloqueios.
+
 ## Resumo
 
 - **Não cumpridos:** FUN-13/INT-05 (autenticação; o M2 já tira a conta), CON-03 (licença), SUP-04 (teste de carga). **Parcial:** INT-14 (credenciais não são guardadas).
 - **Decididos em 12-12-2026 (muda o critério no relatório, o código fica):** FUN-04 (raio que alarga) e CON-06 (`user_agent` dos avisos push).
+- **Ingestão (4SRS 4.4 a 4.6):** cumpre o essencial; ficam em parte a fonte «por configuração» (a TUB está no código e o importador não lê o que o assistente guarda), a validação do tempo real com estado em memória (réplicas) e as credenciais (ver a secção acima).
 - **Falta só correr o teste:** USA-01, USA-03, USA-06, FUN-09, FIA-06, DES-01, SUP-03 (FIA-04, FIA-05, DES-02 e DES-03 já têm medição de 12-12-2026). Quase todos se fazem numa sessão com o gateway simulado.

@@ -98,6 +98,7 @@ public class ServidorGeoTransit extends ServidorBase {
                 case "/api/consulta/destino" -> ServidorConsulta.destino(p);
                 case "/api/consulta/perto" -> ServidorParagem.perto(p);
                 case "/api/consulta/lugar" -> ServidorParagem.lugarPedido(p);
+                case "/api/consulta/caminho" -> ServidorParagem.caminho(p);
                 case "/api/consulta/morada" -> ServidorParagem.morada(p);
                 case "/api/consulta/veiculos" -> ServidorVeiculos.veiculos(p);
                 case "/api/consulta/lugares" -> ServidorConsulta.lugares();

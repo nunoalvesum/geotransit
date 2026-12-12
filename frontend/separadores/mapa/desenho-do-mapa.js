@@ -87,10 +87,16 @@
     if (mode === 'esquema') animarVB(v.vb); else lmap.setView(v.c, v.z, { animate: true, duration: 0.8, easeLinearity: 0.2 });   // sem o voo que afastava muito
   }
   // voar até um ponto (ex.: o destino encontrado)
-  function focusPonto(pl, zoom) {   // pl: lugar com xy (e geo, nos dados reais)
+  function focusPonto(pl, zoom, dur) {   // pl: lugar com xy (e geo, nos dados reais)
     const xy = pl.xy;
     if (mode === 'esquema') { const w = real() ? 220 : 500, h = w * 0.76; animarVB({ x: xy[0] - w / 2, y: xy[1] - h / 2, w, h }); }
-    else if (lmap) lmap.setView(pl.geo || xyToLL(xy[0], xy[1]), zoom || 15.5, { animate: true, duration: 0.8, easeLinearity: 0.2 });   // desliza e aproxima, sem afastar primeiro (o flyTo afastava muito)
+    else if (lmap) {
+      const alvo = pl.geo || xyToLL(xy[0], xy[1]), z = zoom || 15.5, z0 = lmap.getZoom(), t = dur || 0.8, op = { animate: true, easeLinearity: 0.2 };
+      if (z - z0 > 3.5) {   // zoom grande: em dois tempos (o Leaflet só anima até 4 níveis seguidos, e acima disso dava um salto com o mapa desfocado)
+        lmap.setView(alvo, z0 + (z - z0) / 2, Object.assign({ duration: t * 0.55 }, op));
+        lmap.once('zoomend', () => lmap.setView(alvo, z, Object.assign({ duration: t * 0.55 }, op)));
+      } else lmap.setView(alvo, z, Object.assign({ duration: t }, op));   // desliza e aproxima, sem afastar primeiro (o flyTo afastava muito)
+    }
   }
   // voar até mostrar vários lugares (ex.: origem e destino)
   function focusPontos(pls) {

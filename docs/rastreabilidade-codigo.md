@@ -38,7 +38,7 @@ Um só processo, que no M2 são dois nós (servidor de consulta e servidor de ge
 | `/api/consulta/destino` | `ServidorConsulta` | 1.2 | `{0a.1.2.c}` |
 | temas do MAP (dentro da região) | `ServidorConsulta` | 1.4 | `{0a.1.4.c}` |
 | `/api/consulta/veiculos` e `proximosVeiculos` | `ServidorVeiculos` | 2.1 (2.2 fundido) | `{0a.2.1.c}` |
-| `/api/consulta/perto`, `/api/consulta/lugar`, `/api/consulta/morada` | `ServidorParagem` | 3.1, 3.2 | `{0a.3.1.c}`, `{0a.3.2.c}` |
+| `/api/consulta/perto`, `/api/consulta/lugar`, `/api/consulta/morada`, `/api/consulta/caminho` | `ServidorParagem` | 3.1, 3.2 | `{0a.3.1.c}`, `{0a.3.2.c}` |
 | `/api/gestao/*` (`ativar`, `ligar`, `desligar`, `novoTeste`) | `ServidorGestao` | 4.1 (4.3 fundido) | `{0a.4.1.c}` |
 | `/api/gestao/testar` | `ServidorGestao` | 4.2 | `{0a.4.2.c}` |
 | `/api/gestao/fornecimentos` | `ServidorGestao` | 5.1 (5.2 fundido) | `{0a.5.1.c}` |

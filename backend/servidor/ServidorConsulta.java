@@ -300,6 +300,12 @@ class ServidorConsulta extends ServidorBase {
     static double raio(Map<String, Object> lugar) { Object r = lugar.get("raio"); return r instanceof Number ? ((Number) r).doubleValue() : PERTO_DESTINO_M; }
     static String normal(String s) { return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim(); }
     static double[] geo(Map<String, Object> lugar) { return (double[]) lugar.get("geo"); }
+    // destino escolhido a clicar no mapa: o nome vem da morada, mas o ponto é o que foi clicado (dlat, dlng), não o centro da rua
+    static Map<String, Object> noPonto(Map<String, Object> l, Map<String, String> p) {
+        if (l == null || p.get("dlat") == null || p.get("dlng") == null) return l;
+        try { Map<String, Object> m = new LinkedHashMap<>(l); m.put("geo", new double[] { Double.parseDouble(p.get("dlat")), Double.parseDouble(p.get("dlng")) }); return m; }
+        catch (NumberFormatException e) { return l; }
+    }
 
     // próximas partidas numa paragem (todas as rotas), a partir de agora
     static Map<Long, Integer> proximasNaParagem(Catalogo c, Paragem p, LocalDateTime t) {
@@ -315,7 +321,7 @@ class ServidorConsulta extends ServidorBase {
 
     // UC01 A1 / A2: rotas diretas que passam no destino; se nenhuma, as paragens mais próximas com rotas
     static Map<String, Object> destino(Map<String, String> p) {
-        Catalogo c = cat; Map<String, Object> lugar = lugar(c, p.get("q"), p.get("regiao"));
+        Catalogo c = cat; Map<String, Object> lugar = noPonto(lugar(c, p.get("q"), p.get("regiao")), p);
         if (lugar == null) return obj("notFound", true);
         double[] g = geo(lugar); String reg = (String) lugar.get("region"); LocalDateTime t = agora(p);
         // partida noutra cidade (a escolhida nos botoes do Destino): so as rotas com viagens que passam primeiro nessa cidade e depois no destino,

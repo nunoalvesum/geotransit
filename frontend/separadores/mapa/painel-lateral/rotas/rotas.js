@@ -141,8 +141,10 @@ function sideDestino() {
   if (r.notFound) return h + modelo('rotas/sideDestino-3');
   if (S.dest.origem && S.dest.melhor) h += modelo('rotas/sideDestino-8', { b: S.dest.melhor, t: temposViagem(S.dest.melhor) });   // com origem: a melhor linha direta, passo a passo
   if (r.routes.length) {
-    if (!(S.dest.origem && S.dest.melhor)) h += modelo('rotas/sideDestino-4', { r });
-    else {   // com origem: as outras rotas ficam numa secção que abre e fecha, por ordem de distância à origem
+    if (!(S.dest.origem && S.dest.melhor)) {
+      h += modelo('rotas/sideDestino-4', { r });
+      if (S.dest.rotasFechada) h += '<div class="dspacer"></div>';   // lista recolhida: os temas ficam encostados em baixo
+    } else {   // com origem: as outras rotas ficam numa secção que abre e fecha, por ordem de distância à origem
       const og = S.dest.origem.geo, dm = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
       const rs = (S.dest.melhor.outras || []).map(o => ({ x: Object.assign({}, o.route, { stopName: o.destStop.name, timetable: true, next: o.next, nexts: o.nexts }), m: o.meters }));   // as melhores primeiro (o servidor ordena), só no sentido certo e com partida hoje
       const mb = S.dest.melhor;   // a melhor opcao tambem entra na lista, com as suas proximas horas
@@ -150,10 +152,10 @@ function sideDestino() {
       h += modelo('rotas/sideDestino-9', { rs });
       h += '<div class="dspacer"></div>';   // o espaço livre fica por cima dos temas: os temas e «Ver veículos» ficam sempre encostados em baixo
     }
-    h += modelo('rotas/sideDestino-5', { r });
-    h += modelo('rotas/sideDestino-6');
+    if (!(S.dest.origem && S.dest.melhor)) { h += modelo('rotas/sideDestino-5', { r }); h += modelo('rotas/sideDestino-6'); }   // com origem é só a viagem (rotas): sem temas nem «Ver veículos» no fundo   // com origem, «Ver o autocarro» fica por baixo da linha escolhida (e na melhor opção), não no fundo
   } else {
     h += modelo('rotas/sideDestino-7', { r });
+    h += modelo('rotas/sideDestino-5', { r });   // também sem rotas diretas: os temas perto do destino aparecem sempre
   }
   return h;
 }

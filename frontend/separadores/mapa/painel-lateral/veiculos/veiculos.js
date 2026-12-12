@@ -61,7 +61,10 @@ async function atualizarParagem() {
 async function tickVehicles() {
   if (S.page === 'mapa' && !S.vehOn && S.stop && S.day === dayType()) return atualizarParagem();
   if (!S.vehOn || S.page !== 'mapa') return;
-  S.vehicles = await consulta.veiculos(filteredRouteIds());
+  const rotas = filteredRouteIds().join(',');
+  const vs = await consulta.veiculos(filteredRouteIds());
+  if (!S.vehOn || rotas !== filteredRouteIds().join(',')) return;   // chegou tarde: entretanto mudou a origem, o destino ou a linha (ou saiu-se dos veículos); uma resposta antiga não apaga os veículos certos
+  S.vehicles = vs;
   if (S.veh && !S.vehicles.find(v => v.id === S.veh)) S.veh = null;
   GTMap.vehicles(S.vehicles, S.veh);
 }

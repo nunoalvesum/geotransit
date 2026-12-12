@@ -40,9 +40,9 @@
     const s = u.toString(); return API + path + (s ? '?' + s : '');
   }
   function aviso(msg) { if (typeof window.toast === 'function') window.toast(msg); else console.warn(msg); }
-  const SEM_ECRA = /^(consulta\/veiculos|consulta\/paragem|push)/;   // pedidos repetidos de segundo a segundo: sem ecrã de carregamento
-  async function get(path, params) {
-    const r = await (SEM_ECRA.test(path) || !window.GTCarregar ? fetch(url(path, params)) : GTCarregar.durante(fetch(url(path, params))));
+  const SEM_ECRA = /^(consulta\/veiculos|consulta\/paragem|consulta\/caminho|push)/;   // pedidos repetidos de segundo a segundo: sem ecrã de carregamento
+  async function get(path, params, semEcra) {   // semEcra: pedido de fundo (atualização automática), sem o ecrã de carregamento
+    const r = await (SEM_ECRA.test(path) || semEcra || !window.GTCarregar ? fetch(url(path, params)) : GTCarregar.durante(fetch(url(path, params))));
     const j = await r.json().catch(() => ({ erro: 'Resposta inválida do servidor.' }));
     if (!r.ok || (j && j.erro)) { aviso(j.erro || 'O servidor não respondeu.'); throw new Error(j.erro); }
     return j;
@@ -134,7 +134,7 @@
   // =============== servidor de consulta ===============
   let lugaresCache = [];
   get('consulta/lugares').then(l => { lugaresCache = l; }).catch(() => {});
-  const vehCache = { key: '', at: 0, data: [] };
+  const vehCache = { key: '', at: 0, p: null, ultimo: { key: '', data: [] } };   // p: o pedido em curso desta chave; ultimo: a última resposta boa (se um pedido falhar, os veículos não desaparecem)
 
   // linha que não circula no dia escolhido: diz em que dias circula nesta paragem (em vez de parecer um erro)
   function soOutrosDias(o) {
@@ -167,8 +167,8 @@
       const buses = (d.buses || []).filter(b => routesById[b.route]).map(b => Object.assign({}, b, { xy: toXY(b.geo[0], b.geo[1]), dir: 0, updated: b.updated ? new Date(b.updated) : null }));   // UC02: os autocarros mais próximos a chegar, por linha
       return { stop: stopsById[stopId], rows, day, notice, buses };
     },
-    async destino(qq, region) {          // UC01 A1 / A2
-      const d = await get('consulta/destino', { q: qq, regiao: region });
+    async destino(qq, region, geo) {          // UC01 A1 / A2 (geo: ponto clicado no mapa, se o destino foi escolhido assim)
+      const d = await get('consulta/destino', Object.assign({ q: qq, regiao: region }, geo ? { dlat: geo[0].toFixed(6), dlng: geo[1].toFixed(6) } : {}));
       if (d.notFound) return { notFound: true };
       await loadRegion(d.region);
       const place = withXY(d.place);
@@ -180,8 +180,8 @@
     // Destino com origem (como as direções do Google Maps): a origem escrita, ou um ponto clicado no mapa (com a morada)
     async lugar(qq, region) { const d = await get('consulta/lugar', { q: qq, regiao: region }); if (d.notFound) return null; if (d.place.region) await loadRegion(d.place.region); return withXY(d.place); },
     async morada(geo) { const d = await get('consulta/morada', { lat: geo[0].toFixed(6), lng: geo[1].toFixed(6) }); return withXY(d.place); },
-    async rota(origem, qq, region) {     // melhor linha direta da origem ao destino: entrar, sair e a pé
-      const d = await get('consulta/perto', { lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region, hoje: 1 });
+    async rota(origem, qq, region, semEcra, geo) {     // melhor linha direta da origem ao destino: entrar, sair e a pé
+      const d = await get('consulta/perto', Object.assign({ lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region, hoje: 1 }, geo ? { dlat: geo[0].toFixed(6), dlng: geo[1].toFixed(6) } : {}), semEcra);
       if (d.notFound || d.none) return null;
       if (d.place.region) await loadRegion(d.place.region);
       const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, nexts: o.nexts, arrive: o.arrive, destMeters: o.destMeters, path: o.path, walkIn: o.walkIn, walkOut: o.walkOut, walkInSecs: o.walkInSecs, walkOutSecs: o.walkOutSecs, busSecs: o.busSecs, fare: o.fare });
@@ -190,6 +190,10 @@
       return melhor;
     },
     usarSentido,
+    async caminho(a, b) {   // caminho a pé pelas ruas entre dois pontos [lat, lng]; null se o serviço de rotas não respondeu
+      const d = await get('consulta/caminho', { la1: a[0].toFixed(6), ln1: a[1].toFixed(6), la2: b[0].toFixed(6), ln2: b[1].toFixed(6) });
+      return d.none ? null : d;
+    },
     async pertoDeMim(me, qq, region) {   // UC03 passo 4 (+A2)
       if (!me) return { notFound: true };
       const [lat, lng] = toLL(me[0], me[1]);
@@ -205,11 +209,17 @@
     },
     async veiculos(routeIds) {           // UC02: o servidor calcula as posições planeadas e junta as observadas
       const key = routeIds.join(',');
-      if (key === vehCache.key && Date.now() - vehCache.at < 1000) return vehCache.data;
+      if (key === vehCache.key && vehCache.p && Date.now() - vehCache.at < 1000) return vehCache.p;   // o mesmo pedido (ainda em curso ou de há menos de 1 s): nunca devolve os veículos de outras rotas
       vehCache.key = key; vehCache.at = Date.now();
-      const vs = await get('consulta/veiculos', { rotas: key }).catch(() => []);
-      vehCache.data = vs.filter(v => routesById[v.route]).map(v => Object.assign(v, { xy: toXY(v.geo[0], v.geo[1]), dir: 0, updated: v.updated ? new Date(v.updated) : null }));
-      return vehCache.data;
+      const p = (async () => {
+        const vs = await get('consulta/veiculos', { rotas: key }).catch(() => null);
+        if (vs === null) return vehCache.ultimo.key === key ? vehCache.ultimo.data : [];   // o pedido falhou: mantém os últimos veículos destas rotas
+        const data = vs.filter(v => routesById[v.route]).map(v => Object.assign(v, { xy: toXY(v.geo[0], v.geo[1]), dir: 0, updated: v.updated ? new Date(v.updated) : null }));
+        vehCache.ultimo = { key, data };
+        return data;
+      })();
+      vehCache.p = p;
+      return p;
     },
     lugares(region) {
       if (!region) return lugaresCache;
@@ -255,21 +265,30 @@
       document.addEventListener('keydown', tecla, true); document.body.appendChild(ov); ov.querySelector('[data-s]').focus();
     });
   }
+  // Localização do utilizador em cache: só na memória desta página (perde-se ao atualizar, e então volta a perguntar); nunca vai para o servidor. Dura 5 min.
+  const CACHE_MS = 300000; let cacheLoc = null;
+  const lerLoc = () => cacheLoc;
+  const guardarLoc = c => { cacheLoc = Object.assign({ t: Date.now() }, c); };
+  const comoResultado = c => ({ xy: toXY(c.ll[0], c.ll[1]), region: c.region, longe: c.longe });
   async function localizar(opcoes) {   // opcoes.jaAutorizou: o utilizador já disse que sim no painel («Como chegar»), por isso não se mostra a pergunta outra vez
-    if (!(opcoes && opcoes.jaAutorizou) && !(await pedirAutorizacao())) return null;
+    const c = lerLoc();
+    if (c && Date.now() - c.t < CACHE_MS) return comoResultado(c);   // posição recente em cache: instantâneo
+    if (!(opcoes && opcoes.jaAutorizou) && !c && !(await pedirAutorizacao())) return null;   // já autorizou antes (há cache): não pergunta
     return new Promise(resolve => {
       if (!navigator.geolocation) return resolve(null);
       navigator.geolocation.getCurrentPosition(p => {
         const ll = [p.coords.latitude, p.coords.longitude];
         let best = null, bd = Infinity;   // a região com dados mais perto
         for (const g of D.regions.filter(g => g.hasData)) { const d = Math.hypot(ll[0] - g.cityCenter[0], (ll[1] - g.cityCenter[1]) * 0.75); if (d < bd) { bd = d; best = g; } }
-        resolve({ xy: toXY(ll[0], ll[1]), region: best && best.id, longe: bd > 0.25 });   // ~25 km
+        const r = { ll, region: best && best.id, longe: bd > 0.25 };   // ~25 km
+        guardarLoc(r); resolve(comoResultado(r));
       }, () => resolve(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
     });
   }
+  const temLocalizacao = () => !!lerLoc();
 
   window.GT = { D, routesById, stopsById, consulta, gestao, suporte, clock, minutesNow, dayType, hhmm, meters: px => Math.round(px * D.pxToMeters / 10) * 10, dist, authName, forced, regName,
-    real: true, toXY, toLL, localizar, loadRegion,
+    real: true, toXY, toLL, localizar, temLocalizacao, loadRegion,
     // esquema 45° ao zoom atual (f = unidades por píxel): afastado, mais simplificado e numa grelha mais larga; perto, com mais detalhe
     esquema(r, f) {
       if (!r.xy) return r.pts || [];

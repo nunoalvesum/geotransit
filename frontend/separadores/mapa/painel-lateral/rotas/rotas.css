@@ -285,3 +285,7 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 /* o painel acaba antes da barra de navegação (o painel tem zoom .8, daí o / .8) */
 #mapapp .side{padding-bottom:calc(var(--navh, 84px) / .8)}
 }
+
+.routerow:has(.rowact){display:block!important}
+.routerow .rowact{padding:0 8px 8px;display:block}
+.routerow .rowact .btn{width:100%}

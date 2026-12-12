@@ -25,7 +25,7 @@
     'Toda a região': 'Whole region', 'Escolha uma região na lista ao lado': 'Choose a region from the list on the side', 'Escolha uma região no pentágono ou na lista ao lado →': 'Choose a region on the pentagon or in the list on the side →',
     '© contribuidores do OpenStreetMap': '© OpenStreetMap contributors', 'Dados FICTÍCIOS de demonstração': 'FICTITIOUS demo data',
     '(última versão válida: a API do MAP não respondeu)': '(last valid version: the MAP API did not respond)',
-    'Região': 'Region', 'Destino': 'Destination', 'Como chegar': 'How to get there', 'Perto de mim': 'Near me', 'Veículos': 'Vehicles', 'Atualiza sozinho': 'Updates automatically',
+    'Região': 'Region', 'Destino': 'Destination', 'Como chegar': 'How to get there', 'Para onde ir': 'Where to', 'Perto de mim': 'Near me', 'Veículos': 'Vehicles', 'Atualiza sozinho': 'Updates automatically',
     'Sem transbordos': 'No transfers', 'Clique no mapa para marcar o ponto de partida': 'Click the map to mark the starting point',
     'Está aqui': 'You are here', 'Ponto de partida': 'Starting point',
     // UC01
@@ -154,7 +154,7 @@
     'GeoTransit, início': 'GeoTransit, home', 'Secções': 'Sections', 'Todos os dados desta versão são inventados': 'All data in this version is made up', 'Língua': 'Language',
     'Símbolo do Pentágono Urbano, com uma cidade em cada vértice': 'Urban Pentagon symbol, with a city at each vertex', 'Mapa esquemático da rede': 'Schematic network map',
     'Tipo de mapa': 'Map type', 'Controlos do mapa': 'Map controls', 'Aproximar': 'Zoom in', 'Afastar': 'Zoom out', 'Ver toda a região': 'Fit the whole region',
-    'Centrar na minha localização': 'Centre on my location', 'Modo de pesquisa': 'Search mode', 'Dia': 'Day', 'Passos do assistente': 'Wizard steps',
+    'Centrar na minha localização': 'Centre on my location', 'Aqui perto': 'Nearby', 'Temas próximos de si': 'Themes near you', 'Aqui perto: temas próximos de si': 'Nearby: themes near you', 'Onde estou (centrar o mapa em mim)': 'Where am I (centre the map on me)', 'Modo de pesquisa': 'Search mode', 'Dia': 'Day', 'Passos do assistente': 'Wizard steps',
     'Outra autoridade': 'Other authority', 'Esconder linhas': 'Hide lines', 'Mostrar linhas': 'Show lines', 'Fechar a barra lateral': 'Close the side panel', 'Abrir a barra lateral': 'Open the side panel', 'Regiões': 'Regions', 'próxima partida': 'next departure',
     // Destino com origem: melhor opção, entrada e saída, sugestões e escolher no mapa
     'até à paragem': 'to the stop', 'Apanhar a': 'Take', 'Sair em': 'Get off at', 'até ao destino': 'to the destination', 'próxima às': 'next at', 'sem mais partidas hoje': 'no more departures today',
@@ -163,7 +163,7 @@
     'Monumento': 'Monument', 'Cultura': 'Culture', 'Saúde': 'Health', 'Ensino': 'Education', 'Centro da cidade': 'City centre', 'Parque': 'Park',
   };
   const R = [   // padrões com valores
-    [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + a], [/^Ver outras rotas que passam no destino · (\d+)$/, (m, a) => 'See other routes that stop at the destination · ' + a],
+    [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + a], [/^Ver outras rotas que passam no destino · (\d+)$/, (m, a) => 'See other routes that stop at the destination · ' + a], [/^Ver outras rotas a partir de (.+) · (\d+)$/, (m, a, n) => 'See other routes from ' + a + ' · ' + n],
     [/^a (\d+) m$/, (m, a) => a + ' m away'], [/^(\d+) min · (\d+) m$/, (m, a, b) => a + ' min · ' + b + ' m'],
     [/^(\d+) m a pé$/, (m, a) => a + ' m on foot'], [/^(\d+,?\d*) km a pé$/, (m, a) => a + ' km on foot'], [/^\(chega às (.+)\)$/, (m, a) => `(arrives at ${a})`],
     [/^a (.+) da origem$/, (m, a) => a + ' from the origin'], [/^sair em (.+)$/, (m, a) => 'get off at ' + a],

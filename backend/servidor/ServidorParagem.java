@@ -123,8 +123,15 @@ class ServidorParagem extends ServidorBase {
     }
     static final double RODEIO_A_PE = 1.3;   // a pé não se vai em linha reta: a distância real pelas ruas é, em média, ~30 % maior do que a reta
     // UC03: a partir da posição, a paragem onde entrar numa rota direta para o destino (entrada antes do destino, no sentido da viagem)
+    // caminho a pe, pelas ruas, entre dois pontos (UC03): para as outras opcoes da lista, que so trazem a estimativa em linha reta (o da melhor opcao vem no perto)
+    static Map<String, Object> caminho(Map<String, String> p) {
+        double la1 = Double.parseDouble(p.get("la1")), ln1 = Double.parseDouble(p.get("ln1")), la2 = Double.parseDouble(p.get("la2")), ln2 = Double.parseDouble(p.get("ln2"));
+        Map<String, Object> r = andarReal(la1, ln1, la2, ln2);
+        if (r == null) return obj("none", true);
+        return obj("geo", r.get("geo"), "secs", Math.round((Double) r.get("s")), "meters", Math.round((Double) r.get("m") / 10) * 10);
+    }
     static Map<String, Object> perto(Map<String, String> p) {
-        Catalogo c = cat; Map<String, Object> lugar = ServidorConsulta.lugar(c, p.get("q"), p.get("regiao"));
+        Catalogo c = cat; Map<String, Object> lugar = ServidorConsulta.noPonto(ServidorConsulta.lugar(c, p.get("q"), p.get("regiao")), p);
         if (lugar == null) return obj("notFound", true);
         double lat = Double.parseDouble(p.get("lat")), lng = Double.parseDouble(p.get("lng"));
         double[] g = ServidorConsulta.geo(lugar); LocalDateTime t = agora(p); LocalDate d = t.toLocalDate(); int s = seg(t);

@@ -71,7 +71,7 @@
 <!-- /@@ -->
 
 <!-- @@ mapa/tabs-1 -->
-<div class="seg tabs3" role="tablist" aria-label="Modo de pesquisa">${t.map(([k, l]) => `<button role="tab" data-mode="${k}" aria-selected="${S.mode === k}">${l}</button>`).join('')}</div>
+<div class="seg tabs3" role="tablist" aria-label="Modo de pesquisa">${t.map(([k, l]) => `<button role="tab" data-mode="${k}" aria-selected="${S.mode === k || (k === 'perto' && S.mode === 'destino')}">${l}</button>`).join('')}</div>
 <!-- /@@ -->
 
 <!-- @@ mapa/regionChips-1 -->

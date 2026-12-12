@@ -42,7 +42,8 @@ function sideVehicles() {
 function veiculosAtuais() { return S.vehOn ? S.vehicles : (S.stop && S.stopData && S.stopData.buses) || []; }
 // com uma paragem aberta, clicar num autocarro leva o mapa até ele (e à paragem, para se ver a distância entre os dois)
 function irAoVeiculo(id) {
-  if (S.vehOn || !S.stop) return;
+  if (S.vehOn) { const v = (S.vehicles || []).find(x => x.id === id); if (v) GTMap.focusPonto(v, 16.5); return; }   // camada «Veículos»: aproxima ao autocarro escolhido
+  if (!S.stop) return;
   const b = ((S.stopData && S.stopData.buses) || []).find(x => x.id === id); if (!b) return;
   const s = stopsById[S.stop];
   GTMap.focusPontos(s ? [{ xy: [s.x, s.y], geo: s.geo }, b] : [b]);

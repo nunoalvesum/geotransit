@@ -255,8 +255,8 @@
       document.addEventListener('keydown', tecla, true); document.body.appendChild(ov); ov.querySelector('[data-s]').focus();
     });
   }
-  async function localizar() {
-    if (!(await pedirAutorizacao())) return null;
+  async function localizar(opcoes) {   // opcoes.jaAutorizou: o utilizador já disse que sim no painel («Como chegar»), por isso não se mostra a pergunta outra vez
+    if (!(opcoes && opcoes.jaAutorizou) && !(await pedirAutorizacao())) return null;
     return new Promise(resolve => {
       if (!navigator.geolocation) return resolve(null);
       navigator.geolocation.getCurrentPosition(p => {
@@ -264,7 +264,7 @@
         let best = null, bd = Infinity;   // a região com dados mais perto
         for (const g of D.regions.filter(g => g.hasData)) { const d = Math.hypot(ll[0] - g.cityCenter[0], (ll[1] - g.cityCenter[1]) * 0.75); if (d < bd) { bd = d; best = g; } }
         resolve({ xy: toXY(ll[0], ll[1]), region: best && best.id, longe: bd > 0.25 });   // ~25 km
-      }, () => resolve(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+      }, () => resolve(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
     });
   }
 

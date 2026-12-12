@@ -25,7 +25,7 @@
     'Toda a região': 'Whole region', 'Escolha uma região na lista ao lado': 'Choose a region from the list on the side', 'Escolha uma região no pentágono ou na lista ao lado →': 'Choose a region on the pentagon or in the list on the side →',
     '© contribuidores do OpenStreetMap': '© OpenStreetMap contributors', 'Dados FICTÍCIOS de demonstração': 'FICTITIOUS demo data',
     '(última versão válida: a API do MAP não respondeu)': '(last valid version: the MAP API did not respond)',
-    'Região': 'Region', 'Destino': 'Destination', 'Perto de mim': 'Near me', 'Veículos': 'Vehicles', 'Atualiza sozinho': 'Updates automatically',
+    'Região': 'Region', 'Destino': 'Destination', 'Como chegar': 'How to get there', 'Perto de mim': 'Near me', 'Veículos': 'Vehicles', 'Atualiza sozinho': 'Updates automatically',
     'Sem transbordos': 'No transfers', 'Clique no mapa para marcar o ponto de partida': 'Click the map to mark the starting point',
     'Está aqui': 'You are here', 'Ponto de partida': 'Starting point',
     // UC01

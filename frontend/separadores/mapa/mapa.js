@@ -94,7 +94,7 @@ function rotasDoDestino() {
   return [...new Set(ids)];
 }
 function filteredRouteIds() {        // "rotas filtradas" (UC02)
-  if (S.mode === 'destino' && S.dest.res && S.dest.res.routes.length) return rotasDoDestino() || S.dest.res.routes.map(r => r.id);   // com origem: só a linha da viagem e as outras rotas da lista
+  if (S.mode === 'destino' && S.dest.res && S.dest.res.routes.length) { const ld = S.dest.origem ? linhaDoDestino() : null; return ld ? [ld] : S.dest.res.routes.map(r => r.id); }   // com origem: só a linha da viagem (a escolhida ou a melhor opção), não as outras opções   // com origem: só a linha da viagem e as outras rotas da lista
   if (S.mode === 'perto' && S.perto.res && S.perto.res.route) return [S.perto.res.route.id];
   if (S.mode === 'regiao' && S.selRoute) return [S.selRoute];   // com uma linha selecionada, só os veículos dessa linha
   return mapRoutes();
@@ -203,7 +203,7 @@ function cortina(side, h0, focar) {
   clearTimeout(cortina.t); cortina.t = setTimeout(fim, 470);
 }
 function tabs() {
-  const t = [['regiao', 'Região'], ['destino', 'Destino'], ['perto', 'Perto de mim']];
+  const t = [['regiao', 'Região'], ['perto', 'Como chegar']];   // «Perto de mim» pergunta no painel se dá a localização: sim -> a origem fica marcada; não -> passa à interface do Destino, onde se escolhe a origem (loc-no)
   return modelo('mapa/tabs-1', { t });
 }
 function regionChips() {
@@ -236,12 +236,14 @@ function renderSide() {
 // Eventos do painel lateral: UC01 {0a.1.1.i}, {0a.1.4.i} (temas) · UC02 {0a.2.1.i} · UC03 {0a.3.1.i}.
 function bindSide() {
   const side = $('#side');
-  document.querySelectorAll('#side [data-mode], #mtabs [data-mode]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#side [data-mode], #mtabs [data-mode]').forEach(b => b.onclick = async () => {
     if (S.mode === b.dataset.mode && !S.stop && !S.vehOn) return;   // já está selecionado: não faz nada
+    if (b.dataset.mode === 'perto') S.dest.viaLoc = false;
     S.mode = b.dataset.mode; S.stop = null; S.veh = null; S.vehOn = false; if (S.region) S.perto.region = S.region;
     if (S.mode !== 'regiao') { $('#stage').classList.remove('pentagon'); }
     else if (!S.region) { S.view = 'pentagon'; $('#pent').style.transform = ''; }
     renderMapPage(); GTMap.fit();
+    if (S.mode === 'perto' && S.perto.phase === 'ask' && S.locOk) act['loc-yes']();   // já disse «Sim» nesta visita: não volta a perguntar (ao atualizar a página, pergunta outra vez)
   });
   document.querySelectorAll('#side [data-region], #mchips [data-region]').forEach(b => b.onclick = () => chooseRegion(b.dataset.region));
   side.querySelectorAll('[data-theme]').forEach(c => c.onchange = () => {   // os símbolos do tema entram a crescer e saem a encolher
@@ -303,16 +305,28 @@ function bindSide() {
   side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); });
   side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(S.veh); });
   const act = {
-    'veh-on': async () => { S.vehOn = true; S.veh = null; S.stop = null; await tickVehicles(); renderMapPage(); },   // UC02 passo 1
-    'veh-off': () => { S.vehOn = false; S.veh = null; renderMapPage(); },
-    'veh-unsel': () => { S.veh = null; renderSide(); GTMap.vehicles(veiculosAtuais(), null); },
+    'veh-on': async () => {   // UC02 passo 1
+      GTMap.guardarVista('veh'); S.vehOn = true; S.veh = null; S.stop = null; S.vehDireto = false; await tickVehicles();   // guarda a vista para «Todos os veículos» voltar aonde estava
+      const vs = S.vehicles || [];
+      if (S.mode !== 'regiao' && vs.length === 1) { S.veh = vs[0].id; S.vehDireto = true; }     // Destino e Perto de mim: com um só autocarro, fica escolhido e o botão é «Voltar»
+      renderMapPage();
+      if (S.mode !== 'regiao' && vs.length) setTimeout(() => { GTMap.vehicles(vs, S.veh); if (vs.length === 1) GTMap.focusPonto(vs[0], 16.5); else GTMap.focusPontos(vs); }, 80);   // o mapa leva ao autocarro (ou aos autocarros da linha)
+    },
+    'veh-off': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); },
+    'veh-voltar': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); GTMap.voltarVista('veh'); },   // de «Ver o autocarro»: volta logo ao painel e à vista de antes
+    'veh-unsel': () => { S.veh = null; renderSide(); GTMap.vehicles(veiculosAtuais(), null); if (S.vehOn) GTMap.voltarVista('veh'); },   // volta à vista de antes de escolher o autocarro
     'stop-back': () => { S.stop = null; renderMapPage(); },
     'loc-yes': async () => {
       if (GT.real) {                      // UC03 passo 3 com a localização verdadeira (A1: recusada ou fora da zona -> marcar no mapa)
-        const p = await GT.localizar();
+        const p = await GT.localizar({ jaAutorizou: true });   // já respondeu «Sim» no painel: sem segundo popup
         if (!p) return act['loc-no']();   // localização recusada (ou indisponível): vai para o Destino
-        if (p.longe) { S.perto.phase = 'marking'; toast('A sua posição fica fora do Pentágono Urbano: marque no mapa de onde parte.'); renderMapPage(); GTMap.fit(); return; }
-        Object.assign(S.perto, { region: p.region, me: p.xy, meLabel: 'Está aqui', phase: 'ready' }); await GT.loadRegion(p.region); renderMapPage(); GTMap.fit(); return;
+        S.locOk = true;                   // autorizou: nas próximas vezes não pergunta outra vez
+        // «Perto de mim» com localização: abre a interface do Destino já com a origem «A minha localização»
+        S.mode = 'destino'; S.stop = null; S.veh = null; S.vehOn = false; $('#stage').classList.remove('pentagon');
+        if (p.longe) { S.dest.marcar = true; toast('A sua posição fica fora do Pentágono Urbano: marque no mapa de onde parte.'); renderMapPage(); GTMap.fit(); return; }
+        S.dest.cidade = p.region;   // a origem monta-se logo (sem esperar pela morada nem pelos dados da região, que a pesquisa carrega quando precisa)
+        S.dest.origem = { name: 'A minha localização', geo: GT.toLL(p.xy[0], p.xy[1]), xy: p.xy, region: p.region }; S.dest.oq = ''; S.dest.marcar = false; S.dest.melhor = null; S.dest.viaLoc = true;   // autorizou: não aparece «selecionar a origem no mapa»
+        renderMapPage(); GTMap.focusPonto(S.dest.origem, 16); return;
       } const c = stopsById[RG(S.perto.region).centerStop]; S.perto.me = [Math.round(c.x - 15), Math.round(c.y - 30)]; S.perto.meLabel = 'Está aqui'; S.perto.phase = 'ready'; renderMapPage(); GTMap.fit(); },   // UC03 passo 3
     'routes-toggle': () => { S.routesOpen = S.routesOpen === false; renderSide(); },
     'themes-toggle': () => { S.themesOpen = !S.themesOpen; renderSide(); },
@@ -322,14 +336,14 @@ function bindSide() {
     'dest-outras-toggle': () => { S.dest.outrasAbertas = !S.dest.outrasAbertas; if (S.dest.outrasAbertas) S.dest.melhorFechada = true; cortinasDestino(); },
     'dest-mapa': () => { S.dest.marcarDest = !S.dest.marcarDest; S.dest.marcar = false; if (S.dest.marcarDest) toast('Clique no mapa no sítio para onde quer ir.'); renderMapPage(); },
     'orig-mapa': () => { S.dest.marcar = !S.dest.marcar; if (S.dest.marcar) S.dest.marcarDest = false; if (S.dest.marcar) toast('Clique no mapa no sítio de onde parte.'); renderMapPage(); },
-    'orig-limpar': () => { S.dest.origem = null; S.dest.oq = ''; S.dest.melhor = null; S.dest.marcar = false; if (S.dest.q && S.dest.res) procurarDestino('', S.dest.q); else renderMapPage(); },
+    'orig-limpar': () => { S.dest.viaLoc = false; S.dest.origem = null; S.dest.oq = ''; S.dest.melhor = null; S.dest.marcar = false; if (S.dest.q && S.dest.res) procurarDestino('', S.dest.q); else renderMapPage(); },
     'orig-gps': async () => {
       const p = await GT.localizar();
       if (!p) { toast('Sem localização: escreva a origem ou clique no mapa.'); S.dest.marcar = true; renderMapPage(); return; }
       const geo = GT.toLL(p.xy[0], p.xy[1]); S.dest.origem = Object.assign(await consulta.morada(geo), { name: 'A minha localização' }); S.dest.marcar = false;
-      if (S.dest.q) procurarDestino(S.dest.origem.name, S.dest.q); else renderMapPage();
+      if (S.dest.q) procurarDestino(S.dest.origem.name, S.dest.q); else { renderMapPage(); if (S.dest.origem.xy) GTMap.focusPonto(S.dest.origem, 16); }
     },
-    'loc-no': () => { S.perto = { phase: 'ask', me: null, q: '', res: null, region: S.perto.region }; S.mode = 'destino'; S.stop = null; toast('Sem localização: escolha aqui para onde quer ir.'); renderMapPage(); },   // localização recusada: passa para o separador Destino
+    'loc-no': () => { S.dest.viaLoc = false; S.perto = { phase: 'ask', me: null, q: '', res: null, region: S.perto.region }; S.mode = 'destino'; S.stop = null; toast('Sem localização: escolha aqui para onde quer ir.'); renderMapPage(); },   // localização recusada: passa para o separador Destino
     'only-filter': () => { S.mode = 'regiao'; S.perto = { phase: 'ask', me: null, q: '', res: null, region: S.perto.region }; renderMapPage(); },
   };
   side.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act[b.dataset.act]());
@@ -422,7 +436,7 @@ function limparDestino() { S.selRoute = null; S.dest.melhor = null; S.dest.res =
 async function escolherOrigemNoMapa(xy) {
   const geo = GT.toLL(xy[0], xy[1]); S.dest.marcar = false; S.dest.origem = { name: 'A obter a morada…', geo, xy }; renderMapPage();
   S.dest.origem = await consulta.morada(geo);
-  if (S.dest.q) procurarDestino(S.dest.origem.name, S.dest.q); else renderMapPage();
+  if (S.dest.q) procurarDestino(S.dest.origem.name, S.dest.q); else { renderMapPage(); if (S.dest.origem.xy) GTMap.focusPonto(S.dest.origem, 16); }
 }
 // sugestões de locais de referência ao escrever (Destino: origem e destino; Perto de mim: o destino); a cidade escolhida aparece primeiro
 function autocompletarLocais(inp, cidade) {
@@ -460,7 +474,7 @@ async function procurarDestino(oTxt, qTxt) {
     S.dest.oq = oTxt; const o = await consulta.lugar(oTxt, destCidade());
     if (!o) { toast('Não encontrámos essa origem: escreva outra ou clique no mapa.'); S.dest.origem = null; } else S.dest.origem = o;
   }
-  if (!qTxt) { renderMapPage(); return; }
+  if (!qTxt) { renderMapPage(); if (S.dest.origem && S.dest.origem.xy) GTMap.focusPonto(S.dest.origem, 16); return; }   // só com origem: aproxima à origem
   if (!S.dest.res) GTMap.guardarVista();
   S.selRoute = null; S.stop = null; S.dest.q = qTxt; S.dest.marcar = false; S.dest.marcarDest = false;
   const og = S.dest.origem, reg = og && og.region ? og.region : destCidade();

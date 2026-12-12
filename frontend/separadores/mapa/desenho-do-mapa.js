@@ -79,18 +79,18 @@
     })();
   }
   // guardar a vista antes de procurar um destino, e voltar a ela (com animação) quando se fecha o destino
-  let vistaGuardada = null;
-  function guardarVista() { vistaGuardada = mode === 'esquema' ? { mode, vb: { ...vb } } : lmap ? { mode, c: lmap.getCenter(), z: lmap.getZoom() } : null; }
-  function voltarVista() {
-    const v = vistaGuardada; vistaGuardada = null;
+  const vistasGuardadas = {};   // vista(s) guardada(s): '' é a do Destino; 'veh' é a de antes de escolher um autocarro (fica guardada até voltar a ser guardada)
+  function guardarVista(k) { vistasGuardadas[k || ''] = mode === 'esquema' ? { mode, vb: { ...vb } } : lmap ? { mode, c: lmap.getCenter(), z: lmap.getZoom() } : null; }
+  function voltarVista(k) {
+    k = k || ''; const v = vistasGuardadas[k]; if (k === '') vistasGuardadas[k] = null;
     if (!v || v.mode !== mode) return window.GTMap.fit();
-    if (mode === 'esquema') animarVB(v.vb); else lmap.flyTo(v.c, v.z, { duration: 1.1, easeLinearity: 0.2 });
+    if (mode === 'esquema') animarVB(v.vb); else lmap.setView(v.c, v.z, { animate: true, duration: 0.8, easeLinearity: 0.2 });   // sem o voo que afastava muito
   }
   // voar até um ponto (ex.: o destino encontrado)
   function focusPonto(pl, zoom) {   // pl: lugar com xy (e geo, nos dados reais)
     const xy = pl.xy;
     if (mode === 'esquema') { const w = real() ? 220 : 500, h = w * 0.76; animarVB({ x: xy[0] - w / 2, y: xy[1] - h / 2, w, h }); }
-    else if (lmap) lmap.flyTo(pl.geo || xyToLL(xy[0], xy[1]), zoom || 15.5, { duration: 1.2, easeLinearity: 0.2 });
+    else if (lmap) lmap.setView(pl.geo || xyToLL(xy[0], xy[1]), zoom || 15.5, { animate: true, duration: 0.8, easeLinearity: 0.2 });   // desliza e aproxima, sem afastar primeiro (o flyTo afastava muito)
   }
   // voar até mostrar vários lugares (ex.: origem e destino)
   function focusPontos(pls) {
@@ -105,7 +105,7 @@
       const pad = mob ? { paddingTopLeft: [16, 140], paddingBottomRight: [16, 70] } : { paddingTopLeft: [80, 150], paddingBottomRight: [90, 90] }, b = L.latLngBounds(pls.map(p => p.geo || xyToLL(p.xy[0], p.xy[1]))), z = Math.min(16, lmap.getBoundsZoom(b, false, L.point(pad.paddingTopLeft).add(pad.paddingBottomRight)));
       const perto = Math.abs(z - lmap.getZoom()) < 1.5 && lmap.latLngToContainerPoint(b.getCenter()).distanceTo(lmap.getSize().divideBy(2)) < lmap.getSize().x * 0.5;   // mudança pequena: desliza, sem afastar e voltar a aproximar (parecia que o mapa tremia)
       if (perto) lmap.fitBounds(b, Object.assign({}, pad, { maxZoom: 16, animate: true, duration: 0.6 }));
-      else lmap.flyToBounds(b, Object.assign({}, pad, { duration: 1.2, easeLinearity: 0.2, maxZoom: 16 }));
+      else lmap.fitBounds(b, Object.assign({}, pad, { maxZoom: 16, animate: true, duration: 0.8, easeLinearity: 0.2 }));   // sem o voo que afastava muito
     }
   }
   // ao escolher uma linha: o mapa voa até ela e mostra-a toda (geográfico: flyToBounds; esquema: viewBox animado)

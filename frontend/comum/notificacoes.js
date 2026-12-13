@@ -50,9 +50,14 @@ const GTPush = (() => {
   }
 
   // chamada DIRETAMENTE no clique, com a chave já obtida antes (requestPermission tem de ser o primeiro await)
+  // «Desligar avisos» fica guardado neste aparelho: a autorização do sistema continua dada (o site não a pode retirar),
+  // por isso sem esta marca a app voltava a inscrever-se sozinha ao abrir. Ativar (ou «Avisar-me deste autocarro») tira a marca.
+  const DESLIGADO = 'gt-push-desligado';
+  const desligadoPeloUtilizador = () => localStorage.getItem(DESLIGADO) === '1';
   async function ativar(chave) {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') return 'denied';
+    localStorage.removeItem(DESLIGADO);
     if (!chave) return 'no-key';
     const reg = await registo();
     if (!reg) return 'no-sw';
@@ -64,6 +69,8 @@ const GTPush = (() => {
     fetch('/api/push/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON() }) }).catch(() => {});
   }
   async function desativar() {
+    localStorage.setItem(DESLIGADO, '1'); localStorage.removeItem(SEG);   // fica desligado até o utilizador voltar a ativar; os autocarros seguidos acabam
+    sessionStorage.removeItem('gt-convite');
     const reg = await registo(); const sub = reg && await reg.pushManager.getSubscription();
     if (!sub) return;
     await fetch('/api/push/subscricoes', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
@@ -97,9 +104,9 @@ const GTPush = (() => {
     if (!r || r.status >= 502) return { ok: false, erro: 'O servidor está a arrancar. Tente daqui a um minuto.' };
     return { ok: false, erro: j.erro || 'O aviso não saiu. Tente outra vez.' };
   }
-  // ao abrir: se já há permissão, volta a enviar a subscrição sem perguntar
+  // ao abrir: se já há permissão (e o utilizador não desligou os avisos), volta a enviar a subscrição sem perguntar
   async function sincronizar() {
-    if (!suportado() || Notification.permission !== 'granted') return;
+    if (!suportado() || Notification.permission !== 'granted' || desligadoPeloUtilizador()) return;
     const i = await obterInfo(); if (!i.publicKey) return;
     const reg = await registo(); if (!reg) return;
     try { await enviar(await subscrever(reg, i.publicKey)); } catch {}
@@ -110,7 +117,7 @@ const GTPush = (() => {
     if (!e.suportado) return e;
     const i = await obterInfo(); e.servidor = !!i.publicKey; e.chave = i.publicKey || null;
     const reg = await registo(); const sub = reg && await reg.pushManager.getSubscription();
-    e.subscrito = !!sub && e.permissao === 'granted'; subAtual = sub || null;
+    e.subscrito = !!sub && e.permissao === 'granted' && !desligadoPeloUtilizador(); subAtual = sub || null;
     return e;
   }
   // para a gestão: o servidor não avisa o aparelho que fez a ação
@@ -140,7 +147,7 @@ const GTPush = (() => {
       let sub = await subscrever(reg, k), r = await pedir(sub);
       if (r && r.status === 410) { try { await sub.unsubscribe(); } catch {} localStorage.removeItem('gt-push-chave'); sub = await subscrever(reg, k); r = await pedir(sub); }
       const j = r ? await r.json().catch(() => ({})) : {};
-      if (r && r.ok) { marcar(paragem, veiculo, rota, true); return { ok: true, texto: j.aCaminho === false ? 'Ainda não vem nenhum a caminho: avisamos quando o próximo vier, se atrasar, quando estiver a chegar e quando chegar. O primeiro aviso já foi enviado.' : 'Vai receber avisos deste autocarro: atraso, adiantado, a chegar e quando chegar. O primeiro aviso já foi enviado.' }; }
+      if (r && r.ok) { marcar(paragem, veiculo, rota, true); localStorage.removeItem(DESLIGADO); return { ok: true, texto: j.aCaminho === false ? 'Ainda não vem nenhum a caminho: avisamos quando o próximo vier, se atrasar, quando estiver a chegar e quando chegar. O primeiro aviso já foi enviado.' : 'Vai receber avisos deste autocarro: atraso, adiantado, a chegar e quando chegar. O primeiro aviso já foi enviado.' }; }
       if (!r || r.status >= 502) return { ok: false, texto: 'O servidor está a arrancar. Tente daqui a um minuto.' };
       return { ok: false, texto: j.erro || 'Não foi possível ligar os avisos. Tente outra vez.' };
     } catch { return { ok: false, texto: 'Não foi possível ligar os avisos neste aparelho.' }; }
@@ -157,7 +164,8 @@ const GTPush = (() => {
   function convite() {
     if (sessionStorage.getItem('gt-convite') || !('Notification' in window)) return;
     const iosSemApp = ehIOS() && !instalada();
-    if (!iosSemApp && (!suportado() || Notification.permission !== 'default')) return;
+    // pergunta se ainda não respondeu ao sistema, ou se deu autorização mas desligou os avisos na app
+    if (!iosSemApp && (!suportado() || !(Notification.permission === 'default' || (Notification.permission === 'granted' && desligadoPeloUtilizador())))) return;
     const el = document.createElement('div'); el.className = 'gt-convite'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gt-convite-t');
     el.innerHTML = iosSemApp
       ? '<div class="caixa"><b id="gt-convite-t">Avisos do seu autocarro</b><p>No iPhone, os avisos só funcionam com a app no ecrã principal: no Safari toque em Partilhar → «Adicionar ao ecrã principal» e abra o GeoTransit pelo ícone.</p><div class="acoes"><button type="button" class="btn" data-c="nao">Percebi</button></div></div>'

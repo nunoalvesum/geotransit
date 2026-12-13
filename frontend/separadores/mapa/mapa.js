@@ -157,7 +157,7 @@ function renderMapPage() {
       if (!S.selRoute && !noDestino) GTMap.guardarVista('linha');   // guarda a vista de antes de escolher a linha (ex.: a da sua posição) para voltar a ela ao tirar a escolha
       S.stop = null; S.semParLinha = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage(); if (S.selRoute) GTMap.focusRoute(S.selRoute); else if (noDestino) GTMap.focusPonto(S.dest.res.place); else GTMap.voltarVista('linha');
       const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, onVehicle: id => { S.veh = id; renderMapPage(); irAoVeiculo(id); } };
+    }, onVehicle: id => { S.veh = id; renderMapPage(); setTimeout(() => S.veh === id && irAoVeiculo(id), 520); } };   // depois de o painel acabar de mudar de altura (cortina), senão o ajuste do mapa cancela o voo
   if (S.selRoute) o.highlight = [S.selRoute];
   if (S.mode === 'regiao' && S.minhaPos) { o.markers.me = S.minhaPos.xy; o.markers.meLabel = 'Está aqui'; }   // ◎: onde estou
   if (S.mode === 'regiao' && S.selRoute) {   // linha escolhida: os temas mostram só o que é dessa linha (também com uma paragem aberta)
@@ -335,7 +335,7 @@ function bindSide() {
   });
   side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { if (!S.selRoute && S.mode !== 'destino') GTMap.guardarVista('linha'); S.semParLinha = null; S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); if (S.selRoute) caminhoDaOpcao(S.selRoute); if (S.mode === 'destino') { if (S.dest.origem) GTMap.focusPontos(pontosDoPercurso()); return; } if (S.selRoute) GTMap.focusRoute(S.selRoute); else GTMap.voltarVista('linha'); });   // ao tirar a linha volta à vista de antes de a escolher   // no destino o zoom enquadra origem, destino, entrada e saída da linha   // a linha escolhida aparece toda, com uma animação
   side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); });
-  side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderMapPage(); irAoVeiculo(S.veh); });
+  side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { const id = b.dataset.veh; S.veh = id; renderMapPage(); setTimeout(() => S.veh === id && irAoVeiculo(id), 520); });
   const act = {
     'veh-on': async () => {   // UC02 passo 1
       GTMap.guardarVista('veh'); S.vehOn = true; S.veh = null; S.stop = null; S.vehDireto = false; await tickVehicles();   // guarda a vista para «Todos os veículos» voltar aonde estava

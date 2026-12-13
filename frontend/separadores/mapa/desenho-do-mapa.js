@@ -356,7 +356,7 @@
     lmap.on('zoomend', () => {           // os carris e a espessura são em píxeis: refazem-se a cada zoom
       desenharEstacionamento();           // primeiro o estacionamento, para um erro nas linhas não o deixar por refazer
       const st = estilo(lmap.getZoom());
-      for (const [pl, r, c, sel] of linhasGeo) { pl.setLatLngs(deslocar(r, c)); pl.setStyle({ weight: sel ? st.w + 1.5 : st.w }); }
+      for (const [pl, r, c, sel, extra] of linhasGeo) { pl.setLatLngs(deslocar(r, c)); pl.setStyle({ weight: st.w + (extra != null ? extra : sel ? 1.5 : 0) }); }
     });
   }
   // Estacionamento: ao afastar, os lugares próximos juntam-se em bolhas com o nº de lugares (célula de 56 px);
@@ -430,9 +430,11 @@
       for (const r of rs) {
         const dim = hi && !hi.has(r.id), sel = !!(hi && hi.has(r.id));
         const ir = e => { L.DomEvent.stopPropagation(e); o.onRoute && o.onRoute(r.id); };   // clicar numa linha = escolhê-la na lista
-        const pl = L.polyline(deslocar(r, c[r.id]), { color: r.color, weight: sel ? st.w + 1.5 : st.w, opacity: dim ? .18 : 1, className: 'gt-route gt-a-' + r.authority, lineJoin: 'round' })
+        const doVeic = sel && o.selectedVehicle && (o.vehicles || []).some(v => v.id === o.selectedVehicle && v.route === r.id);   // percurso do autocarro escolhido: bem grosso, com contorno branco
+        if (doVeic) linhasGeo.push([L.polyline(deslocar(r, c[r.id]), { color: '#fffefb', weight: st.w + 7, opacity: .95, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(lyr), r, c[r.id], false, 7]);
+        const pl = L.polyline(deslocar(r, c[r.id]), { color: r.color, weight: doVeic ? st.w + 3.5 : sel ? st.w + 1.5 : st.w, opacity: dim ? (o.selectedVehicle ? .12 : .18) : 1, className: 'gt-route gt-a-' + r.authority, lineJoin: 'round', lineCap: 'round' })
           .bindTooltip(`${r.short} · ${r.name}`, { sticky: true, className: 'gt-tip-lenta' }).on('click', ir).addTo(lyr);
-        linhasGeo.push([pl, r, c[r.id], sel]);
+        linhasGeo.push([pl, r, c[r.id], sel, doVeic ? 3.5 : sel ? 1.5 : 0]);
       }
     } else for (const r of rs) {
       const dim = hi && !hi.has(r.id);

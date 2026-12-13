@@ -117,6 +117,7 @@ public class ServidorGeoTransit extends ServidorBase {
                 case "/api/push/evento" -> metodo.equals("POST") ? ServidorPush.pushEvento(b, ex) : null;
                 case "/api/push/verificar" -> ServidorPush.verificarValidade();
                 case "/api/push/seguir" -> metodo.equals("DELETE") ? ServidorAvisoAutocarro.deixar(b) : metodo.equals("POST") ? ServidorAvisoAutocarro.seguir(b, ex) : null;
+                case "/api/push/paragens-do-autocarro" -> ServidorAvisoAutocarro.paragensDoAutocarro(p);
                 case "/api/push/demo" -> metodo.equals("POST") ? ServidorAvisoAutocarro.demo(b) : null;
                 case "/api/push/seguindo" -> metodo.equals("POST") ? ServidorAvisoAutocarro.seguindo(b) : null;
                 default -> null;

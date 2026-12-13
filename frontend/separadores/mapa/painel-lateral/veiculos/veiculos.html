@@ -19,7 +19,7 @@
 
 <!-- @@ veiculos/seguir-paragem -->
 <div class="sec" style="padding-bottom:0"><label class="lbl" for="segpar">Avisar-me quando chegar à paragem</label>
-      <select id="segpar" data-seg-paragem>${frente.map(id => `<option value="${esc(id)}" ${id === p ? 'selected' : ''}>${esc(stopsById[id].name)}</option>`).join('')}</select></div>
+      <select id="segpar" data-seg-paragem>${frente.map(x => `<option value="${esc(x.id)}" ${x.id === p ? 'selected' : ''}>${esc(x.name)} · ~${x.etaMin} min</option>`).join('')}</select></div>
 <!-- /@@ -->
 
 <!-- @@ veiculos/seguir-linhas -->

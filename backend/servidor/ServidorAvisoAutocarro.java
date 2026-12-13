@@ -95,6 +95,33 @@ class ServidorAvisoAutocarro extends ServidorBase {
         return obj("ok", true, "codigo", codigo, "linha", g.linha, "paragem", g.nomeParagem, "aCaminho", bus != null, "delay", bus == null ? null : bus.get("delay"), "etaMin", bus == null ? null : bus.get("etaMin"));
     }
 
+    // GET /api/push/paragens-do-autocarro?id=X: as paragens por onde este autocarro ainda vai passar nos proximos 30 min
+    // (as que o «Avisar-me deste autocarro» aceita); a ficha do autocarro no mapa escolhe uma delas
+    static Map<String, Object> paragensDoAutocarro(Map<String, String> p) {
+        Catalogo c = cat; String id = p.getOrDefault("id", ""); Viagem v = null; int atraso = 0;
+        if (id.startsWith("v")) { try { v = c.viagens.get(Long.parseLong(id.substring(1))); } catch (NumberFormatException e) {} }
+        else if (id.startsWith("o") && id.indexOf(':') > 1) {
+            String aut = id.substring(1, id.indexOf(':')), veh = id.substring(id.indexOf(':') + 1);
+            try (java.sql.Connection db = ligar()) {
+                for (String[] l : q(db, "SELECT vp.rota_id_externo, vp.viagem_id_externo, vp.atraso_s FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id JOIN autoridade a ON a.id = f.autoridade_id WHERE a.codigo = ? AND vp.veiculo_id = ? LIMIT 1", aut, veh)) {
+                    Rota r = null; for (Rota x : c.rotas.values()) if (x.aut.equals(aut) && x.ext.equals(l[0])) { r = x; break; }
+                    if (r != null) for (Viagem x : c.viagens.values()) if (x.rota == r.id && x.ext.equals(l[1])) { v = x; break; }
+                    atraso = l[2] == null ? 0 : Integer.parseInt(l[2]);
+                }
+            } catch (Exception e) { System.out.println("paragens do autocarro: " + e.getMessage()); }
+        }
+        List<Object> out = new ArrayList<>();
+        if (v != null) {
+            int s = LocalTime.now(FUSO).toSecondOfDay(); Set<String> vistas = new HashSet<>();
+            for (int i = 0; i < v.paragens.length; i++) {
+                int eta = v.chegada[i] + atraso - s; if (eta < 60 || eta > ServidorVeiculos.LISTA_MAX_S) continue;
+                Paragem pg = c.paragens.get(c.paragemDb.get(v.paragens[i])); if (pg == null || !vistas.add(pg.id)) continue;
+                out.add(obj("id", pg.id, "name", pg.nome, "etaMin", (int) Math.ceil(eta / 60.0)));
+            }
+        }
+        return obj("stops", out);
+    }
+
     // POST /api/push/demo {subscription}: logo a seguir a ativar os avisos, um aviso de EXEMPLO de autocarro 10 s depois
     // (mostra como sao os avisos sem ter de esperar por um autocarro; sai do servidor, por isso chega mesmo com a app fechada).
     // Usa um autocarro simulado que esteja agora a caminho de uma paragem, com o atraso e o tempo verdadeiros; sem nenhum, um texto fixo.

@@ -113,7 +113,7 @@ class ServidorAvisoAutocarro extends ServidorBase {
         List<Object> out = new ArrayList<>();
         if (v != null) {
             int s = LocalTime.now(FUSO).toSecondOfDay(); Set<String> vistas = new HashSet<>();
-            for (int i = 0; i < v.paragens.length; i++) {
+            for (int i = 0; i < v.paragens.length - 1; i++) {   // sem o terminal: a lista de proximos autocarros nao o conta (o autocarro acaba la)
                 int eta = v.chegada[i] + atraso - s; if (eta < 60 || eta > ServidorVeiculos.LISTA_MAX_S) continue;
                 Paragem pg = c.paragens.get(c.paragemDb.get(v.paragens[i])); if (pg == null || !vistas.add(pg.id)) continue;
                 out.add(obj("id", pg.id, "name", pg.nome, "etaMin", (int) Math.ceil(eta / 60.0)));

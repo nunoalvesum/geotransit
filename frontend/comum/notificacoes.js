@@ -112,6 +112,39 @@ const GTPush = (() => {
   // para a gestão: o servidor não avisa o aparelho que fez a ação
   const endpoint = () => subAtual ? subAtual.endpoint : '';
 
+  // ---- «Avisar-me deste autocarro» (UC02): avisos de atraso, adiantado, a chegar e chegou, para um autocarro a caminho de uma paragem
+  // A chave do servidor tem de estar pronta ANTES do clique (requestPermission tem de ser o primeiro await, por causa do iPhone).
+  const SEG = 'gt-seguidos', DUR = 2 * 3600e3;
+  const seguidos = () => { try { const o = JSON.parse(localStorage.getItem(SEG) || '{}'), agora = Date.now(); for (const k in o) if (o[k] < agora) delete o[k]; return o; } catch { return {}; } };
+  const aSeguir = (paragem, veiculo) => !!seguidos()[paragem + '|' + veiculo];
+  function marcar(paragem, veiculo, sim) { const o = seguidos(); if (sim) o[paragem + '|' + veiculo] = Date.now() + DUR; else delete o[paragem + '|' + veiculo]; localStorage.setItem(SEG, JSON.stringify(o)); }
+  const chavePronta = () => (info && info.publicKey) || null;
+  obterInfo().catch(() => {});
+  // devolve { ok, texto } para mostrar no painel
+  async function seguir(paragem, veiculo) {
+    if (!suportado()) return { ok: false, texto: ehIOS() && !instalada() ? 'No iPhone, os avisos só funcionam com a app no ecrã principal: Safari → Partilhar → «Adicionar ao ecrã principal», e abrir pelo ícone.' : 'Este browser não permite avisos.' };
+    const chave = chavePronta();
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();   // primeiro await do clique
+    if (perm !== 'granted') return { ok: false, texto: 'Sem autorização para avisos. Pode dá-la nas definições do browser (ou do telemóvel) para este site.' };
+    const k = chave || (await obterInfo()).publicKey;
+    if (!k) return { ok: false, texto: 'Os avisos estão desligados no servidor.' };
+    const reg = await registo(); if (!reg) return { ok: false, texto: 'O serviço de avisos ainda não está pronto. Recarregue a página e tente outra vez.' };
+    const pedir = async sub => fetch('/api/push/seguir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON(), paragem, veiculo }) }).catch(() => null);
+    try {
+      let sub = await subscrever(reg, k), r = await pedir(sub);
+      if (r && r.status === 410) { try { await sub.unsubscribe(); } catch {} localStorage.removeItem('gt-push-chave'); sub = await subscrever(reg, k); r = await pedir(sub); }
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (r && r.ok) { marcar(paragem, veiculo, true); return { ok: true, texto: 'Vai receber avisos deste autocarro: atraso, adiantado, a chegar e quando chegar. O primeiro aviso já foi enviado.' }; }
+      if (!r || r.status >= 502) return { ok: false, texto: 'O servidor está a arrancar. Tente daqui a um minuto.' };
+      return { ok: false, texto: j.erro || 'Não foi possível ligar os avisos. Tente outra vez.' };
+    } catch { return { ok: false, texto: 'Não foi possível ligar os avisos neste aparelho.' }; }
+  }
+  async function deixarSeguir(paragem, veiculo) {
+    marcar(paragem, veiculo, false);
+    const reg = await registo(); const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) await fetch('/api/push/seguir', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, paragem, veiculo }) }).catch(() => {});
+  }
+
   // registo do service worker (raiz, sem cache do próprio ficheiro)
   if (swPermitido && 'serviceWorker' in navigator && location.protocol !== 'file:') {
     addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(() => sincronizar()).catch(() => {}));
@@ -119,5 +152,5 @@ const GTPush = (() => {
     navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
   }
 
-  return { TIPOS, ehIOS, instalada, suportado, obterInfo, ativar, desativar, guardarPrefs, teste, estado, endpoint, sincronizar };
+  return { TIPOS, ehIOS, instalada, suportado, obterInfo, ativar, desativar, guardarPrefs, teste, estado, endpoint, sincronizar, seguir, deixarSeguir, aSeguir };
 })();

@@ -19,3 +19,7 @@ backend/verificacao_*.txt
 
 # resultado do teste do servidor (cada um gera o seu)
 backend/servidor/teste-servidor.txt
+
+# site gerado para a Vercel (deploy/vercel-build.mjs)
+vercel-site/
+.vercel/

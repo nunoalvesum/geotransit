@@ -325,6 +325,9 @@ function bindSide() {
     'veh-voltar': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); GTMap.voltarVista('veh'); },   // de «Ver o autocarro»: volta logo ao painel e à vista de antes
     'veh-unsel': () => { S.veh = null; renderSide(); GTMap.vehicles(veiculosAtuais(), null); if (S.vehOn) GTMap.voltarVista('veh'); },   // volta à vista de antes de escolher o autocarro
     'stop-back': () => { S.stop = null; renderMapPage(); },
+    // «Avisar-me deste autocarro»: GTPush.seguir tem de ser chamado logo no clique (o pedido de autorização é o primeiro await)
+    seguir: async () => { const p = S.stop, v = S.veh; const r = await GTPush.seguir(p, v); S.seguirMsg = Object.assign({ veh: v }, r); if (S.stop === p) renderSide(); },
+    'seguir-nao': async () => { const p = S.stop, v = S.veh; await GTPush.deixarSeguir(p, v); S.seguirMsg = { veh: v, ok: true, texto: 'Deixou de receber avisos deste autocarro.' }; if (S.stop === p) renderSide(); },
     'loc-yes': async () => {
       if (GT.real) {                      // UC03 passo 3 com a localização verdadeira (A1: recusada ou fora da zona -> marcar no mapa)
         const p = await GT.localizar({ jaAutorizou: true });   // já respondeu «Sim» no painel: sem segundo popup

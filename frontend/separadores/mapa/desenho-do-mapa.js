@@ -84,7 +84,9 @@
   function voltarVista(k) {
     k = k || ''; const v = vistasGuardadas[k]; if (k === '') vistasGuardadas[k] = null;
     if (!v || v.mode !== mode) return window.GTMap.fit();
-    if (mode === 'esquema') animarVB(v.vb); else lmap.setView(v.c, v.z, { animate: true, duration: 0.8, easeLinearity: 0.2 });   // sem o voo que afastava muito
+    if (mode === 'esquema') animarVB(v.vb);
+    else if (k === 'linha' && v.z > lmap.getZoom() && lmap.getBounds().contains(v.c)) lmap.flyTo(v.c, v.z, { duration: 1.6, easeLinearity: 0.2 });   // tirar a linha: volta a aproximar devagar onde estava (ex.: a sua posição)
+    else lmap.setView(v.c, v.z, { animate: true, duration: 0.8, easeLinearity: 0.2 });   // sem o voo que afastava muito
   }
   // voar até um ponto (ex.: o destino encontrado)
   function focusPonto(pl, zoom, dur) {   // pl: lugar com xy (e geo, nos dados reais)
@@ -92,6 +94,7 @@
     if (mode === 'esquema') { const w = real() ? 220 : 500, h = w * 0.76; animarVB({ x: xy[0] - w / 2, y: xy[1] - h / 2, w, h }); }
     else if (lmap) {
       const alvo = pl.geo || xyToLL(xy[0], xy[1]), z = zoom || 15.5, z0 = lmap.getZoom(), t = dur || 0.8, op = { animate: true, easeLinearity: 0.2 };
+      if (z > z0 && lmap.getBounds().contains(alvo)) { lmap.flyTo(alvo, z, { duration: t, easeLinearity: 0.2 }); return; }   // o ponto já está à vista: aproxima devagar e sem afastar (ex.: «Aqui perto»)
       if (z - z0 > 3.5) {   // zoom grande: em dois tempos (o Leaflet só anima até 4 níveis seguidos, e acima disso dava um salto com o mapa desfocado)
         lmap.setView(alvo, z0 + (z - z0) / 2, Object.assign({ duration: t * 0.55 }, op));
         lmap.once('zoomend', () => lmap.setView(alvo, z, Object.assign({ duration: t * 0.55 }, op)));
@@ -333,6 +336,15 @@
     lmap = L.map('geomap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 22 }).setView([41.5505, -8.42], 13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 22, maxNativeZoom: 19 }).addTo(lmap);
     ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); plyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);
+    // no flyTo o Leaflet só estica o desenho (paragens, linhas) e redesenha no fim: as bolas cresciam muito e depois saltavam para o tamanho certo.
+    // Aqui redesenha-se a cada passo do voo, para tudo manter o tamanho e o zoom ser gradual.
+    const voar = lmap.flyTo;
+    lmap.flyTo = function () {
+      const passo = () => { const rs = new Set(); lmap.eachLayer(l => { if (l._renderer) rs.add(l._renderer); }); rs.forEach(r => { r._center = lmap.getCenter(); r._zoom = lmap.getZoom(); r._reset(); }); };
+      const fim = () => { lmap.off('zoom', passo); };
+      lmap.off('zoom', passo); lmap.on('zoom', passo); lmap.once('moveend', fim);
+      return voar.apply(lmap, arguments);
+    };
     
     lmap.on('click', e => { if (opts.onMapClick) { const ll = e.latlng; opts.onMapClick(latlngToXY(ll.lat, ll.lng)); } });
     lmap.on('zoomend', () => {           // os carris e a espessura são em píxeis: refazem-se a cada zoom

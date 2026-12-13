@@ -4,7 +4,7 @@
    Nomes próprios (paragens, rotas, localidades, pontos de interesse) ficam como estão. */
 (function () {
   const X = {
-    'Usar a sua localização?': 'Use your location?', 'O GeoTransit quer usar a localização do seu dispositivo só para esta consulta. Não é guardada nem enviada a mais ninguém.': 'GeoTransit wants to use your device location for this query only. It is not stored or sent to anyone else.', 'Agora não': 'Not now', 'Permitir': 'Allow',
+    'Usar a sua localização?': 'Use your location?', 'Permite usar a sua localização?': 'Allow us to use your location?', 'O GeoTransit quer usar a localização do seu dispositivo só para esta consulta. Não é guardada nem enviada a mais ninguém.': 'GeoTransit wants to use your device location for this query only. It is not stored or sent to anyone else.', 'Agora não': 'Not now', 'Permitir': 'Allow',
     // dados reais (servidor)
     'Município': 'Municipality', 'CIM Ave': 'Ave IC', 'CIM Cávado': 'Cávado IC',
     'Hoje não há partidas.': 'No departures today.', 'Sem serviço hoje': 'No service today', 'Só ao fim de semana': 'Weekends only', 'Só aos sábados': 'Saturdays only', 'Só aos domingos': 'Sundays only', 'Só em dias úteis': 'Weekdays only', 'Só em dias úteis e sábados': 'Weekdays and Saturdays only', 'Só em dias úteis e domingos': 'Weekdays and Sundays only', 'Sem serviço esta semana': 'No service this week', 'Não circula neste dia': 'Does not run on this day',
@@ -25,7 +25,7 @@
     'Toda a região': 'Whole region', 'Escolha uma região na lista ao lado': 'Choose a region from the list on the side', 'Escolha uma região no pentágono ou na lista ao lado →': 'Choose a region on the pentagon or in the list on the side →',
     '© contribuidores do OpenStreetMap': '© OpenStreetMap contributors', 'Dados FICTÍCIOS de demonstração': 'FICTITIOUS demo data',
     '(última versão válida: a API do MAP não respondeu)': '(last valid version: the MAP API did not respond)',
-    'Região': 'Region', 'Destino': 'Destination', 'Como chegar': 'How to get there', 'Para onde ir': 'Where to', 'Perto de mim': 'Near me', 'Veículos': 'Vehicles', 'Atualiza sozinho': 'Updates automatically',
+    'Região': 'Region', 'Destino': 'Destination', 'Como chegar': 'How to get there', 'Para onde ir': 'Where to', 'Onde quer ir?': 'Where do you want to go?', 'Perto de mim': 'Near me', 'Veículos': 'Vehicles', 'Atualiza sozinho': 'Updates automatically',
     'Sem transbordos': 'No transfers', 'Clique no mapa para marcar o ponto de partida': 'Click the map to mark the starting point',
     'Está aqui': 'You are here', 'Ponto de partida': 'Starting point',
     // UC01
@@ -155,7 +155,7 @@
     'GeoTransit, início': 'GeoTransit, home', 'Secções': 'Sections', 'Todos os dados desta versão são inventados': 'All data in this version is made up', 'Língua': 'Language',
     'Símbolo do Pentágono Urbano, com uma cidade em cada vértice': 'Urban Pentagon symbol, with a city at each vertex', 'Mapa esquemático da rede': 'Schematic network map',
     'Tipo de mapa': 'Map type', 'Controlos do mapa': 'Map controls', 'Aproximar': 'Zoom in', 'Afastar': 'Zoom out', 'Ver toda a região': 'Fit the whole region',
-    'Centrar na minha localização': 'Centre on my location', 'Aqui perto': 'Nearby', 'Temas próximos de si': 'Themes near you', 'Aqui perto: temas próximos de si': 'Nearby: themes near you', 'Onde estou (centrar o mapa em mim)': 'Where am I (centre the map on me)', 'Modo de pesquisa': 'Search mode', 'Dia': 'Day', 'Passos do assistente': 'Wizard steps',
+    'Centrar na minha localização': 'Centre on my location', 'Aqui perto': 'Nearby', 'Perto de si': 'Near you', 'Perto de si: temas próximos de si': 'Near you: themes near you', 'Temas próximos de si': 'Themes near you', 'Aqui perto: temas próximos de si': 'Nearby: themes near you', 'Onde estou (centrar o mapa em mim)': 'Where am I (centre the map on me)', 'Modo de pesquisa': 'Search mode', 'Dia': 'Day', 'Passos do assistente': 'Wizard steps',
     'Outra autoridade': 'Other authority', 'Esconder linhas': 'Hide lines', 'Mostrar linhas': 'Show lines', 'Fechar a barra lateral': 'Close the side panel', 'Abrir a barra lateral': 'Open the side panel', 'Regiões': 'Regions', 'próxima partida': 'next departure',
     // Destino com origem: melhor opção, entrada e saída, sugestões e escolher no mapa
     'até à paragem': 'to the stop', 'Apanhar a': 'Take', 'Sair em': 'Get off at', 'até ao destino': 'to the destination', 'próxima às': 'next at', 'sem mais partidas hoje': 'no more departures today',

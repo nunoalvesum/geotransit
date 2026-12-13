@@ -144,9 +144,9 @@ body.sideclosed .floattop{max-width:calc((100vw - 80px) / .8)}
 html,body{height:100%;overflow:hidden}
 body{display:flex;flex-direction:column}
 /* topo: logo à esquerda, PT/EN à direita na mesma linha */
-.floattop{position:fixed;top:10px;left:10px;right:10px;padding:0;zoom:.72;max-width:none;display:block}
+.floattop{position:absolute;top:10px;left:10px;right:10px;padding:0;zoom:.72;max-width:none;display:block}   /* absolute (a página não faz scroll): com fixed, o iPhone (iOS 26) punha o desfocado do topo por cima do logótipo e dos separadores */
 .floattop .brand{display:inline-flex}
-.langfloat{position:fixed;top:14px;right:12px;bottom:auto;font-size:10px;z-index:1002}
+.langfloat{position:absolute;top:14px;right:12px;bottom:auto;font-size:10px;z-index:1002}
 .langfloat button{padding:7px 10px}
 body.sideclosed .langfloat{right:12px}
 /* Mapa / Fontes / Fornecimentos / Ajuda: barra em baixo */
@@ -213,6 +213,6 @@ label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}
 
 @media (max-width:760px){
 /* barra de navegação mais perto do fundo do ecrã; o conteúdo das páginas acaba antes dela (--navh, medido no mapa.js) */
-.floattop #nav{bottom:calc(4px + env(safe-area-inset-bottom) * .45)}
+.floattop #nav{bottom:calc(10px + env(safe-area-inset-bottom) * .6)}
 #pageapp{padding-bottom:var(--navh,96px)}
 }

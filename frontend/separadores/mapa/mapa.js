@@ -125,7 +125,7 @@ function renderMapPage() {
   if (S.vehOn) chips.push(modelo('mapa/renderMapPage-8'));
   $('#mapchips').innerHTML = chips.join('');
   $('#attrib').innerHTML = '<span class="attrib-i" tabindex="0" aria-label="Créditos do mapa">i</span><span class="attrib-t">© contribuidores do OpenStreetMap</span>';   // o crédito do OSM (obrigatório) fica escondido num pequeno «i»: vê-se ao passar o rato ou tocar
-  if (S.vehOn) { $('.live') || stage.insertAdjacentHTML('beforeend', modelo('mapa/renderMapPage-9')); } else { const l = $('.live'); l && l.remove(); }
+  { const l = $('.live'); l && l.remove(); }   // «Atualiza sozinho» tirado (ficava por cima do «Aqui perto»)
   // mapa
   const G = mapRegion() ? RG(mapRegion()) : null;
   const o = { region: S.view === 'pentagon' && S.mode === 'regiao' ? null : G, routes: S.view === 'pentagon' && S.mode === 'regiao' ? [] : mapRoutes(), showStops: S.mode === 'regiao' && S.themes.paragens, selectedStop: S.stop,
@@ -136,7 +136,8 @@ function renderMapPage() {
     onRoute: id => {                     // clicar numa linha no mapa faz o mesmo que escolhê-la na lista ao lado
       const noDestino = S.mode === 'destino' && S.dest.res && S.dest.res.routes.some(r => r.id === id);
       if (S.vehOn || !(noDestino || (S.mode === 'regiao' && regionRouteIds().includes(id)))) return;
-      S.stop = null; S.semParLinha = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage(); if (S.selRoute) GTMap.focusRoute(S.selRoute); else if (noDestino) GTMap.focusPonto(S.dest.res.place); else GTMap.fit();
+      if (!S.selRoute && !noDestino) GTMap.guardarVista('linha');   // guarda a vista de antes de escolher a linha (ex.: a da sua posição) para voltar a ela ao tirar a escolha
+      S.stop = null; S.semParLinha = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage(); if (S.selRoute) GTMap.focusRoute(S.selRoute); else if (noDestino) GTMap.focusPonto(S.dest.res.place); else GTMap.voltarVista('linha');
       const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(id); } };
   if (S.selRoute) o.highlight = [S.selRoute];
@@ -204,7 +205,7 @@ function cortina(side, h0, focar) {
   clearTimeout(cortina.t); cortina.t = setTimeout(fim, 470);
 }
 function tabs() {
-  const t = [['regiao', 'Região'], ['perto', 'Para onde ir']];   // «Perto de mim» pergunta no painel se dá a localização: sim -> a origem fica marcada; não -> passa à interface do Destino, onde se escolhe a origem (loc-no)
+  const t = [['regiao', 'Região'], ['perto', 'Onde quer ir?']];   // «Perto de mim» pergunta no painel se dá a localização: sim -> a origem fica marcada; não -> passa à interface do Destino, onde se escolhe a origem (loc-no)
   return modelo('mapa/tabs-1', { t });
 }
 function regionChips() {
@@ -233,7 +234,7 @@ function renderSide() {
   $('#mchips').innerHTML = S.mode === 'regiao' && S.region ? regionChips() : '';
   $('#stage').classList.toggle('haschips', !!(S.mode === 'regiao' && S.region));
   if (S.enter) { S.enter = false; side.classList.remove('entering'); void side.offsetWidth; side.classList.add('entering'); clearTimeout(renderSide.t); renderSide.t = setTimeout(() => side.classList.remove('entering'), 900); }
-  bindSide(); centrarAquiPerto();
+  bindSide(); centrarAquiPerto(); setTimeout(centrarAquiPerto, 400);   // outra vez quando o resto (Geográfico / Esquema) já está no sítio
   if (antes) { side.scrollTop = antes.p; const l = $('#side .list'); if (l && antes.l) l.scrollTop = antes.l; }
 }
 
@@ -308,7 +309,7 @@ function bindSide() {
   side.querySelectorAll('[data-selroute]').forEach(b => b.onclick = () => {   // numa paragem: escolher outra linha sem sair da paragem (clicar na escolhida tira-a)
     S.selRoute = S.selRoute === b.dataset.selroute ? null : b.dataset.selroute; renderMapPage();
   });
-  side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { S.semParLinha = null; S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); if (S.selRoute) caminhoDaOpcao(S.selRoute); if (S.mode === 'destino') { if (S.dest.origem) GTMap.focusPontos(pontosDoPercurso()); return; } if (S.selRoute) GTMap.focusRoute(S.selRoute); else GTMap.fit(); });   // no destino o zoom enquadra origem, destino, entrada e saída da linha   // a linha escolhida aparece toda, com uma animação
+  side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { if (!S.selRoute && S.mode !== 'destino') GTMap.guardarVista('linha'); S.semParLinha = null; S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); if (S.selRoute) caminhoDaOpcao(S.selRoute); if (S.mode === 'destino') { if (S.dest.origem) GTMap.focusPontos(pontosDoPercurso()); return; } if (S.selRoute) GTMap.focusRoute(S.selRoute); else GTMap.voltarVista('linha'); });   // ao tirar a linha volta à vista de antes de a escolher   // no destino o zoom enquadra origem, destino, entrada e saída da linha   // a linha escolhida aparece toda, com uma animação
   side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); });
   side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(S.veh); });
   const act = {
@@ -440,7 +441,7 @@ $('#sidetoggle').onclick = () => { const c = document.body.classList.toggle('sid
 $('#zin').onclick = () => GTMap.zoomIn(); $('#zout').onclick = () => GTMap.zoomOut();
 $('#zfit').onclick = () => GTMap.fit();
 $('#zme').onclick = async () => {   // «Aqui perto»: leva ao mapa da região onde está (separador Região), aproxima à sua posição e tira as linhas
-  if (S.mode === 'destino' || S.mode === 'perto') {   // já em «Para onde ir»: usa a localização como origem, como antes
+  if (S.mode === 'destino' || S.mode === 'perto') {   // já em «Onde quer ir?»: usa a localização como origem, como antes
     S.mode = 'destino'; S.vehOn = false; $('#stage').classList.remove('pentagon'); renderMapPage(); const g = document.querySelector('#side [data-act=orig-gps]'); if (g) g.click(); return;
   }
   const p = await GT.localizar();
@@ -553,15 +554,27 @@ async function atualizarDestino() {
 }
 setInterval(atualizarDestino, 10000);
 
-// «Aqui perto»: fica no meio do espaço livre em cima, entre os separadores do topo e os controlos do mapa (se não couber, vai para baixo à direita)
+// «Aqui perto»: fica encostado à esquerda dos controlos do mapa (+ / −), à altura do «+» (ecrãs estreitos: o CSS põe-no em baixo)
 function centrarAquiPerto() {
-  const z = document.getElementById('zme'), st = document.getElementById('stage'), nav = document.getElementById('nav'), c = document.querySelector('#stage .ctrl');
-  if (!z || !st || !nav || !c) return;
-  z.style.left = ''; z.classList.remove('baixo');
-  if (innerWidth <= 1100) return;   // ecrãs estreitos: o CSS põe-no em baixo
-  const s = st.getBoundingClientRect(), n = nav.getBoundingClientRect(), k = c.getBoundingClientRect();
-  const ini = Math.max(0, n.right - s.left) + 14, fim = k.left - s.left - 14;
-  if (fim - ini < z.offsetWidth) { z.classList.add('baixo'); return; }
-  z.style.left = Math.round((ini + fim) / 2) + 'px';
+  const z = document.getElementById('zme'), st = document.getElementById('stage'), c = document.querySelector('#stage .ctrl');
+  if (!z || !st || !c) return;
+  z.style.left = ''; z.style.top = ''; z.classList.remove('baixo', 'junto', 'linha');
+  if (innerWidth <= 760) {   // telemóvel: na mesma linha do «Toda a região» / «Região: …», encostado à direita
+    const ch = document.querySelector('#stage .mapchips > *');
+    if (!ch) return;   // sem etiquetas: fica em baixo à direita (CSS)
+    const s = st.getBoundingClientRect(), r = ch.getBoundingClientRect();
+    z.classList.add('linha');
+    let top = r.top - s.top + (r.height - z.offsetHeight) / 2;
+    const sg = document.getElementById('styleseg'), g = sg && sg.offsetParent ? sg.getBoundingClientRect() : null;
+    if (g && g.width && g.top < r.bottom && g.bottom > r.top) top = g.bottom - s.top + 6;   // nas regiões, à direita está o Geográfico / Esquema: fica logo por baixo
+    z.style.top = Math.round(top) + 'px';
+    return;
+  }
+  if (innerWidth <= 1100) return;
+  const s = st.getBoundingClientRect(), k = c.getBoundingClientRect(), b = c.querySelector('button');
+  const h = b ? b.getBoundingClientRect().height : z.offsetHeight;
+  z.classList.add('junto');
+  z.style.left = Math.round(k.left - s.left - 8) + 'px';
+  z.style.top = Math.round(k.top - s.top + (h - z.offsetHeight) / 2) + 'px';
 }
 addEventListener('resize', centrarAquiPerto); setTimeout(centrarAquiPerto, 0); setTimeout(centrarAquiPerto, 600);

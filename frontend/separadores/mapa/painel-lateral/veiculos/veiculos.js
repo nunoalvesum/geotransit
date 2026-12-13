@@ -23,6 +23,7 @@ function sideVehicles() {
     h += modelo('veiculos/sideVehicles-1', { r, sel });
     const mb = S.mode === 'destino' && S.dest.melhor;   // Onde quer ir?: os avisos são até à paragem onde se apanha o autocarro
     if (mb && mb.stop && mb.route && mb.route.id === sel.route) h += seguirHtml(mb.stop.id, sel.id, sel.route);
+    else h += seguirVeiculo(sel, r);
     return h;
   }
   if (!vs.length) {
@@ -34,6 +35,20 @@ function sideVehicles() {
   h += modelo('veiculos/sideVehicles-4', { byType });
   h += modelo('veiculos/sideVehicles-5');   // em baixo, no lugar do «Ver veículos»: voltar ao painel de antes
   return h;
+}
+
+// «Avisar-me deste autocarro» a partir do mapa: escolhe-se a paragem (as que ainda tem pela frente);
+// por omissão a paragem de onde se veio, ou a próxima do autocarro
+function seguirVeiculo(sel, r) {
+  if (typeof GTPush === 'undefined') return '';
+  const ids = (r && r.stops || []).filter(id => stopsById[id]);
+  const iProx = ids.findIndex(id => stopsById[id].name === sel.nextStop);
+  const frente = iProx >= 0 ? ids.slice(iProx) : ids;
+  if (S.stop && stopsById[S.stop] && !frente.includes(S.stop)) frente.unshift(S.stop);
+  if (!frente.length) return '';
+  if (!S.segParagem || S.segParagem.veh !== sel.id || !frente.includes(S.segParagem.id)) S.segParagem = { veh: sel.id, id: S.stop && frente.includes(S.stop) ? S.stop : frente[0] };
+  const p = S.segParagem.id;
+  return modelo('veiculos/seguir-paragem', { frente, p }) + seguirHtml(p, sel.id, sel.route);
 }
 
 // ======================= atualização contínua =======================

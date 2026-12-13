@@ -17,6 +17,11 @@
       ${msg ? `<div class="note ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}</div>
 <!-- /@@ -->
 
+<!-- @@ veiculos/seguir-paragem -->
+<div class="sec" style="padding-bottom:0"><label class="lbl" for="segpar">Avisar-me quando chegar à paragem</label>
+      <select id="segpar" data-seg-paragem>${frente.map(id => `<option value="${esc(id)}" ${id === p ? 'selected' : ''}>${esc(stopsById[id].name)}</option>`).join('')}</select></div>
+<!-- /@@ -->
+
 <!-- @@ veiculos/seguir-linhas -->
 <div class="seglinhas"><span class="lbl">Avisar-me do próximo autocarro da linha</span><div class="row" style="flex-wrap:wrap;gap:6px">${linhas.map(r => { const on = GTPush.aSeguir(s.id, '', r.id); return `<button type="button" class="btn light small" aria-pressed="${on}" title="${on ? 'Deixar de seguir' : 'Receber avisos do próximo autocarro desta linha'}" ${on ? 'data-seguir-nao' : 'data-seguir'}="${esc(s.id + '||' + r.id)}" ${on ? 'style="background:#1b2026;color:#fffefb"' : 'data-haptic'}>${on ? '🔔 ' : ''}${esc(r.short)}</button>`; }).join('')}</div>${msg ? `<div class="note ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}</div>
 <!-- /@@ -->

@@ -362,6 +362,7 @@ function bindSide() {
     const chave = b.dataset.seguir, [p, v, r] = chave.split('|'); b.disabled = true;
     S.seguirMsg = Object.assign({ chave }, await GTPush.seguir(p, v, r)); renderSide();
   });
+  side.querySelectorAll('[data-seg-paragem]').forEach(s => s.onchange = () => { S.segParagem = { veh: S.veh, id: s.value }; S.seguirMsg = null; renderSide(); });
   side.querySelectorAll('[data-seguir-nao]').forEach(b => b.onclick = async () => {
     const chave = b.dataset.seguirNao, [p, v, r] = chave.split('|');
     await GTPush.deixarSeguir(p, v, r); S.seguirMsg = { chave, ok: true, texto: 'Deixou de receber estes avisos.' }; renderSide();

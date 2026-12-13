@@ -95,7 +95,8 @@ function sideStop() {
   let h = modelo('rotas/h-2', { s });
   h += modelo('rotas/sideStop-1', { s });
   const bus = S.veh && d && d.buses ? d.buses.find(b => b.id === S.veh) : null;
-  if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus });   // UC02 passo 3-4: o autocarro escolhido
+  if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus })   // UC02 passo 3-4: o autocarro escolhido
+    + (typeof GTPush !== 'undefined' ? modelo('veiculos/seguir-1', { s, seguir: GTPush.aSeguir(S.stop, bus.id), msg: S.seguirMsg && S.seguirMsg.veh === bus.id ? S.seguirMsg : null }) : '');   // avisos deste autocarro
   const days = [['uteis', 'Dias úteis'], ['sabados', 'Sábados'], ['domingos', 'Domingos']];
   h += modelo('rotas/sideStop-2', { days });
   if (!d) return h + modelo('rotas/sideStop-3');

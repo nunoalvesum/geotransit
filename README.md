@@ -64,12 +64,13 @@ docker compose up -d
 
 Fica igual ao guia: MySQL 8.0 em `localhost:3306` (root / geotransit), já com o esquema criado, e Kafka em `localhost:9092`. Depois corre-se a ingestão (`backend/ingestao/correr.ps1 uma-vez`) e o servidor (`backend/servidor/iniciar-servidor.bat`). O aviso `Kafka: retencao FALHOU` é normal neste modo: o Docker já arranca o Kafka com retenção infinita.
 
-## Online (Render) e app instalável (PWA)
+## Online (Vercel + Render) e app instalável (PWA)
 
-- O `Dockerfile` junta num só contentor o MySQL 8.0, com os dados de `deploy/geotransit.sql.gz`, e o servidor Java. O `render.yaml` cria o serviço gratuito no Render, que volta a publicar a cada push para o `main`.
+- **Site na Vercel.** A interface (`frontend/`) é publicada na Vercel a cada push para o `main`. O `vercel.json` corre `deploy/vercel-build.mjs`, que copia `frontend/` para `vercel-site/` e troca os dados fictícios pelos servidores reais (o mesmo que o servidor Java faz ao servir o `index.html`). Os pedidos `/api/...` são reencaminhados pela Vercel para o servidor Java no Render, por isso o site e a API ficam no mesmo endereço (o push e o service worker funcionam).
+- **Servidor Java no Render.** O `Dockerfile` junta num só contentor o MySQL 8.0, com os dados de `deploy/geotransit.sql.gz`, e o servidor Java. O `render.yaml` cria o serviço gratuito, que volta a publicar a cada push para o `main`.
+- **Autocarros simulados online.** No Render não corre a ingestão (nem o Kafka), por isso o servidor faz de gateway simulado (`ServidorSimulador.java`, ligado por `SIMULADOR=sim` em `deploy/arrancar.sh`): de 15 em 15 s grava em `veiculo_posicao` as viagens a circular com o mesmo atraso simulado do `GatewaySimulado` da ingestão. Desligar o fornecimento simulado em *Fontes de dados* esconde-os, como no PC.
+- **Sempre acordado, sem cron-job.org.** O servidor pede `/api/estado` a si próprio de 10 em 10 min pelo endereço público (`RENDER_EXTERNAL_URL`) e faz o aviso dos horários a acabar entre as 9h e as 10h. O GitHub Action `.github/workflows/manter-acordado.yml` é a rede de segurança: acorda-o se tiver adormecido.
 - **Atualizar os dados online:** correr a ingestão no PC, depois `deploy/exportar-dados.ps1`, commit de `deploy/geotransit.sql.gz` e push.
-- No plano gratuito o serviço adormece ao fim de 15 minutos sem visitas. A primeira visita a seguir (e cada deploy) mostra «A abrir o GeoTransit» durante cerca de 40 s e depois entra sozinha: o catálogo das rotas já vem calculado na imagem (`catalogo.bin`, gerado no build), por isso o arranque só tem de o ler.
-- **Sempre acordado:** o [cron-job.org](https://cron-job.org) chama `/api/estado` de 10 em 10 minutos (o serviço não adormece; cabe nas 750 horas grátis por mês) e `/api/push/verificar` todos os dias às 9h (aviso de horários a acabar).
 - Os pedidos de suporte e as mudanças de fornecimentos feitos online perdem-se quando o serviço reinicia: a base online é sempre a do último `geotransit.sql.gz`.
 - PWA: `frontend/manifest.webmanifest`, `frontend/sw.js` (funciona sem rede com a última cópia) e os ícones em `frontend/recursos/icones/`. O service worker vai sempre primeiro à rede, por isso um deploy nunca deixa a app com ficheiros antigos.
 
@@ -79,6 +80,7 @@ Fica igual ao guia: MySQL 8.0 em `localhost:3306` (root / geotransit), já com o
   - **iPhone (iOS 16.4+):** só funciona com a app no ecrã principal (Safari → Partilhar → *Adicionar ao ecrã principal*) e aberta pelo ícone. A app mostra estas instruções quando é preciso.
   - **Android:** funciona no Chrome, instalada ou não.
 - **Avisos enviados:** fornecimento ligado, desligado, sem ligação ou desatualizado; erro novo na importação; horários a acabar (às 9h, nos dias 15, 7, 3, 1 e 0 antes do fim). Ao tocar, abre o fornecimento. Quem faz a ação não recebe o aviso dela.
+- **Avisos de um autocarro (UC02):** numa paragem, em «Autocarros mais próximos», escolher um autocarro e tocar em *Avisar-me deste autocarro*. O servidor (`ServidorAvisoAutocarro.java`) vê-o de 15 em 15 s e avisa quando fica atrasado (2 min ou mais), adiantado (1 min ou mais), volta a horas, está a chegar (2 min ou menos) e quando chega à paragem. O primeiro aviso sai logo, para confirmar que chegam ao aparelho. Num autocarro planeado (sem dados dinâmicos) só há «a chegar» e «chegou».
 - **Demonstração:** com os avisos ligados no telemóvel, desligue um fornecimento em *Fontes de dados* no portátil. O telemóvel avisa em segundos.
 - **A ingestão no PC também avisa:** antes de `correr.ps1`, defina `$env:PUSH_URL = "https://<endereço do Render>"` e `$env:PUSH_TOKEN = "<valor do PUSH_TOKEN no Render → Environment>"`. Sem estas variáveis, a ingestão não envia nada.
 - **Servidor:** as chaves derivam de `VAPID_SEED`. No Render é gerada sozinha (`render.yaml`). Sem ela, os avisos ficam desligados sem erro. Testes das regras e da cifra: `java -cp ... ServidorGeoTransit testar-push`.

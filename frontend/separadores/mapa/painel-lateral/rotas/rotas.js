@@ -78,6 +78,12 @@ function sideRegion() {
 async function openStop(id) { if (S.stop === id) { S.stop = null; S.stopData = null; renderMapPage(); return; }   // clicar outra vez na mesma paragem fecha-a
   S.stop = id; S.stopData = null; S.veh = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); }
 // UC02: quando chega o autocarro mais próximo e de que tipo é a posição
+// «Avisar-me deste autocarro»: um autocarro (veiculo) ou o próximo da linha (rota) a caminho da paragem; chave «paragem|veiculo|rota»
+function seguirHtml(paragem, veiculo, rota, compacto) {
+  if (typeof GTPush === 'undefined' || !paragem || !stopsById[paragem]) return '';
+  const chave = paragem + '|' + (veiculo || '') + '|' + (rota || '');
+  return modelo('veiculos/seguir-1', { chave, veiculo, rota, compacto, nome: stopsById[paragem].name, seguir: GTPush.aSeguir(paragem, veiculo, rota), msg: S.seguirMsg && S.seguirMsg.chave === chave ? S.seguirMsg : null });
+}
 function etaTexto(b) { return b.etaMin == null ? `a ${b.meters} m` : b.etaMin <= 0 ? 'a chegar' : `${b.etaMin} min · ${b.meters} m`; }
 function tipoVeiculoTexto(t) { return t === 'observado' ? 'tempo real' : t === 'simulado' ? 'simulado' : 'planeado'; }
 // sentido "origem → destino": a origem é a outra ponta do nome da linha (ex.: PONTE DE PRADO - BOM JESUS) ou, se o destino não for uma das pontas, a primeira paragem da viagem
@@ -96,12 +102,18 @@ function sideStop() {
   h += modelo('rotas/sideStop-1', { s });
   const bus = S.veh && d && d.buses ? d.buses.find(b => b.id === S.veh) : null;
   if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus })   // UC02 passo 3-4: o autocarro escolhido
-    + (typeof GTPush !== 'undefined' ? modelo('veiculos/seguir-1', { s, seguir: GTPush.aSeguir(S.stop, bus.id), msg: S.seguirMsg && S.seguirMsg.veh === bus.id ? S.seguirMsg : null }) : '');   // avisos deste autocarro
+    + seguirHtml(S.stop, bus.id, bus.route);   // avisos deste autocarro
   const days = [['uteis', 'Dias úteis'], ['sabados', 'Sábados'], ['domingos', 'Domingos']];
   h += modelo('rotas/sideStop-2', { days });
   if (!d) return h + modelo('rotas/sideStop-3');
   const today = S.day === dayType();
   if (today) h += d.buses && d.buses.length ? modelo('rotas/sideStop-10', { buses: d.buses }) : modelo('rotas/sideStop-11');   // UC02: o autocarro mais próximo (ou, sem nenhum a circular, A2: as partidas)
+  if (today && typeof GTPush !== 'undefined') {   // avisos do próximo autocarro de cada linha desta paragem
+    const ids = new Set([...d.rows.filter(r => r.route && r.times && r.times.length).map(r => r.route.id), ...(d.buses || []).map(b => b.route)]);   // só linhas com partidas hoje ou um autocarro a caminho
+    const linhas = [...ids].map(id => routesById[id]).filter(Boolean).sort(porNumero);
+    const msg = S.seguirMsg && S.seguirMsg.chave.startsWith(S.stop + '||') ? S.seguirMsg : null;
+    if (linhas.length) h += modelo('veiculos/seguir-linhas', { s, linhas, msg });
+  }
   h += modelo('rotas/sideStop-4', { today });
   const linhas = d.rows.slice().sort((a, b) => porNumero(a.route, b.route));   // por número de linha (2, 3, 9, 52, 98, 949)
   for (const row of linhas) {

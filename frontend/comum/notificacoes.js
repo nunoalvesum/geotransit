@@ -116,12 +116,14 @@ const GTPush = (() => {
   // A chave do servidor tem de estar pronta ANTES do clique (requestPermission tem de ser o primeiro await, por causa do iPhone).
   const SEG = 'gt-seguidos', DUR = 2 * 3600e3;
   const seguidos = () => { try { const o = JSON.parse(localStorage.getItem(SEG) || '{}'), agora = Date.now(); for (const k in o) if (o[k] < agora) delete o[k]; return o; } catch { return {}; } };
-  const aSeguir = (paragem, veiculo) => !!seguidos()[paragem + '|' + veiculo];
-  function marcar(paragem, veiculo, sim) { const o = seguidos(); if (sim) o[paragem + '|' + veiculo] = Date.now() + DUR; else delete o[paragem + '|' + veiculo]; localStorage.setItem(SEG, JSON.stringify(o)); }
+  // segue-se um autocarro (veiculo) ou o próximo autocarro de uma linha (rota) a caminho de uma paragem
+  const alvo = (paragem, veiculo, rota) => paragem + '|' + (veiculo || 'linha:' + rota);
+  const aSeguir = (paragem, veiculo, rota) => !!seguidos()[alvo(paragem, veiculo, rota)];
+  function marcar(paragem, veiculo, rota, sim) { const o = seguidos(); if (sim) o[alvo(paragem, veiculo, rota)] = Date.now() + DUR; else delete o[alvo(paragem, veiculo, rota)]; localStorage.setItem(SEG, JSON.stringify(o)); }
   const chavePronta = () => (info && info.publicKey) || null;
   obterInfo().catch(() => {});
   // devolve { ok, texto } para mostrar no painel
-  async function seguir(paragem, veiculo) {
+  async function seguir(paragem, veiculo, rota) {
     if (!suportado()) return { ok: false, texto: ehIOS() && !instalada() ? 'No iPhone, os avisos só funcionam com a app no ecrã principal: Safari → Partilhar → «Adicionar ao ecrã principal», e abrir pelo ícone.' : 'Este browser não permite avisos.' };
     const chave = chavePronta();
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();   // primeiro await do clique
@@ -129,21 +131,47 @@ const GTPush = (() => {
     const k = chave || (await obterInfo()).publicKey;
     if (!k) return { ok: false, texto: 'Os avisos estão desligados no servidor.' };
     const reg = await registo(); if (!reg) return { ok: false, texto: 'O serviço de avisos ainda não está pronto. Recarregue a página e tente outra vez.' };
-    const pedir = async sub => fetch('/api/push/seguir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON(), paragem, veiculo }) }).catch(() => null);
+    const pedir = async sub => fetch('/api/push/seguir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON(), paragem, veiculo: veiculo || '', rota: rota || '' }) }).catch(() => null);
     try {
       let sub = await subscrever(reg, k), r = await pedir(sub);
       if (r && r.status === 410) { try { await sub.unsubscribe(); } catch {} localStorage.removeItem('gt-push-chave'); sub = await subscrever(reg, k); r = await pedir(sub); }
       const j = r ? await r.json().catch(() => ({})) : {};
-      if (r && r.ok) { marcar(paragem, veiculo, true); return { ok: true, texto: 'Vai receber avisos deste autocarro: atraso, adiantado, a chegar e quando chegar. O primeiro aviso já foi enviado.' }; }
+      if (r && r.ok) { marcar(paragem, veiculo, rota, true); return { ok: true, texto: j.aCaminho === false ? 'Ainda não vem nenhum a caminho: avisamos quando o próximo vier, se atrasar, quando estiver a chegar e quando chegar. O primeiro aviso já foi enviado.' : 'Vai receber avisos deste autocarro: atraso, adiantado, a chegar e quando chegar. O primeiro aviso já foi enviado.' }; }
       if (!r || r.status >= 502) return { ok: false, texto: 'O servidor está a arrancar. Tente daqui a um minuto.' };
       return { ok: false, texto: j.erro || 'Não foi possível ligar os avisos. Tente outra vez.' };
     } catch { return { ok: false, texto: 'Não foi possível ligar os avisos neste aparelho.' }; }
   }
-  async function deixarSeguir(paragem, veiculo) {
-    marcar(paragem, veiculo, false);
+  async function deixarSeguir(paragem, veiculo, rota) {
+    marcar(paragem, veiculo, rota, false);
     const reg = await registo(); const sub = reg && await reg.pushManager.getSubscription();
-    if (sub) await fetch('/api/push/seguir', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, paragem, veiculo }) }).catch(() => {});
+    if (sub) await fetch('/api/push/seguir', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, paragem, veiculo: veiculo || '', rota: rota || '' }) }).catch(() => {});
   }
+
+  // ---- ao abrir a app: se os avisos estão desligados, pergunta logo (uma vez por sessão; «Agora não» fecha até à próxima vez que abrir).
+  // O pedido de autorização só pode sair de um toque (iPhone), por isso aparece primeiro um cartão com o botão «Ativar avisos».
+  // No iPhone fora da app instalada não há avisos: o cartão explica como instalar.
+  function convite() {
+    if (sessionStorage.getItem('gt-convite') || !('Notification' in window)) return;
+    const iosSemApp = ehIOS() && !instalada();
+    if (!iosSemApp && (!suportado() || Notification.permission !== 'default')) return;
+    const el = document.createElement('div'); el.className = 'gt-convite'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gt-convite-t');
+    el.innerHTML = iosSemApp
+      ? '<div class="caixa"><b id="gt-convite-t">Avisos do seu autocarro</b><p>No iPhone, os avisos só funcionam com a app no ecrã principal: no Safari toque em Partilhar → «Adicionar ao ecrã principal» e abra o GeoTransit pelo ícone.</p><div class="acoes"><button type="button" class="btn" data-c="nao">Percebi</button></div></div>'
+      : '<div class="caixa"><b id="gt-convite-t">Ativar avisos?</b><p>Saiba no telemóvel quando o seu autocarro se atrasa, se adianta, está a chegar e chegou à paragem.</p><div class="acoes"><button type="button" class="btn" data-c="sim" data-haptic>Ativar avisos</button><button type="button" class="btn light" data-c="nao">Agora não</button></div></div>';
+    const fechar = () => { sessionStorage.setItem('gt-convite', '1'); el.remove(); };
+    el.querySelector('[data-c=nao]').onclick = fechar;
+    const sim = el.querySelector('[data-c=sim]');
+    if (sim) sim.onclick = async () => {
+      const r = await ativar(chavePronta());   // o pedido de autorização é o primeiro await do clique
+      if (r === 'no-key') await sincronizar();
+      fechar();
+      const t = window.toast || (() => {});
+      t(r === 'ok' || r === 'no-key' ? 'Avisos ligados. Numa paragem ou no «Onde quer ir?», toque em «Avisar-me deste autocarro».' : r === 'denied' ? 'Avisos recusados. Pode ligá-los nas definições do browser.' : 'Não foi possível ligar os avisos. Tente em Fornecimentos → Avisos neste aparelho.');
+    };
+    document.body.appendChild(el);
+    (sim || el.querySelector('button')).focus();
+  }
+  addEventListener('load', () => setTimeout(convite, 2500));
 
   // registo do service worker (raiz, sem cache do próprio ficheiro)
   if (swPermitido && 'serviceWorker' in navigator && location.protocol !== 'file:') {

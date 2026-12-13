@@ -221,3 +221,12 @@ label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}
 body:not(.nomap) .floattop{top:calc(10px + 17px / .72)}
 body:not(.nomap) .langfloat{top:31px}
 }
+
+/* «Avisar-me deste autocarro» e cartão «Ativar avisos?» (comum/notificacoes.js) */
+.dseguir{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px}
+.seglinhas{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.gt-convite{position:fixed;inset:0;z-index:3000;display:flex;align-items:flex-end;justify-content:center;background:rgba(27,32,38,.35);padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.gt-convite .caixa{background:var(--panel,#fffefb);border:1.5px solid var(--ink,#1b2026);max-width:420px;width:100%;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.gt-convite .caixa b{font-size:18px}.gt-convite .caixa p{margin:0}
+.gt-convite .acoes{display:flex;gap:8px;flex-wrap:wrap}
+@media (min-width:761px){.gt-convite{align-items:center}}

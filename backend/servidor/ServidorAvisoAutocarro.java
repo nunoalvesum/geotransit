@@ -17,6 +17,8 @@
 //   - esta a chegar (2 min ou menos),
 //   - chegou a paragem (deixa de vir na lista depois de ter estado a chegar). Ai o seguimento acaba.
 // O atraso so existe com dados observados ou simulados; num autocarro planeado (so horario) avisa apenas «a chegar» e «chegou».
+// Tambem se pode seguir «o proximo autocarro da linha X nesta paragem» (Onde quer ir? e a lista da paragem): enquanto nenhum vem a caminho, espera;
+// quando aparece o primeiro dessa linha nos proximos da paragem, avisa que vem a caminho e passa a seguir esse autocarro.
 // Os seguimentos ficam em memoria (duram no maximo 2 h); a inscricao do aparelho vem em cada pedido, por isso nao depende da lista de aparelhos.
 import com.sun.net.httpserver.HttpExchange;
 import java.time.*;
@@ -30,12 +32,19 @@ class ServidorAvisoAutocarro extends ServidorBase {
     static final long DURACAO_MAX_MS = 2 * 3600_000L, SEM_DADOS_MS = 3 * 60_000L;
 
     static final class Seguimento {
-        String endpoint, p256dh, auth, paragem, veiculo, linha, sentido, nomeParagem;
+        String endpoint, p256dh, auth, paragem, veiculo, rota, linha, sentido = "", nomeParagem, chave;
         Long atrasoAvisado; boolean avisouAChegar, perto; long criado = System.currentTimeMillis(), visto = System.currentTimeMillis();
-        String chave() { return ServidorPush.hashEndpoint(endpoint) + "|" + paragem + "|" + veiculo; }
-        String tag() { return ServidorPush.topico("bus-" + Integer.toHexString((paragem + "|" + veiculo).hashCode())); }
+        String chave() { if (chave == null) chave = chaveDe(endpoint, paragem, veiculo, rota); return chave; }
+        String tag() { return ServidorPush.topico("bus-" + Integer.toHexString(chave().hashCode())); }
     }
     static final Map<String, Seguimento> SEGUIMENTOS = new ConcurrentHashMap<>();
+    static String chaveDe(String endpoint, String paragem, String veiculo, String rota) {
+        return ServidorPush.hashEndpoint(endpoint) + "|" + paragem + "|" + (veiculo != null && !veiculo.isEmpty() ? veiculo : "linha:" + rota);
+    }
+    static Map<String, Object> primeiroDaLinha(List<Object> prox, String rota) {
+        for (Object o : prox) { Map<String, Object> m = mapa(o); if (rota.equals(m.get("route"))) return m; }   // a lista vem ordenada pela chegada
+        return null;
+    }
 
     static void iniciar() {
         Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "avisos-autocarro"); t.setDaemon(true); return t; })
@@ -54,34 +63,42 @@ class ServidorAvisoAutocarro extends ServidorBase {
     }
     static Long atrasoDe(Map<String, Object> b) { Object d = b.get("delay"); return d instanceof Number ? ((Number) d).longValue() : null; }
 
-    // POST /api/push/seguir {subscription, paragem, veiculo}
+    // POST /api/push/seguir {subscription, paragem, veiculo} ou {subscription, paragem, rota}
     static Map<String, Object> seguir(Map<String, Object> b, HttpExchange ex) {
         if (!ServidorPush.Push.ligado()) throw new ServidorPush.Recusado(503, "Os avisos estão desligados neste servidor.");
         Map<String, Object> s = ServidorPush.subscricaoValida(b);
-        Catalogo c = cat; Paragem pg = c.paragens.get(str(b, "paragem")); String veiculo = str(b, "veiculo");
+        Catalogo c = cat; Paragem pg = c.paragens.get(str(b, "paragem")); String veiculo = str(b, "veiculo"), rota = str(b, "rota");
         if (pg == null) throw new ServidorPush.Recusado(404, "Paragem desconhecida.");
-        Map<String, Object> bus = procurar(c, pg, veiculo, LocalDateTime.now(FUSO));
-        if (bus == null) throw new ServidorPush.Recusado(404, "Este autocarro já não vem para esta paragem.");
+        if (veiculo.isEmpty() && rota.isEmpty()) throw new ServidorPush.Recusado(400, "Falta o autocarro ou a linha.");
+        List<Object> prox = ServidorVeiculos.proximosVeiculos(c, pg, LocalDateTime.now(FUSO));
+        Map<String, Object> bus = null;
+        if (!veiculo.isEmpty()) { for (Object o : prox) { Map<String, Object> m = mapa(o); if (veiculo.equals(m.get("id"))) bus = m; } if (bus == null) throw new ServidorPush.Recusado(404, "Este autocarro já não vem para esta paragem."); }
+        else { bus = primeiroDaLinha(prox, rota); if (bus != null) veiculo = (String) bus.get("id"); }
+        if (bus != null && rota.isEmpty()) rota = Objects.toString(bus.get("route"), "");
         if (SEGUIMENTOS.size() >= MAX_SEGUIMENTOS) throw new ServidorPush.Recusado(429, "Demasiados autocarros seguidos neste momento. Tente daqui a pouco.");
         Seguimento g = new Seguimento();
         g.endpoint = (String) s.get("endpoint"); g.p256dh = (String) s.get("p256dh"); g.auth = (String) s.get("auth");
-        g.paragem = pg.id; g.veiculo = veiculo; g.nomeParagem = pg.nome; g.sentido = Objects.toString(bus.get("headsign"), "");
-        Rota r = c.rotas.get(Long.parseLong(Objects.toString(bus.get("route"), "r0").substring(1))); g.linha = r == null ? "" : r.curto;
-        g.atrasoAvisado = atrasoDe(bus);
-        Object eta = bus.get("etaMin"); g.perto = eta instanceof Number && ((Number) eta).intValue() <= A_CHEGAR_MIN + 1;
+        g.paragem = pg.id; g.nomeParagem = pg.nome; g.rota = rota;
+        g.chave = chaveDe(g.endpoint, pg.id, str(b, "veiculo"), rota);          // a chave e a do pedido (autocarro ou linha), para o «Deixar de seguir»
+        Rota r = rota.startsWith("r") ? c.rotas.get(Long.parseLong(rota.substring(1))) : null; g.linha = r == null ? "" : r.curto;
+        String texto;
+        if (bus != null) {
+            g.veiculo = veiculo; g.sentido = Objects.toString(bus.get("headsign"), ""); g.atrasoAvisado = atrasoDe(bus);
+            Object eta = bus.get("etaMin"); g.perto = eta instanceof Number && ((Number) eta).intValue() <= A_CHEGAR_MIN + 1;
+            Long d = g.atrasoAvisado;
+            String estado = d == null ? "" : d >= ATRASADO_MIN ? "Vai " + d + " min atrasado. " : d <= ADIANTADO_MIN ? "Vai " + (-d) + " min adiantado. " : "Vai a horas. ";
+            texto = estado + quando(eta) + " Avisamos se atrasar ou adiantar, quando estiver a chegar e quando chegar a " + g.nomeParagem + ".";
+        } else texto = "Ainda não vem nenhum a caminho de " + g.nomeParagem + ". Avisamos quando o próximo vier e depois se atrasar, quando estiver a chegar e quando chegar.";
         SEGUIMENTOS.put(g.chave(), g);
-        // primeiro aviso logo: confirma que os avisos chegam a este aparelho e diz como vem o autocarro agora
-        Long d = g.atrasoAvisado;
-        String estado = d == null ? "" : d >= ATRASADO_MIN ? "Vai " + d + " min atrasado. " : d <= ADIANTADO_MIN ? "Vai " + (-d) + " min adiantado. " : "Vai a horas. ";
-        int codigo = enviar(g, "A seguir o autocarro " + g.linha, estado + quando(eta) + " Avisamos se atrasar ou adiantar, quando estiver a chegar e quando chegar a " + g.nomeParagem + ".");
+        int codigo = enviar(g, "A seguir o autocarro " + g.linha, texto);   // primeiro aviso logo: confirma que chegam a este aparelho
         if (codigo == 404 || codigo == 410) { SEGUIMENTOS.remove(g.chave()); throw new ServidorPush.Recusado(410, "A inscrição deste aparelho expirou. Ative os avisos outra vez."); }
-        return obj("ok", true, "codigo", codigo, "linha", g.linha, "paragem", g.nomeParagem, "delay", d, "etaMin", eta);
+        return obj("ok", true, "codigo", codigo, "linha", g.linha, "paragem", g.nomeParagem, "aCaminho", bus != null, "delay", bus == null ? null : bus.get("delay"), "etaMin", bus == null ? null : bus.get("etaMin"));
     }
 
     // DELETE /api/push/seguir {endpoint, paragem, veiculo}
     static Map<String, Object> deixar(Map<String, Object> b) {
         String e = str(b, "endpoint"); if (e.isEmpty()) throw new ServidorPush.Recusado(400, "Falta o endereço de push.");
-        return obj("ok", SEGUIMENTOS.remove(ServidorPush.hashEndpoint(e) + "|" + str(b, "paragem") + "|" + str(b, "veiculo")) != null);
+        return obj("ok", SEGUIMENTOS.remove(chaveDe(e, str(b, "paragem"), str(b, "veiculo"), str(b, "rota"))) != null);
     }
 
     // POST /api/push/seguindo {endpoint}: os autocarros que este aparelho segue (para a interface mostrar o botão certo)
@@ -106,6 +123,15 @@ class ServidorAvisoAutocarro extends ServidorBase {
             Paragem pg = c.paragens.get(g.paragem); if (pg == null) { SEGUIMENTOS.remove(g.chave()); continue; }
             List<Object> prox = porParagem.computeIfAbsent(g.paragem, k -> ServidorVeiculos.proximosVeiculos(c, pg, t));
             Map<String, Object> bus = null;
+            if (g.veiculo == null) {                                               // a espera do proximo autocarro da linha
+                bus = primeiroDaLinha(prox, g.rota);
+                if (bus == null) continue;
+                g.veiculo = (String) bus.get("id"); g.sentido = Objects.toString(bus.get("headsign"), ""); g.atrasoAvisado = atrasoDe(bus); g.visto = agora;
+                Long d = g.atrasoAvisado; Object eta = bus.get("etaMin");
+                String estado = d == null ? "" : d >= ATRASADO_MIN ? " Vai " + d + " min atrasado." : d <= ADIANTADO_MIN ? " Vai " + (-d) + " min adiantado." : "";
+                int codigo = enviar(g, "Autocarro " + g.linha + " a caminho", "O autocarro " + g.linha + (g.sentido.isEmpty() ? "" : " (→ " + g.sentido + ")") + " vem a caminho de " + g.nomeParagem + "." + estado + " " + quando(eta));
+                if (codigo == 404 || codigo == 410) { SEGUIMENTOS.remove(g.chave()); continue; }
+            }
             for (Object o : prox) { Map<String, Object> m = mapa(o); if (g.veiculo.equals(m.get("id"))) { bus = m; break; } }
             for (String[] a : regras(g, bus, agora)) {
                 int codigo = enviar(g, a[0], a[1]);

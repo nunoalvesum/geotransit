@@ -21,6 +21,8 @@ function sideVehicles() {
   if (sel) {
     const r = routesById[sel.route];
     h += modelo('veiculos/sideVehicles-1', { r, sel });
+    const mb = S.mode === 'destino' && S.dest.melhor;   // Onde quer ir?: os avisos são até à paragem onde se apanha o autocarro
+    if (mb && mb.stop && mb.route && mb.route.id === sel.route) h += seguirHtml(mb.stop.id, sel.id, sel.route);
     return h;
   }
   if (!vs.length) {

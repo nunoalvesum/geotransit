@@ -56,8 +56,12 @@ const GTPush = (() => {
     if (!chave) return 'no-key';
     const reg = await registo();
     if (!reg) return 'no-sw';
-    try { return (await enviar(await subscrever(reg, chave))) ? 'ok' : 'failed'; }
+    try { const sub = await subscrever(reg, chave); if (!(await enviar(sub))) return 'failed'; exemplo(sub); return 'ok'; }
     catch { return 'failed'; }
+  }
+  // logo a seguir a ativar: o servidor manda um aviso de exemplo de um autocarro daqui a 10 s (sai do servidor: chega mesmo com a app fechada)
+  function exemplo(sub) {
+    fetch('/api/push/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON() }) }).catch(() => {});
   }
   async function desativar() {
     const reg = await registo(); const sub = reg && await reg.pushManager.getSubscription();
@@ -163,10 +167,10 @@ const GTPush = (() => {
     const sim = el.querySelector('[data-c=sim]');
     if (sim) sim.onclick = async () => {
       const r = await ativar(chavePronta());   // o pedido de autorização é o primeiro await do clique
-      if (r === 'no-key') await sincronizar();
+      if (r === 'no-key') { await sincronizar(); if (subAtual) exemplo(subAtual); }
       fechar();
       const t = window.toast || (() => {});
-      t(r === 'ok' || r === 'no-key' ? 'Avisos ligados. Numa paragem ou no «Onde quer ir?», toque em «Avisar-me deste autocarro».' : r === 'denied' ? 'Avisos recusados. Pode ligá-los nas definições do browser.' : 'Não foi possível ligar os avisos. Tente em Fornecimentos → Avisos neste aparelho.');
+      t(r === 'ok' || r === 'no-key' ? 'Avisos ligados. Daqui a 10 s chega um aviso de exemplo.' : r === 'denied' ? 'Avisos recusados. Pode ligá-los nas definições do browser.' : 'Não foi possível ligar os avisos. Tente em Fornecimentos → Avisos neste aparelho.');
     };
     document.body.appendChild(el);
     (sim || el.querySelector('button')).focus();

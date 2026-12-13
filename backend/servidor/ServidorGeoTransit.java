@@ -88,7 +88,7 @@ public class ServidorGeoTransit extends ServidorBase {
             if (caminho.startsWith("/api/gestao/") && metodo.equals("POST") && !GESTAO_ABERTA && !daMaquina(ex)) {
                 responderJson(ex, 403, obj("erro", "A gest\u00e3o de fontes s\u00f3 est\u00e1 aberta a partir do computador do servidor (falta a autentica\u00e7\u00e3o do gestor).")); return;
             }
-            if (caminho.equals("/api/push/subscricoes") || caminho.equals("/api/push/teste") || caminho.startsWith("/api/push/segui")) ServidorPush.verificarPedidoPush(ex);
+            if (caminho.equals("/api/push/subscricoes") || caminho.equals("/api/push/teste") || caminho.startsWith("/api/push/segui") || caminho.equals("/api/push/demo")) ServidorPush.verificarPedidoPush(ex);
             String aparelho = Objects.toString(ex.getRequestHeaders().getFirst("X-Aparelho"), "");
             Object r = switch (caminho) {
                 case "/api/estado" -> obj("ok", true, "carregadoEm", cat.carregadoEm, "rotas", cat.rotas.size(), "paragens", cat.paragens.size(), "viagens", cat.viagens.size(),
@@ -117,6 +117,7 @@ public class ServidorGeoTransit extends ServidorBase {
                 case "/api/push/evento" -> metodo.equals("POST") ? ServidorPush.pushEvento(b, ex) : null;
                 case "/api/push/verificar" -> ServidorPush.verificarValidade();
                 case "/api/push/seguir" -> metodo.equals("DELETE") ? ServidorAvisoAutocarro.deixar(b) : metodo.equals("POST") ? ServidorAvisoAutocarro.seguir(b, ex) : null;
+                case "/api/push/demo" -> metodo.equals("POST") ? ServidorAvisoAutocarro.demo(b) : null;
                 case "/api/push/seguindo" -> metodo.equals("POST") ? ServidorAvisoAutocarro.seguindo(b) : null;
                 default -> null;
             };

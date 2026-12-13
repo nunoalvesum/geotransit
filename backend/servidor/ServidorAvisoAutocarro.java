@@ -95,6 +95,41 @@ class ServidorAvisoAutocarro extends ServidorBase {
         return obj("ok", true, "codigo", codigo, "linha", g.linha, "paragem", g.nomeParagem, "aCaminho", bus != null, "delay", bus == null ? null : bus.get("delay"), "etaMin", bus == null ? null : bus.get("etaMin"));
     }
 
+    // POST /api/push/demo {subscription}: logo a seguir a ativar os avisos, um aviso de EXEMPLO de autocarro 10 s depois
+    // (mostra como sao os avisos sem ter de esperar por um autocarro; sai do servidor, por isso chega mesmo com a app fechada).
+    // Usa um autocarro simulado que esteja agora a caminho de uma paragem, com o atraso e o tempo verdadeiros; sem nenhum, um texto fixo.
+    static final java.util.concurrent.ScheduledExecutorService DEMO = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "aviso-exemplo"); t.setDaemon(true); return t; });
+    static Map<String, Object> demo(Map<String, Object> b) {
+        if (!ServidorPush.Push.ligado()) throw new ServidorPush.Recusado(503, "Os avisos estão desligados neste servidor.");
+        Map<String, Object> s = ServidorPush.subscricaoValida(b);
+        DEMO.schedule(() -> {
+            String[] a = exemplo();
+            ServidorPush.enviarCodigo(new String[] { "0", (String) s.get("endpoint"), (String) s.get("p256dh"), (String) s.get("auth") },
+                ServidorPush.aviso(a[0], a[1], "/", "exemplo"), 600, "high", "exemplo");
+        }, 10, TimeUnit.SECONDS);
+        return obj("ok", true, "emSegundos", 10);
+    }
+    static String[] exemplo() {
+        try (java.sql.Connection db = ligar()) {
+            Catalogo c = cat;
+            for (String[] l : q(db, "SELECT a.codigo, vp.rota_id_externo, vp.viagem_id_externo, vp.atraso_s FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id JOIN autoridade a ON a.id = f.autoridade_id "
+                    + "WHERE f.estado = 'a_atualizar' AND vp.tipo = 'simulado' AND vp.atualizada_em >= NOW() - INTERVAL 2 MINUTE ORDER BY RAND() LIMIT 5")) {
+                Rota r = null; for (Rota x : c.rotas.values()) if (x.aut.equals(l[0]) && x.ext.equals(l[1])) { r = x; break; }
+                Viagem v = null; if (r != null) for (Viagem x : c.viagens.values()) if (x.rota == r.id && x.ext.equals(l[2])) { v = x; break; }
+                if (v == null) continue;
+                int s = LocalTime.now(FUSO).toSecondOfDay(), atraso = l[3] == null ? 0 : Integer.parseInt(l[3]);
+                for (int i = 0; i < v.paragens.length; i++) {                      // a proxima paragem a que chega daqui a 2 min ou mais
+                    int eta = v.chegada[i] + atraso - s; if (eta < 120) continue;
+                    Paragem p = c.paragens.get(c.paragemDb.get(v.paragens[i])); if (p == null) continue;
+                    int min = (int) Math.ceil(eta / 60.0), d = Math.round(atraso / 60f);
+                    String estado = d >= ATRASADO_MIN ? " Vai " + d + " min atrasado." : d <= ADIANTADO_MIN ? " Vai " + (-d) + " min adiantado." : " Vai a horas.";
+                    return new String[] { "Autocarro " + r.curto + " a caminho", "Exemplo: o autocarro " + r.curto + " (→ " + c.destino(v) + ") chega a " + p.nome + " daqui a " + min + " min." + estado + " Para receber os do seu autocarro, toque em «Avisar-me deste autocarro»." };
+                }
+            }
+        } catch (Exception e) { System.out.println("aviso de exemplo: " + e.getMessage()); }
+        return new String[] { "Autocarro a chegar", "Exemplo: o seu autocarro chega à paragem daqui a 2 min. Para receber os do seu autocarro, toque em «Avisar-me deste autocarro»." };
+    }
+
     // DELETE /api/push/seguir {endpoint, paragem, veiculo}
     static Map<String, Object> deixar(Map<String, Object> b) {
         String e = str(b, "endpoint"); if (e.isEmpty()) throw new ServidorPush.Recusado(400, "Falta o endereço de push.");

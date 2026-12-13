@@ -294,7 +294,7 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 .folhapega{display:none}
 @media (max-width:760px){
   #mapapp .side{max-height:40%;transition:max-height .3s cubic-bezier(.4,0,.2,1)}
-  body.folha-aberta #mapapp .side{max-height:75%}
+  body.folha-aberta #mapapp .side{max-height:92%}   /* o painel tem zoom .8: 92% fica em ~75% do ecrã */
   body.folha-aberta #mapapp .stage{min-height:20%}   /* mais específica que a regra do mapa.css (min-height 38%), que impedia a folha de subir */
   .folhapega{display:flex;justify-content:center;align-items:center;position:sticky;top:0;z-index:5;width:100%;height:26px;margin:0 0 -4px;padding:0;border:0;background:var(--panel,#fff);cursor:pointer;flex:0 0 auto}
   .folhapega span{display:block;width:44px;height:5px;border-radius:3px;background:#c7c7cc}

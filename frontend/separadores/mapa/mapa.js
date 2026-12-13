@@ -157,7 +157,7 @@ function renderMapPage() {
       if (!S.selRoute && !noDestino) GTMap.guardarVista('linha');   // guarda a vista de antes de escolher a linha (ex.: a da sua posição) para voltar a ela ao tirar a escolha
       S.stop = null; S.semParLinha = null; S.selRoute = S.selRoute === id ? null : id; renderMapPage(); if (S.selRoute) GTMap.focusRoute(S.selRoute); else if (noDestino) GTMap.focusPonto(S.dest.res.place); else GTMap.voltarVista('linha');
       const b = document.querySelector(`#side [data-route="${id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, onVehicle: id => { S.veh = id; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(id); } };
+    }, onVehicle: id => { S.veh = id; renderMapPage(); irAoVeiculo(id); } };
   if (S.selRoute) o.highlight = [S.selRoute];
   if (S.mode === 'regiao' && S.minhaPos) { o.markers.me = S.minhaPos.xy; o.markers.meLabel = 'Está aqui'; }   // ◎: onde estou
   if (S.mode === 'regiao' && S.selRoute) {   // linha escolhida: os temas mostram só o que é dessa linha (também com uma paragem aberta)
@@ -202,6 +202,12 @@ function renderMapPage() {
     else if (r && r.none) o.highlight = r.routes.map(x => x.id);
     else o.highlight = [];
     o.routes = o.highlight.length ? o.routes.filter(id => o.highlight.includes(id)) : []; o.noContext = true;   // Perto de mim: só a linha do resultado; antes de procurar não se vê nenhuma
+  }
+  // autocarro escolhido: o percurso dele fica em destaque (as outras linhas esbatidas) e continua desenhado com «Esconder linhas»
+  const vSel = S.veh && (o.vehicles || []).find(v => v.id === S.veh);
+  if (vSel && routesById[vSel.route]) {
+    o.highlight = [vSel.route]; o.keepRoutes = [...(o.keepRoutes || []), vSel.route];
+    if (!(o.routes || []).includes(vSel.route)) o.routes = [...(o.routes || []), vSel.route];
   }
   GTMap.render(o);
   renderSide();
@@ -329,7 +335,7 @@ function bindSide() {
   });
   side.querySelectorAll('[data-route]').forEach(b => b.onclick = () => { if (!S.selRoute && S.mode !== 'destino') GTMap.guardarVista('linha'); S.semParLinha = null; S.selRoute = S.selRoute === b.dataset.route ? null : b.dataset.route; renderMapPage(); if (S.selRoute) caminhoDaOpcao(S.selRoute); if (S.mode === 'destino') { if (S.dest.origem) GTMap.focusPontos(pontosDoPercurso()); return; } if (S.selRoute) GTMap.focusRoute(S.selRoute); else GTMap.voltarVista('linha'); });   // ao tirar a linha volta à vista de antes de a escolher   // no destino o zoom enquadra origem, destino, entrada e saída da linha   // a linha escolhida aparece toda, com uma animação
   side.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { S.day = b.dataset.day; S.stopData = await consulta.paragem(S.stop, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); });
-  side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderSide(); GTMap.vehicles(veiculosAtuais(), S.veh); irAoVeiculo(S.veh); });
+  side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; renderMapPage(); irAoVeiculo(S.veh); });
   const act = {
     'veh-on': async () => {   // UC02 passo 1
       GTMap.guardarVista('veh'); S.vehOn = true; S.veh = null; S.stop = null; S.vehDireto = false; await tickVehicles();   // guarda a vista para «Todos os veículos» voltar aonde estava
@@ -341,7 +347,7 @@ function bindSide() {
     'veh-on-melhor': () => { const mb = S.dest.melhor; if (mb && mb.route) S.selRoute = mb.route.id; return act['veh-on'](); },   // «Ver o autocarro» da melhor opção: é o autocarro da linha da melhor opção, mesmo que antes se tivesse escolhido outra linha da lista
     'veh-off': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); },
     'veh-voltar': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); GTMap.voltarVista('veh'); },   // de «Ver o autocarro»: volta logo ao painel e à vista de antes
-    'veh-unsel': () => { S.veh = null; renderSide(); GTMap.vehicles(veiculosAtuais(), null); if (S.vehOn) GTMap.voltarVista('veh'); },   // volta à vista de antes de escolher o autocarro
+    'veh-unsel': () => { S.veh = null; renderMapPage(); if (S.vehOn) GTMap.voltarVista('veh'); },   // volta à vista de antes de escolher o autocarro
     'stop-back': () => { S.stop = null; renderMapPage(); },
     'loc-yes': async () => {
       if (GT.real) {                      // UC03 passo 3 com a localização verdadeira (A1: recusada ou fora da zona -> marcar no mapa)

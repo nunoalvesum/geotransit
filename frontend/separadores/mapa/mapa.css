@@ -173,3 +173,9 @@ body.sideclosed .sidetoggle{right:0}
 .stage #zme.linha .zmetxt small{font-size:6.5px!important;letter-spacing:.2px;font-weight:500}
 .stage #zme.baixo{top:auto;bottom:84px;left:auto!important;right:16px;transform:none}   /* ecrãs estreitos: o meio em cima chocava com os separadores do topo */
 @media (max-width:760px){.stage.pentagon #zme{height:32px!important;padding:0 12px 0 9px!important;font-size:12px!important}}
+
+/* autocarro escolhido: halo a pulsar; no esquema, os outros autocarros esbatidos (desenho-do-mapa.js) */
+.gt-veh-sel > div:first-child{animation:gtVehPulso 1.6s ease-in-out infinite}
+@keyframes gtVehPulso{0%,100%{box-shadow:0 0 0 4px rgba(11,107,203,.35)}50%{box-shadow:0 0 0 12px rgba(11,107,203,.08)}}
+#vehlayer.temsel .veh:not(.sel){opacity:.4}
+@media (prefers-reduced-motion:reduce){.gt-veh-sel > div:first-child{animation:none}}

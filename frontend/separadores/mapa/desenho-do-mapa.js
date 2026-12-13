@@ -249,13 +249,14 @@
       : v.type === 'planeado' ? `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="#fffefb" stroke="#1b2026" stroke-width="2.5" stroke-dasharray="4 3"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026">${r.short}</text>`
       : `<rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="5" fill="url(#simpat)" stroke="#0b6bcb" stroke-width="2.5"/><text y="5" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="15" fill="#1b2026" paint-order="stroke" stroke="#fffefb" stroke-width="3">${r.short}</text><rect x="-27" y="14" width="54" height="15" fill="#0b6bcb"/><text y="25" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="11" fill="#fffefb">SIMULADO</text>`;
     if (opts.vehFaded && opts.vehFaded.has(v.route)) box = box.replace(/(<rect[^>]*?)stroke="[^"]*"/, '$1stroke="#f2b705"');   // outras rotas que passam no destino: o contorno (tracejado) a amarelo
-    return `<g class="veh" data-veh="${v.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${f === 1 ? '' : ` scale(${f.toFixed(4)})`}" role="button" aria-label="Veículo da linha ${r.short}, ${v.type}">${sel ? '<circle r="26" fill="none" stroke="#0b6bcb" stroke-width="3"/>' : ''}${box}</g>`;
+    return `<g class="veh${sel ? ' sel' : ''}" data-veh="${v.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${f === 1 ? '' : ` scale(${f.toFixed(4)})`}" role="button" aria-label="Veículo da linha ${r.short}, ${v.type}">${sel ? '<circle r="26" fill="none" stroke="#0b6bcb" stroke-width="3"/>' : ''}${box}</g>`;
   }
   // com uma paragem aberta e um autocarro escolhido, o mapa mostra so esse autocarro (a lista do painel continua completa)
   function vistos() { const vs = (opts.vehicles || []).filter(v => !opts.vehOnly || opts.vehOnly.has(v.route)); return opts.selectedVehicle && typeof S !== 'undefined' && S && !S.vehOn && S.stop ? vs.filter(v => v.id === opts.selectedVehicle) : vs; }
   function drawVehiclesSchema() {
     const L = svg.querySelector('#vehlayer'); if (!L) return;
     const vs = vistos();
+    L.classList.toggle('temsel', !!opts.selectedVehicle && vs.some(x => x.id === opts.selectedVehicle));
     L.innerHTML = '<defs><pattern id="simpat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fffefb"/><rect width="3" height="6" fill="#0b6bcb"/></pattern></defs>' + vs.map(v => vehSvg(v, v.id === opts.selectedVehicle)).join('');
     L.querySelectorAll('[data-veh]').forEach(g => g.addEventListener('click', e => { e.stopPropagation(); opts.onVehicle && opts.onVehicle(g.dataset.veh); }));
   }
@@ -328,7 +329,7 @@
   let linhasGeo = [];                  // [polyline, rota, carril, escolhida] para refazer os carris e a espessura quando o zoom muda
 
   // ---------------- geográfico (Leaflet + OpenStreetMap) ----------------
-  let lmap = null, lyr = null, vlyr = null, ctxLyr = null, plyr = null, estac = [];
+  let lmap = null, lyr = null, vlyr = null, ctxLyr = null, plyr = null, estac = [], segue = true;
   let ultimoPin = null;   // último destino desenhado (para não repetir a animação do alfinete)
   // as rotas das outras regiões aparecem sempre, mais finas, por baixo das da região escolhida
   function ensureLeaflet() {
@@ -501,12 +502,16 @@
       const r = routesById[v.route]; vivos.add(v.id);
       const st = v.type === 'observado' ? 'background:#1b2026;color:#fffefb' : v.type === 'planeado' ? 'background:#fffefb;color:#1b2026;border:2.5px dashed #1b2026' : 'background:repeating-linear-gradient(45deg,#0b6bcb 0 3px,#fffefb 3px 6px);color:#1b2026;border:2.5px solid #0b6bcb';
       const tag = v.type === 'simulado' ? '<div style="background:#0b6bcb;color:#fffefb;font:700 10px \'Barlow Condensed\';padding:1px 4px;margin-top:2px;text-align:center">SIMULADO</div>' : '';
-      const sel = v.id === opts.selectedVehicle ? 'outline:3px solid #0b6bcb;outline-offset:3px;' : '';
+      const temSel = !!opts.selectedVehicle && vistos().some(x => x.id === opts.selectedVehicle), eSel = v.id === opts.selectedVehicle;
+      // com um autocarro escolhido: ele fica maior, com um halo a pulsar e por cima; os outros ficam pequenos e esbatidos
+      const sel = eSel ? 'outline:3px solid #0b6bcb;outline-offset:3px;box-shadow:0 0 0 7px rgba(11,107,203,.25);font-size:19px !important;' : '';
+      const fora = temSel && !eSel ? 'opacity:.4;transform:translate(-50%,-50%) scale(.8)' : 'transform:translate(-50%,-50%)';
       const amarelo = !(opts.vehFaded && opts.vehFaded.has(v.route)) ? '' : v.type === 'planeado' ? ';border:3px dashed #f2b705' : ';border:3px solid #f2b705';   // outras rotas que passam no destino: o contorno (tracejado) a amarelo
-      const html = `<div style="transform:translate(-50%,-50%);display:inline-block"><div style="${st}${amarelo};${sel}border-radius:5px;padding:2px 7px;font:700 15px 'Barlow Condensed';text-align:center">${r.short}</div>${tag}</div>`;
+      const html = `<div class="${eSel ? 'gt-veh-sel' : ''}" style="${fora};display:inline-block"><div style="${st}${amarelo};border-radius:5px;padding:2px 7px;font:700 15px 'Barlow Condensed';text-align:center;${sel}">${r.short}</div>${tag}</div>`;
       let mk = vmk.get(v.id);
       if (mk && vlyr.hasLayer(mk)) { mk.setLatLng(v.geo); if (mk._html !== html) { mk.setIcon(L.divIcon({ className: '', html })); mk._html = html; } }
       else { mk = L.marker(v.geo, { icon: L.divIcon({ className: '', html }) }).addTo(vlyr); mk._html = html; mk.on('click', () => opts.onVehicle && opts.onVehicle(v.id)); vmk.set(v.id, mk); }
+      mk.setZIndexOffset(eSel ? 2000 : 0);
     }
     for (const [id, mk] of vmk) if (!vivos.has(id)) { vlyr.removeLayer(mk); vmk.delete(id); }
   }
@@ -515,6 +520,13 @@
   window.GTMap = {
     render(o) { opts = o; mode === 'esquema' ? drawSchema() : drawGeo(); },
     vehicles(vs, sel) { opts.vehicles = vs; opts.selectedVehicle = sel; mode === 'esquema' ? drawVehiclesSchema() : drawVehiclesGeo(); },
+    // acompanhar o autocarro escolhido: desliza o mapa quando ele sai do centro do ecrã; pára quando o utilizador arrasta o mapa
+    acompanhar(v, ligar) {
+      if (ligar) { segue = true; return; }
+      if (!segue || !v || mode !== 'geo' || !lmap || !v.geo) return;
+      if (!lmap._gtArrasto) { lmap._gtArrasto = true; lmap.on('dragstart', () => { segue = false; }); }
+      if (!lmap.getBounds().pad(-0.25).contains(v.geo)) lmap.panTo(v.geo, { animate: true, duration: 0.8 });
+    },
     setMode(m) {
       const at = document.getElementById('attrib'); if (at) at.classList.toggle('esquema', m === 'esquema');   // no esquema não há mapa do OSM por baixo, por isso o crédito sai
       mode = m;

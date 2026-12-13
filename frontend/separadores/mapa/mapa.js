@@ -213,6 +213,16 @@ function renderMapPage() {
   renderSide();
 }
 
+// pega da folha (telemóvel): tocar abre/fecha; arrastar para cima abre, para baixo fecha
+function ligarPega(b) {
+  if (!b) return;
+  const pôr = abrir => { document.body.classList.toggle('folha-aberta', abrir); b.setAttribute('aria-expanded', abrir); b.setAttribute('aria-label', abrir ? 'Baixar o painel (mais mapa)' : 'Subir o painel (ver mais informação)'); setTimeout(() => window.GTMap && GTMap.resize(true), 320); };
+  let y0 = null, arrastou = false;
+  b.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; arrastou = false; }, { passive: true });
+  b.addEventListener('touchmove', e => { if (y0 != null && Math.abs(e.touches[0].clientY - y0) > 25) arrastou = true; }, { passive: true });
+  b.addEventListener('touchend', e => { if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if (arrastou) { e.preventDefault(); pôr(dy < 0); } });
+  b.onclick = () => { if (!arrastou) pôr(!document.body.classList.contains('folha-aberta')); arrastou = false; };
+}
 // ---------------- painel direito ----------------
 // parte de cima do painel (separadores Região / Destino / Perto de mim e as cidades), que fica também com os veículos abertos
 function cabecalhoModo() {
@@ -247,7 +257,10 @@ function renderSide() {
   // ao escolher uma linha o painel volta a desenhar-se: a lista fica onde estava (não salta para o topo), desde que seja o mesmo painel
   const chave = [S.mode, !!S.vehOn, !!S.stop, S.region || '', !!S.dest.res, !!(S.dest.origem && S.dest.melhor), S.perto.phase].join('|');
   const antes = renderSide.chave === chave && !S.enter ? { p: side.scrollTop, l: ($('#side .list') || {}).scrollTop || 0 } : null; renderSide.chave = chave;
-  side.innerHTML = h;
+  // telemóvel: o painel é uma folha com pega; fechada fica baixa (mais mapa), aberta sobe (tocar ou arrastar a pega)
+  const aberta = document.body.classList.contains('folha-aberta');
+  side.innerHTML = `<button type="button" class="folhapega" aria-expanded="${aberta}" aria-controls="side" aria-label="${aberta ? 'Baixar o painel (mais mapa)' : 'Subir o painel (ver mais informação)'}"><span></span></button>` + h;
+  ligarPega(side.querySelector('.folhapega'));
   if (muda) { side.classList.toggle('solinha', soLinha); if (h0) cortina(side, h0, soLinha); }
   const home = S.mode === 'regiao' && !S.region && !S.vehOn, was = side.classList.contains('home');   // separadores grandes na lista de regiões
   side.classList.toggle('home', home);

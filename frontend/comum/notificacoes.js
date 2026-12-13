@@ -169,7 +169,7 @@ const GTPush = (() => {
     const el = document.createElement('div'); el.className = 'gt-convite'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'gt-convite-t');
     el.innerHTML = iosSemApp
       ? '<div class="caixa"><b id="gt-convite-t">Avisos do seu autocarro</b><p>No iPhone, os avisos só funcionam com a app no ecrã principal: no Safari toque em Partilhar → «Adicionar ao ecrã principal» e abra o GeoTransit pelo ícone.</p><div class="acoes"><button type="button" class="btn" data-c="nao">Percebi</button></div></div>'
-      : '<div class="caixa"><b id="gt-convite-t">Ativar avisos?</b><p>Saiba no telemóvel quando o seu autocarro se atrasa, se adianta, está a chegar e chegou à paragem.</p><div class="acoes"><button type="button" class="btn" data-c="sim" data-haptic>Ativar avisos</button><button type="button" class="btn light" data-c="nao">Agora não</button></div></div>';
+      : '<div class="caixa"><b id="gt-convite-t">Ativar avisos?</b><p>Saiba no telemóvel quando o seu autocarro se atrasa, se adianta, está a chegar e chegou à paragem.</p><div class="acoes"><button type="button" class="btn" data-c="sim" data-haptic>Ativar avisos</button><button type="button" class="gt-convite-nao" data-c="nao">Agora não</button></div></div>';
     const fechar = () => { sessionStorage.setItem('gt-convite', '1'); el.remove(); };
     el.querySelector('[data-c=nao]').onclick = fechar;
     const sim = el.querySelector('[data-c=sim]');

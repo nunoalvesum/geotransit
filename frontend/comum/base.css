@@ -227,8 +227,12 @@ body:not(.nomap) .langfloat{top:31px}
 .seglinhas{display:flex;flex-direction:column;gap:6px;margin:10px 0}
 .gt-convite{position:fixed;inset:0;z-index:3000;display:flex;align-items:flex-end;justify-content:center;background:rgba(27,32,38,.35);padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 .gt-convite .caixa{background:var(--panel,#fffefb);border:1.5px solid var(--ink,#1b2026);max-width:420px;width:100%;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.gt-convite .caixa{text-align:center;align-items:center}
 .gt-convite .caixa b{font-size:18px}.gt-convite .caixa p{margin:0}
-.gt-convite .acoes{display:flex;gap:8px;flex-wrap:wrap}
+.gt-convite .acoes{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;margin-top:4px}
+.gt-convite .acoes .btn{min-width:220px;justify-content:center}
+.gt-convite-nao{border:0;background:none;color:#6b7280;font:inherit;font-size:14px;padding:10px 16px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.gt-convite-nao:hover,.gt-convite-nao:focus-visible{color:var(--ink,#1b2026)}
 @media (min-width:761px){.gt-convite{align-items:center}}
 
 /* app instalada (iPhone): a página fica presa ao ecrã; ao abrir a frio o iOS deixava-a às vezes deslocada (ver mapa.js, reajustar) */

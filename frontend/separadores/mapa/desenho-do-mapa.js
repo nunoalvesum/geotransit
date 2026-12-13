@@ -338,6 +338,11 @@
     ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); plyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);
     // no flyTo o Leaflet só estica o desenho (paragens, linhas) e redesenha no fim: as bolas cresciam muito e depois saltavam para o tamanho certo.
     // Aqui redesenha-se a cada passo do voo, para tudo manter o tamanho e o zoom ser gradual.
+    // nomes que aparecem ao passar o rato (paragens, linhas): fecham-se quando o mapa mexe, porque com o mapa a andar por baixo do rato
+    // o «mouseout» às vezes não chega e o nome ficava preso no mapa (as legendas fixas, como «Está aqui», ficam)
+    const fecharDicas = () => lmap.eachLayer(l => { const t = l.getTooltip && l.getTooltip(); if (t && !t.options.permanent && l.isTooltipOpen()) l.closeTooltip(); });
+    lmap.on('movestart zoomstart moveend zoomend', fecharDicas);
+    lmap.getContainer().addEventListener('mouseleave', fecharDicas);
     const voar = lmap.flyTo;
     lmap.flyTo = function () {
       const passo = () => { const rs = new Set(); lmap.eachLayer(l => { if (l._renderer) rs.add(l._renderer); }); rs.forEach(r => { r._center = lmap.getCenter(); r._zoom = lmap.getZoom(); r._reset(); }); };

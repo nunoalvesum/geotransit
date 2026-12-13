@@ -213,6 +213,11 @@ label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}
 
 @media (max-width:760px){
 /* barra de navegação mais perto do fundo do ecrã; o conteúdo das páginas acaba antes dela (--navh, medido no mapa.js) */
-.floattop #nav{bottom:calc(10px + env(safe-area-inset-bottom) * .6)}
+.floattop #nav{left:34px;right:34px;bottom:calc(4px + env(safe-area-inset-bottom) * .45)}   /* (com o zoom .72 do topo, 34 = ~24 px no ecrã) em baixo (a barrinha do iPhone some), mais curta: os cantos redondos da barra ficam longe dos cantos redondos do ecrã do iPhone */
+.floattop #nav{grid-template-columns:repeat(4,minmax(0,1fr))}   /* 4 colunas mesmo iguais (com 1fr, os textos compridos alargavam a sua) */
 #pageapp{padding-bottom:var(--navh,96px)}
+/* no mapa, o topo desce 14 px no ecrã: o desfocado que o iPhone (iOS 26) põe por baixo da barra de estado deixa de apanhar o logótipo e o PT/EN
+   (o .floattop tem zoom .72, por isso 14 px no ecrã = 14/.72 nas suas unidades; o mapa.css desce o resto pela mesma medida) */
+body:not(.nomap) .floattop{top:calc(10px + 14px / .72)}
+body:not(.nomap) .langfloat{top:28px}
 }

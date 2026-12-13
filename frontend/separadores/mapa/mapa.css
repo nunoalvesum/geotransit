@@ -99,10 +99,10 @@ body.sideclosed .sidetoggle{right:0}
 .styleseg{top:150px}
 .ctrl{top:250px}
 .linesbtn{bottom:66px}
-/* tudo o que está em cima desce 14 px no ecrã, como o logótipo (base.css), para ficar fora do desfocado do iPhone (cada um a dividir pelo seu zoom) */
-.mtabs{top:76px}
-.mapchips,.styleseg{top:calc(150px + 14px / .68)}
-.ctrl{top:calc(250px + 14px / .56)}
+/* tudo o que está em cima desce 17 px no ecrã, como o logótipo (base.css), para ficar fora do desfocado do iPhone (cada um a dividir pelo seu zoom) */
+.mtabs{top:79px}
+.mapchips,.styleseg{top:calc(150px + 17px / .68)}
+.ctrl{top:calc(250px + 17px / .56)}
 }
 @media (max-width:760px){
 /* pentágono maior: nomes por cima dos pontos */

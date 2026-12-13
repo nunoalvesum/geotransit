@@ -47,6 +47,24 @@ function medirNav() {
   raiz.style.setProperty('--navh', Math.ceil(innerHeight - n.getBoundingClientRect().top + 8) + 'px');
 }
 window.addEventListener('resize', medirNav); window.addEventListener('load', medirNav); setTimeout(medirNav, 0);
+// iPhone, app instalada: ao abrir a frio o iOS às vezes acerta o tamanho do ecrã (barra de estado, zona segura) DEPOIS de a página
+// o ter medido, sem avisar com «resize», e pode deixar a página um pouco deslocada; o desenho fica fora do sítio e os toques
+// não batem certo. Nos primeiros segundos, ao voltar à app e quando o ecrã muda, volta a pôr a página no topo e, se o tamanho
+// mudou, refaz as medidas (mapa, pentágono, barra de navegação) como num «resize».
+(function () {
+  let w = innerWidth, h = innerHeight;
+  function reajustar() {
+    if (scrollX || scrollY) scrollTo(0, 0);
+    if (document.scrollingElement && document.scrollingElement.scrollTop) document.scrollingElement.scrollTop = 0;
+    if (innerWidth !== w || innerHeight !== h) { w = innerWidth; h = innerHeight; dispatchEvent(new Event('resize')); }
+    else medirNav();
+  }
+  [50, 250, 600, 1200, 2500, 4000].forEach(t => setTimeout(reajustar, t));
+  addEventListener('load', reajustar); addEventListener('pageshow', reajustar); addEventListener('orientationchange', () => setTimeout(reajustar, 300));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { setTimeout(reajustar, 50); setTimeout(reajustar, 600); } });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(reajustar, 50));
+  addEventListener('scroll', () => { if (scrollY) scrollTo(0, 0); }, { passive: true });   // a página nunca se desloca (só os painéis lá dentro)
+})();
 setTimeout(fitPentagon, 0);
 // UC01 passo 1 · {0a.1.1.i} pesquisa no mapa (região): escolher a região no pentágono.
 function chooseRegion(id) {            // UC01 passo 1

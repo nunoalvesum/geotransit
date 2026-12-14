@@ -75,8 +75,9 @@ function sideRegion() {
 }
 // UC01 passo 4 (+A5)
 // UC01 · {0a.1.3.i} detalhe da rota: horários de uma paragem (serviço {0a.1.1.c}).
+// abrir uma paragem: o mapa fica onde está (sem zoom); só desliza se a paragem ficou tapada pelos botões ou pelo painel
 async function openStop(id) { if (S.stop === id) { S.stop = null; S.stopData = null; renderMapPage(); return; }   // clicar outra vez na mesma paragem fecha-a
-  S.stop = id; S.stopData = null; S.veh = null; renderMapPage(); S.stopData = await consulta.paragem(id, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); }
+  S.stop = id; S.stopData = null; S.veh = null; renderMapPage(); { const s = stopsById[id]; if (s && s.geo) GTMap.mostrar(s.geo); } S.stopData = await consulta.paragem(id, S.day); renderSide(); GTMap.vehicles(S.stopData.buses || [], null); }
 // UC02: quando chega o autocarro mais próximo e de que tipo é a posição
 // «Avisar-me deste autocarro»: um autocarro (veiculo) ou o próximo da linha (rota) a caminho da paragem; chave «paragem|veiculo|rota»
 function seguirHtml(paragem, veiculo, rota, compacto) {

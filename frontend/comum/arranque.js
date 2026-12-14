@@ -1,7 +1,9 @@
 /* GeoTransit · Arranque: ajustes para o telemóvel e primeiro desenho da aplicação.
    Parte da interface (ver scripts/LEIA-ME.md). Os scripts partilham o mesmo âmbito global e carregam pela ordem do index.html. */
-// telemóvel: quando o painel muda de altura, o mapa reajusta-se ao novo espaço
-if (window.ResizeObserver) { let rt; new ResizeObserver(() => { if (innerWidth > 760 || S.view !== 'map' || document.body.classList.contains('nomap')) return; clearTimeout(rt); rt = setTimeout(() => { GTMap.resize(); GTMap.fit(); }, 120); }).observe($('#stage')); }
+// telemóvel: quando o painel muda de altura, o mapa reajusta-se ao novo espaço mantendo o centro do que se está a ver.
+// Só volta a enquadrar a região se a vista ainda é a automática (ninguém mexeu no mapa): antes enquadrava sempre, e tocar numa
+// paragem (o painel muda) afastava o mapa para a região toda
+if (window.ResizeObserver) { let rt; new ResizeObserver(() => { if (innerWidth > 760 || S.view !== 'map' || document.body.classList.contains('nomap')) return; clearTimeout(rt); rt = setTimeout(() => { GTMap.resize(); if (GTMap.vistaAuto()) GTMap.fit(); }, 120); }).observe($('#stage')); }
 // a app abre no pentágono das regiões (também no telemóvel): a localização só é pedida quando se toca em «Perto de mim» (UC03)
 // vindo de um aviso: abre o fornecimento (f) ou filtra a autoridade (a), e limpa o endereço
 (() => {

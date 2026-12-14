@@ -89,7 +89,7 @@
     else lmap.setView(v.c, v.z, { animate: true, duration: 0.8, easeLinearity: 0.2 });   // sem o voo que afastava muito
   }
   // voar até um ponto (ex.: o destino encontrado)
-  function focusPonto(pl, zoom, dur) {   // pl: lugar com xy (e geo, nos dados reais)
+  function focusPonto(pl, zoom, dur) {   vistaAuto = false;   // pl: lugar com xy (e geo, nos dados reais)
     const xy = pl.xy;
     if (mode === 'esquema') { const w = real() ? 220 : 500, h = w * 0.76; animarVB({ x: xy[0] - w / 2, y: xy[1] - h / 2, w, h }); }
     else if (lmap) {
@@ -102,7 +102,7 @@
     }
   }
   // voar até mostrar vários lugares (ex.: origem e destino)
-  function focusPontos(pls) {
+  function focusPontos(pls) { vistaAuto = false;
     pls = pls.filter(p => p && p.xy); if (!pls.length) return;
     if (pls.length === 1) return focusPonto(pls[0]);
     if (mode === 'esquema') {
@@ -118,8 +118,8 @@
     }
   }
   // ao escolher uma linha: o mapa voa até ela e mostra-a toda (geográfico: flyToBounds; esquema: viewBox animado)
-  let voo = 0;
-  function focusRoute(id) {
+  let voo = 0, vistaAuto = true;
+  function focusRoute(id) { vistaAuto = false;
     const r = (window.GT && GT.routesById || {})[id] || D.routes.find(x => x.id === id); if (!r) return;
     if (mode === 'esquema') {
       const b = window.GT && GT.real && GT.limites ? GT.limites([id]) : null; if (!b) return;
@@ -337,6 +337,8 @@
     // toque no telemóvel: o Leaflet trata como arrasto (e ignora o clique no autocarro ou na paragem) qualquer toque em que o dedo se mexa
     // mais de 3 px, o que no iPhone acontece muitas vezes; com 12 px um toque normal conta sempre como toque, e arrastar o mapa continua igual
     L.Draggable.prototype.options.clickTolerance = 12;
+    // vistaAuto: a vista é a que a app escolheu (enquadrar a região) e ninguém mexeu no mapa desde então; um toque, arrasto ou roda tira-a
+    ['pointerdown', 'touchstart', 'wheel'].forEach(t => document.getElementById('geomap').addEventListener(t, () => { vistaAuto = false; }, { passive: true, capture: true }));
     lmap = L.map('geomap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 22 }).setView([41.5505, -8.42], 13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 22, maxNativeZoom: 19 }).addTo(lmap);
     ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); plyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);
@@ -540,11 +542,20 @@
       this.render(opts);
     },
     mode: () => mode,
-    resize(suave) { if (lmap) lmap.invalidateSize(suave ? { pan: false, debounceMoveend: true } : undefined); if (mode === 'esquema' && real()) setVB(); },   // suave: o mapa não se recentra (não salta) e só se redesenha no fim
+    resize(suave) { if (lmap) lmap.invalidateSize(suave ? { pan: false, debounceMoveend: true } : { animate: false }); if (mode === 'esquema' && real()) setVB(); },   // suave: o mapa não se recentra (não salta) e só se redesenha no fim
     zoomIn() { mode === 'esquema' ? zoom(1 / 1.3) : lmap.zoomIn(); },
     zoomOut() { mode === 'esquema' ? zoom(1.3) : lmap.zoomOut(); },
     focusRoute, guardarVista, voltarVista, focusPonto, focusPontos,
-    fit() { if (mode === 'esquema') fit(); else { const reg = opts.region && opts.region.id, own = (window.GT && GT.real && reg) ? D.stops.filter(s => s.region === reg && s.geo).map(s => s.geo) : [];   // dados reais: vai para a propria regiao (as linhas do CIM atravessam varios concelhos)
+    vistaAuto: () => vistaAuto,
+    // mostrar um ponto escolhido (ex.: a paragem tocada) sem mudar o zoom: só desliza se estiver tapado pelos botões ou pelo painel
+    mostrar(geo) {
+      if (!lmap || mode === 'esquema' || !geo) return;
+      const p = lmap.latLngToContainerPoint(geo), t = lmap.getSize(), mob = innerWidth <= 760;
+      const m = mob ? { t: 150, b: 70, l: 40, r: 40 } : { t: 140, b: 80, l: 70, r: 90 };
+      const dx = p.x < m.l ? p.x - m.l - 20 : p.x > t.x - m.r ? p.x - (t.x - m.r) + 20 : 0, dy = p.y < m.t ? p.y - m.t - 20 : p.y > t.y - m.b ? p.y - (t.y - m.b) + 20 : 0;
+      if (dx || dy) lmap.panBy([dx, dy], { animate: true, duration: 0.35 });
+    },
+    fit() { vistaAuto = true; if (mode === 'esquema') fit(); else { const reg = opts.region && opts.region.id, own = (window.GT && GT.real && reg) ? D.stops.filter(s => s.region === reg && s.geo).map(s => s.geo) : [];   // dados reais: vai para a propria regiao (as linhas do CIM atravessam varios concelhos)
       const all = own.length > 20 ? own : D.routes.filter(r => (opts.routes || []).includes(r.id)).flatMap(r => r.geo); if (all.length) { const mob = innerWidth <= 760; lmap.fitBounds(all, mob ? { paddingTopLeft: [8, 128], paddingBottomRight: [8, 56] } : { padding: [30, 30] }); if (own.length > 20) lmap.setZoom(lmap.getZoom() + 0.5, { animate: false }); } } },   // no telemóvel desconta os botões a flutuar
     focus(x, y) { if (mode === 'esquema') { vb = { x: x - 300, y: y - 228, w: 600, h: 456 }; setVB(); } else lmap.setView(xyToLL(x, y), 15); },
   };

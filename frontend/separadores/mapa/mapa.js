@@ -232,7 +232,7 @@ function cabecalhoModo() {
 }
 // o painel passa da altura h0 à nova altura a deslizar; no fim o mapa ajusta-se ao espaço novo e volta a enquadrar a linha
 function cortina(side, h0, focar) {
-  const fim = () => { side.style.height = ''; side.style.transition = ''; if (window.GTMap) { GTMap.resize(); if (focar && S.selRoute) GTMap.focusRoute(S.selRoute); } };
+  const fim = () => { side.style.height = ''; side.style.transition = ''; if (window.GTMap) { GTMap.resize(true); if (focar && S.selRoute) GTMap.focusRoute(S.selRoute); } };
   const h1 = parseFloat(getComputedStyle(side).height); if (!h1 || Math.abs(h1 - h0) < 4) { fim(); return; }
   side.style.transition = 'none'; side.style.height = h0 + 'px'; void side.offsetHeight;
   side.style.transition = 'height .45s cubic-bezier(.4,0,.2,1)'; side.style.height = h1 + 'px';

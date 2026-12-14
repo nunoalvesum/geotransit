@@ -67,9 +67,28 @@ public class MapTempoReal {
         ultimosBD = out;
         return out;
     }
+    // Feeds da TUB fora do catalogo: o MAP ainda publica os enderecos antigos (parados); a MobiBus passou a servir estes. Substituem os do catalogo
+    // para a mesma autoridade e tipo (como um gateway configurado). TEMPO_REAL_FEEDS = "autoridade|url das posicoes|url dos atrasos" (varios com ';'),
+    // a mesma variavel do servidor online (ServidorTempoReal); "nenhum" usa so o catalogo.
+    static final String FEEDS_FIXOS = Optional.ofNullable(System.getenv("TEMPO_REAL_FEEDS")).filter(s -> !s.isBlank())
+        .orElse("cm-braga|https://mobibus-gateway.fleetaware.pt/gtfs-rt/feed/vehicle_positions.pb|https://mobibus-gateway.fleetaware.pt/gtfs-rt/feed/trip_updates.pb");
+    static List<Feed> feedsFixos() {
+        List<Feed> out = new ArrayList<>();
+        if (FEEDS_FIXOS.equalsIgnoreCase("nenhum")) return out;
+        for (String l : FEEDS_FIXOS.split(";")) {
+            String[] p = l.trim().split("\\|"); if (p.length < 2) continue;
+            for (int i = 1; i < p.length && i < 3; i++) {
+                if (!p[i].startsWith("https://")) continue;
+                Feed f = new Feed(); f.aut = p[0]; f.tipo = i == 1 ? "veiculos" : "atrasos"; f.nome = p[i].substring(p[i].lastIndexOf('/') + 1); f.url = p[i]; f.criado = "9999";
+                out.add(f);
+            }
+        }
+        return out;
+    }
     static List<Feed> fundir(List<Feed> catalogo) {
         Map<String, Feed> m = new LinkedHashMap<>();
         for (Feed f : catalogo) m.put(f.aut + "|" + f.tipo, f);
+        for (Feed f : feedsFixos()) m.put(f.aut + "|" + f.tipo, f);
         List<Feed> bd = feedsDaBD();
         for (Feed f : bd) m.put(f.aut + "|" + f.tipo, f);
         StringBuilder sb = new StringBuilder(); for (Feed f : bd) sb.append(f.aut).append('|').append(f.tipo).append('|').append(f.url).append(';');

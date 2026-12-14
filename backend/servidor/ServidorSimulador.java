@@ -55,6 +55,7 @@ class ServidorSimulador extends ServidorBase {
 
     static boolean simula(String aut) {
         if (EXCETO.contains(aut)) return false;
+        if (ServidorTempoReal.ativo(aut)) return false;          // ha autocarros reais desta autoridade a chegar: nao se poe uma copia simulada por cima
         if (SO.isBlank()) return true;
         return Arrays.asList(SO.split("\\s*,\\s*")).contains(aut);
     }

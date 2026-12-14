@@ -92,7 +92,7 @@ public class ServidorGeoTransit extends ServidorBase {
             String aparelho = Objects.toString(ex.getRequestHeaders().getFirst("X-Aparelho"), "");
             Object r = switch (caminho) {
                 case "/api/estado" -> obj("ok", true, "carregadoEm", cat.carregadoEm, "rotas", cat.rotas.size(), "paragens", cat.paragens.size(), "viagens", cat.viagens.size(),
-                                          "simulador", ServidorSimulador.LIGADO ? ServidorSimulador.ultimo : "desligado", "autocarrosSeguidos", ServidorAvisoAutocarro.SEGUIMENTOS.size());
+                                          "simulador", ServidorSimulador.LIGADO ? ServidorSimulador.ultimo : "desligado", "tempoReal", ServidorTempoReal.ultimo, "autocarrosSeguidos", ServidorAvisoAutocarro.SEGUIMENTOS.size());
                 case "/api/consulta/inicio" -> ServidorConsulta.inicio();
                 case "/api/consulta/regiao" -> ServidorConsulta.regiao(p);
                 case "/api/consulta/paragem" -> ServidorConsulta.paragem(p);
@@ -186,6 +186,7 @@ public class ServidorGeoTransit extends ServidorBase {
         ServidorPush.Push.iniciar(env("VAPID_SEED", ""));
         ServidorPush.garantirTabelasPush();
         System.out.println(ServidorPush.Push.ligado() ? "Avisos push: ligados." : "Avisos push: desligados (falta VAPID_SEED).");
+        ServidorTempoReal.iniciar();          // autocarros reais da TUB (feeds GTFS-Realtime), online onde a ingestao nao corre; TEMPO_REAL=nao desliga
         ServidorSimulador.iniciar();          // so com SIMULADOR=sim (no servidor online, onde a ingestao nao corre)
         ServidorAvisoAutocarro.iniciar();     // «Avisar-me deste autocarro»
         manterAcordado();                     // no Render: não adormece e faz o aviso das 9h (antes era o cron-job.org)

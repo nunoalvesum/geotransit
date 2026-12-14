@@ -1,9 +1,9 @@
 <!-- @@ veiculos/h-1 -->
-<div class="sec vhead"><div class="row between"><h2 class="lbl">Veículos · ${vs.length}</h2><button class="btn light small" data-act="veh-off">Esconder veículos</button></div></div>
+<div class="sec vhead"><div class="row between"><button type="button" class="voltar" data-act="${sel ? (S.vehDireto ? 'veh-voltar' : 'veh-unsel') : 'veh-off'}">${sel && !S.vehDireto ? 'Todos os veículos' : 'Voltar'}</button><h2 class="lbl">Veículos · ${vs.length}</h2></div></div>
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-1 -->
-<div class="sec"><button class="btn light small" data-act="${S.vehDireto ? 'veh-voltar' : 'veh-unsel'}" style="align-self:flex-start">${S.vehDireto ? '← Voltar' : '← Todos os veículos'}</button><span class="lbl" style="color:var(--muted)">Veículo escolhido</span><div class="row">${badge(r, true)}<h1 class="h1" style="font-size:26px">${esc(r.name)}</h1></div>
+<div class="sec"><span class="lbl" style="color:var(--muted)">Veículo escolhido</span><div class="row">${badge(r, true)}<h1 class="h1" style="font-size:26px">${esc(r.name)}</h1></div>
       <dl class="kv"><dt>Linha</dt><dd><b>${esc(r.short)}</b> · sentido ${esc(sel.headsign)}</dd>${sel.vehicle ? `<dt>Autocarro</dt><dd><b>${esc(sel.vehicle)}</b></dd>` : ''}<dt>Próxima paragem</dt><dd>${esc(sel.nextStop)}</dd>
       ${sel.type !== 'planeado' && sel.delay != null ? `<dt>Atraso</dt><dd><b>${sel.delay > 0 ? '+' + sel.delay + ' min' : sel.delay < 0 ? sel.delay + ' min (adiantado)' : 'a horas'}</b></dd>` : ''}
       <dt>Tipo de dado</dt><dd class="row" style="gap:8px">${vt(sel.type)}${TYPE[sel.type]}</dd><dt>Última atualização</dt><dd>${sel.updated ? sel.updated.toLocaleTimeString('pt-PT') : 'posição calculada a partir do horário'}</dd></dl>
@@ -48,7 +48,4 @@
     <div class="row" style="align-items:flex-start">${vt('simulado')}<span><b>Simulado</b> (${byType.simulado}) · gateway de teste do protótipo.</span></div></div>
 <!-- /@@ -->
 
-<!-- @@ veiculos/sideVehicles-5 -->
-<div class="sec"><button class="btn" data-act="veh-off">← Voltar</button></div>
-<!-- /@@ -->
 

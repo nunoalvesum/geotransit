@@ -213,16 +213,52 @@ function renderMapPage() {
   renderSide();
 }
 
-// pega da folha (telemóvel): tocar abre/fecha; arrastar para cima abre, para baixo fecha
+// pega da folha (telemóvel): arrastar põe o painel à altura que se quiser (fica onde se larga), entre um mínimo (só o topo do painel,
+// mapa quase todo) e um máximo (o mapa fica com 18% do ecrã); tocar alterna entre painel baixo e painel alto. A altura escolhida fica guardada.
+// A altura é a do mapa (palco), em píxeis do ecrã: o painel tem zoom .8 e ocupa o resto.
+const FOLHA = 'gt-folha-mapa';
+const folha = {
+  limites() { const app = $('#mapapp'), H = app ? app.getBoundingClientRect().height : innerHeight, nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--navh')) || 84;
+    return { H, min: Math.round(H * 0.18), max: Math.round(H - nav - 96) }; },   // max: fica sempre a pega e o título do painel à vista
+  pôr(px, guardar) {
+    const l = folha.limites(); px = Math.max(l.min, Math.min(l.max, px));
+    document.body.classList.add('folha-livre'); document.body.style.setProperty('--palco', px + 'px');
+    const b = document.querySelector('.folhapega'); if (b) { const alto = px < l.H * 0.5; b.setAttribute('aria-expanded', alto); b.setAttribute('aria-label', alto ? 'Baixar o painel (mais mapa)' : 'Subir o painel (ver mais informação)'); }
+    if (guardar) try { localStorage.setItem(FOLHA, String(px / l.H)); } catch (e) {}
+    return px;
+  },
+  atual() { const v = parseFloat(document.body.style.getPropertyValue('--palco')); return isNaN(v) ? $('#stage').getBoundingClientRect().height : v; },
+  repor() { if (innerWidth > 760) return; let f = NaN; try { f = parseFloat(localStorage.getItem(FOLHA)); } catch (e) {} if (f > 0 && f < 1) folha.pôr(f * folha.limites().H); },
+};
 function ligarPega(b) {
   if (!b) return;
-  const pôr = abrir => { document.body.classList.toggle('folha-aberta', abrir); b.setAttribute('aria-expanded', abrir); b.setAttribute('aria-label', abrir ? 'Baixar o painel (mais mapa)' : 'Subir o painel (ver mais informação)'); setTimeout(() => window.GTMap && GTMap.resize(true), 320); };
-  let y0 = null, arrastou = false;
-  b.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; arrastou = false; }, { passive: true });
-  b.addEventListener('touchmove', e => { if (y0 != null && Math.abs(e.touches[0].clientY - y0) > 25) arrastou = true; }, { passive: true });
-  b.addEventListener('touchend', e => { if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if (arrastou) { e.preventDefault(); pôr(dy < 0); } });
-  b.onclick = () => { if (!arrastou) pôr(!document.body.classList.contains('folha-aberta')); arrastou = false; };
+  b.style.touchAction = 'none';
+  let y0 = null, p0 = 0, arrastou = false;
+  b.addEventListener('pointerdown', e => { y0 = e.clientY; p0 = folha.atual(); arrastou = false; try { b.setPointerCapture(e.pointerId); } catch (er) {} document.body.classList.add('folha-a-arrastar'); });
+  b.addEventListener('pointermove', e => { if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 6) arrastou = true; if (arrastou) folha.pôr(p0 + dy); });
+  const fim = e => { if (y0 == null) return; y0 = null; document.body.classList.remove('folha-a-arrastar');
+    if (!arrastou) { const l = folha.limites(); folha.pôr(folha.atual() < l.H * 0.5 ? l.H * 0.62 : l.H * 0.22, true); }   // toque: alterna painel baixo / alto
+    else folha.pôr(folha.atual(), true);
+    setTimeout(() => window.GTMap && GTMap.resize(true), 60); };
+  b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim);
+  b.onclick = e => e.preventDefault();
 }
+// telemóvel: ao escrever num campo do painel, o painel sobe até ao máximo e o campo fica à vista por cima do teclado; ao sair, volta à altura de antes
+(() => {
+  let antes = null;
+  document.addEventListener('focusin', e => {
+    const c = e.target; if (innerWidth > 760 || !c.matches || !c.matches('#side input:not([type=checkbox]):not([type=radio]), #side textarea')) return;
+    if (antes == null) antes = document.body.classList.contains('folha-livre') ? folha.atual() : -1;
+    folha.pôr(0);
+    const ver = () => c.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    setTimeout(ver, 80); setTimeout(ver, 450);   // depois de o teclado acabar de abrir
+  });
+  document.addEventListener('focusout', () => setTimeout(() => {
+    const a = document.activeElement; if (a && a.matches && a.matches('#side input, #side textarea')) return;
+    if (antes == null) return; if (antes < 0) { document.body.classList.remove('folha-livre'); document.body.style.removeProperty('--palco'); } else folha.pôr(antes);
+    antes = null; setTimeout(() => window.GTMap && GTMap.resize(true), 60);
+  }, 120));
+})();
 // ---------------- painel direito ----------------
 // parte de cima do painel (separadores Região / Destino / Perto de mim e as cidades), que fica também com os veículos abertos
 function cabecalhoModo() {
@@ -253,12 +289,13 @@ function renderSide() {
   else h = S.vehOn ? sideVehicles() : sidePerto();
   // telemóvel: com uma linha escolhida na Região, a lista mostra só essa linha e o painel desce como uma cortina (o mapa fica com mais espaço)
   const soLinha = S.mode === 'regiao' && !!S.selRoute && !S.stop && !S.vehOn, muda = side.classList.contains('solinha') !== soLinha;
-  const h0 = muda && innerWidth <= 760 ? parseFloat(getComputedStyle(side).height) : 0;
+  if (!renderSide.folhaReposta && innerWidth <= 760 && $('#mapapp')) { renderSide.folhaReposta = true; folha.repor(); }   // a altura do painel que se escolheu da última vez
+  const h0 = muda && innerWidth <= 760 && !document.body.classList.contains('folha-livre') ? parseFloat(getComputedStyle(side).height) : 0;
   // ao escolher uma linha o painel volta a desenhar-se: a lista fica onde estava (não salta para o topo), desde que seja o mesmo painel
   const chave = [S.mode, !!S.vehOn, !!S.stop, S.region || '', !!S.dest.res, !!(S.dest.origem && S.dest.melhor), S.perto.phase].join('|');
   const antes = renderSide.chave === chave && !S.enter ? { p: side.scrollTop, l: ($('#side .list') || {}).scrollTop || 0 } : null; renderSide.chave = chave;
   // telemóvel: o painel é uma folha com pega; fechada fica baixa (mais mapa), aberta sobe (tocar ou arrastar a pega)
-  const aberta = document.body.classList.contains('folha-aberta');
+  const aberta = document.body.classList.contains('folha-livre') && folha.atual() < folha.limites().H * 0.5;
   side.innerHTML = `<button type="button" class="folhapega" aria-expanded="${aberta}" aria-controls="side" aria-label="${aberta ? 'Baixar o painel (mais mapa)' : 'Subir o painel (ver mais informação)'}"><span></span></button>` + h;
   ligarPega(side.querySelector('.folhapega'));
   if (muda) { side.classList.toggle('solinha', soLinha); if (h0) cortina(side, h0, soLinha); }

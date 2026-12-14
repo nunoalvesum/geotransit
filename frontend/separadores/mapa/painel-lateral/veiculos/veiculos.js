@@ -95,4 +95,9 @@ async function tickVehicles() {
   GTMap.vehicles(S.vehicles, S.veh); acompanharEscolhido(S.vehicles);
 }
 let n = 0;
-setInterval(async () => { if (S.page !== 'mapa' || (!S.vehOn && !S.stop)) return; await tickVehicles(); if (++n % 3 === 0) { const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);
+// enquanto o dedo está no ecrã (e logo a seguir), o painel não se redesenha: um toque que apanhasse a troca da lista perdia-se
+let ultimoToque = 0;
+addEventListener('touchstart', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+addEventListener('touchend', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+addEventListener('pointerdown', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+setInterval(async () => { if (S.page !== 'mapa' || (!S.vehOn && !S.stop)) return; await tickVehicles(); if (++n % 3 === 0 && Date.now() - ultimoToque > 800) { const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);

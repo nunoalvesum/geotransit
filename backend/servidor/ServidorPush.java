@@ -368,6 +368,15 @@ class ServidorPush extends ServidorBase {
         h.perto = false; h.avisouAChegar = false;
         ver.accept("autocarro: some longe da paragem por pouco tempo nao avisa", tit.apply(ServidorAvisoAutocarro.regras(h, null, t0 + 60_000)).isEmpty());
         ver.accept("autocarro: some mais de 3 min = sem noticias", tit.apply(ServidorAvisoAutocarro.regras(h, null, t0 + 200_000)).equals("Sem notícias do autocarro 5"));
+        ServidorAvisoAutocarro.Seguimento sgA = new ServidorAvisoAutocarro.Seguimento();
+        sgA.endpoint = "https://z"; sgA.paragem = "p7"; sgA.veiculo = "o7"; sgA.linha = "7"; sgA.sentido = ""; sgA.nomeParagem = "Sé"; sgA.atrasoAvisado = 0L; sgA.visto = t0;
+        ver.accept("autocarro: a caminho de outra paragem nao avisa", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 6, "nextStop", "Arcada"), t0)).isEmpty());
+        ver.accept("autocarro: passa a paragem anterior avisa", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 3, "nextStop", "Sé"), t0)).equals("Autocarro 7 na paragem anterior"));
+        ver.accept("autocarro: paragem anterior so uma vez", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 3, "nextStop", "Sé"), t0)).isEmpty());
+        ver.accept("autocarro: depois da anterior, a chegar continua a avisar", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 2, "nextStop", "Sé"), t0)).equals("Autocarro 7 a chegar"));
+        ServidorAvisoAutocarro.Seguimento sgB = new ServidorAvisoAutocarro.Seguimento();
+        sgB.endpoint = "https://w"; sgB.paragem = "p8"; sgB.veiculo = "o8"; sgB.linha = "8"; sgB.sentido = ""; sgB.nomeParagem = "Sé"; sgB.atrasoAvisado = 0L; sgB.visto = t0;
+        ver.accept("autocarro: ja vem para a sua paragem quando comeca a seguir nao avisa a anterior", tit.apply(ServidorAvisoAutocarro.regras(sgB, obj("delay", 0L, "etaMin", 4, "nextStop", "Sé"), t0)).isEmpty());
         ver.accept("simulador: atraso igual ao do GatewaySimulado (deterministico, passos de 15 s)", ServidorSimulador.atrasoS("V123", 1_800_000_000L) == ServidorSimulador.atrasoS("V123", 1_800_000_000L) && ServidorSimulador.atrasoS("V123", 1_800_000_000L) % 15 == 0);
         System.out.println(falhas.isEmpty() ? "TUDO CERTO." : falhas.size() + " FALHA(S).");
         System.exit(falhas.isEmpty() ? 0 : 1);

@@ -147,7 +147,7 @@ const GTPush = (() => {
       let sub = await subscrever(reg, k), r = await pedir(sub);
       if (r && r.status === 410) { try { await sub.unsubscribe(); } catch {} localStorage.removeItem('gt-push-chave'); sub = await subscrever(reg, k); r = await pedir(sub); }
       const j = r ? await r.json().catch(() => ({})) : {};
-      if (r && r.ok) { marcar(paragem, veiculo, rota, true); localStorage.removeItem(DESLIGADO); return { ok: true, texto: j.aCaminho === false ? 'Ainda não vem nenhum a caminho: avisamos quando o próximo vier, se atrasar, quando estiver a chegar e quando chegar. O primeiro aviso já foi enviado.' : 'Vai receber avisos deste autocarro: atraso, adiantado, a chegar e quando chegar. O primeiro aviso já foi enviado.' }; }
+      if (r && r.ok) { marcar(paragem, veiculo, rota, true); localStorage.removeItem(DESLIGADO); return { ok: true, texto: j.aCaminho === false ? 'Ainda não vem nenhum a caminho: avisamos quando o próximo vier, se atrasar, quando passar a paragem anterior à sua e quando chegar. O primeiro aviso já foi enviado.' : 'Vai receber avisos deste autocarro: atraso, adiantado, quando passar a paragem anterior à sua, a chegar e quando chegar. O primeiro aviso já foi enviado.' }; }
       if (!r || r.status >= 502) return { ok: false, texto: 'O servidor está a arrancar. Tente daqui a um minuto.' };
       return { ok: false, texto: j.erro || 'Não foi possível ligar os avisos. Tente outra vez.' };
     } catch { return { ok: false, texto: 'Não foi possível ligar os avisos neste aparelho.' }; }

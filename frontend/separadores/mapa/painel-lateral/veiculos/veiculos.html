@@ -13,7 +13,7 @@
 <!-- @@ veiculos/seguir-1 -->
 <div class="${compacto ? 'dseguir' : 'sec'}">${compacto ? '' : '<h2 class="lbl">Avisos deste autocarro</h2>'}
       ${seguir ? `<p style="margin:0">A receber avisos ${rota && !veiculo ? 'do próximo autocarro desta linha' : 'deste autocarro'} até chegar a <b>${esc(nome)}</b>.</p><button type="button" class="btn light small" data-seguir-nao="${esc(chave)}">Deixar de seguir</button>`
-               : `${compacto ? '' : `<p class="muted" style="margin:0">Receba um aviso no telemóvel quando o autocarro se atrasar ou adiantar, quando estiver a chegar a <b>${esc(nome)}</b> e quando chegar.</p>`}<button type="button" class="btn ${compacto ? 'small' : ''}" data-seguir="${esc(chave)}" data-haptic>🔔 Avisar-me deste autocarro</button>`}
+               : `${compacto ? '' : `<p class="muted" style="margin:0">Receba um aviso no telemóvel quando o autocarro se atrasar ou adiantar, quando passar a paragem anterior a <b>${esc(nome)}</b>, quando estiver a chegar e quando chegar.</p>`}<button type="button" class="btn ${compacto ? 'small' : ''}" data-seguir="${esc(chave)}" data-haptic>🔔 Avisar-me deste autocarro</button>`}
       ${msg ? `<div class="note ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}</div>
 <!-- /@@ -->
 

@@ -33,7 +33,7 @@ class ServidorAvisoAutocarro extends ServidorBase {
 
     static final class Seguimento {
         String endpoint, p256dh, auth, paragem, veiculo, rota, linha, sentido = "", nomeParagem, chave;
-        Long atrasoAvisado; boolean avisouAChegar, perto; long criado = System.currentTimeMillis(), visto = System.currentTimeMillis();
+        Long atrasoAvisado; boolean avisouAChegar, perto, avisouAnterior; String ultimaProx; long criado = System.currentTimeMillis(), visto = System.currentTimeMillis();   // ultimaProx: a proxima paragem do autocarro na ultima verificacao
         String chave() { if (chave == null) chave = chaveDe(endpoint, paragem, veiculo, rota); return chave; }
         String tag() { return ServidorPush.topico("bus-" + Integer.toHexString(chave().hashCode())); }
     }
@@ -223,7 +223,17 @@ class ServidorAvisoAutocarro extends ServidorBase {
                 out.add(new String[] { "Autocarro " + g.linha + " a horas", quem + (d == 0 ? " já vai a horas. " : " já só vai " + d + " min atrasado. ") + quando(etaO) }); g.atrasoAvisado = d;
             }
         }
-        if (eta <= A_CHEGAR_MIN && !g.avisouAChegar) {
+        // passou a paragem anterior a sua: a proxima paragem do autocarro deixou de ser outra e passou a ser a sua («prepare-se»)
+        Object proxO = bus.get("nextStop"); String prox = proxO == null ? null : String.valueOf(proxO);
+        boolean anterior = false;
+        if (prox != null && !g.avisouAnterior && g.ultimaProx != null && !g.ultimaProx.equals(g.nomeParagem) && prox.equals(g.nomeParagem)) {
+            g.avisouAnterior = anterior = true;
+            out.add(new String[] { "Autocarro " + g.linha + " na paragem anterior", quem + " passou em " + g.ultimaProx + ". A próxima paragem é a sua, " + g.nomeParagem
+                + (eta <= 0 ? "" : eta == Integer.MAX_VALUE ? "" : ", daqui a " + eta + " min") + ". Prepare-se." });
+            if (eta <= A_CHEGAR_MIN) g.avisouAChegar = true;                 // o mesmo aviso ja diz que esta a chegar
+        }
+        if (prox != null) g.ultimaProx = prox;
+        if (!anterior && eta <= A_CHEGAR_MIN && !g.avisouAChegar) {
             g.avisouAChegar = true;
             out.add(new String[] { "Autocarro " + g.linha + " a chegar", quem + (eta <= 0 ? " está a chegar a " : " chega a ") + g.nomeParagem + (eta <= 0 ? "." : " daqui a " + eta + " min.") });
         }

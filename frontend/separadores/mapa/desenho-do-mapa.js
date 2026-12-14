@@ -334,6 +334,9 @@
   // as rotas das outras regiões aparecem sempre, mais finas, por baixo das da região escolhida
   function ensureLeaflet() {
     if (lmap) return;
+    // toque no telemóvel: o Leaflet trata como arrasto (e ignora o clique no autocarro ou na paragem) qualquer toque em que o dedo se mexa
+    // mais de 3 px, o que no iPhone acontece muitas vezes; com 12 px um toque normal conta sempre como toque, e arrastar o mapa continua igual
+    L.Draggable.prototype.options.clickTolerance = 12;
     lmap = L.map('geomap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 22 }).setView([41.5505, -8.42], 13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 22, maxNativeZoom: 19 }).addTo(lmap);
     ctxLyr = L.layerGroup().addTo(lmap); lyr = L.layerGroup().addTo(lmap); plyr = L.layerGroup().addTo(lmap); vlyr = L.layerGroup().addTo(lmap);

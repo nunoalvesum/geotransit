@@ -51,7 +51,7 @@ public class Canal {
     static synchronized void usar(CamelContext c) {
         ctx = c; externo = true;
         prod = c.createProducerTemplate(); cons = c.createConsumerTemplate();
-        geotransitDS(); leituraDS();                      // a BD fica no registo do Camel como beans: #geotransitDS (gravar) e #geotransitLeitura (so SELECT)
+        geotransitDS(); leituraDS(); loteDS();                      // a BD fica no registo do Camel como beans: #geotransitDS (gravar) e #geotransitLeitura (so SELECT)
     }
 
     // ---- A base de dados como bean do Camel (DC13): as rotas to("sql:...?dataSource=#geotransitDS") usam esta ligacao.
@@ -105,7 +105,7 @@ public class Canal {
         ctx.start();
         prod = ctx.createProducerTemplate();
         cons = ctx.createConsumerTemplate();
-        geotransitDS(); leituraDS();
+        geotransitDS(); leituraDS(); loteDS();
     }
 
     static synchronized void fechar() {
@@ -177,7 +177,7 @@ public class Canal {
             ctx = new DefaultCamelContext(); ctx.disableJMX(); ctx.start();
             prod = ctx.createProducerTemplate(); cons = ctx.createConsumerTemplate();
             aberturaPeloSql = true;
-            geotransitDS(); leituraDS();
+            geotransitDS(); leituraDS(); loteDS();
         }
         String nome = fontes.get(c);
         if (nome == null) {

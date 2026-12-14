@@ -11,6 +11,8 @@ Os identificadores `{0a.x.y.i/c/d}`, `UC0x`, `FUN/FIA/DES...` e `DCx` são os do
 | `MapImportar` | Data source + filter (importação, de 6 em 6 h) | `{0a.4.4.i}`, `{0a.4.4.c}` | 4.4 | FUN-01, FUN-02, SUP-02, FIA-01, FIA-06, FUN-11, INT-14 | DC1, DC2, DC6, DC8, DC9 | API do MAP (externa) | `map.gtfs`, `map.temas`, `map.regioes`, `map.estado` |
 | `MapTempoReal` | Data source + filter (tempo real do MAP, de 15 em 15 s) | `{0a.4.4.i}`, `{0a.4.4.c}`; supervisão segue o `{0a.4.5.c}` | 4.4, 4.5 | FIA-03, DES-01, DES-02 | DC1, DC5, DC9 | feeds GTFS-Realtime: o do MAP e os gateways configurados na tabela `fornecimento` (`tipo_fonte = gateway`) | `map.tempo-real`, `map.estado` |
 | `GatewaySimulado` | Data source simulada (ambiente de teste) | simula o gateway que a `{0a.4.5.i}` receberia | 4.5 (ambiente de teste); 2.1 (A1) | FUN-06, FUN-09, FUN-10, SUP-03, CON-04 | DC7 | horário na BD (SELECT) | `map.tempo-real` |
+| `ServidorTempoReal` (servidor online) | Data source + Filter (tempo real da TUB, pull de 15 s) | o mesmo caminho de `MapTempoReal` + `ValidarTempoReal` + `GravarTempoReal`, dentro do servidor quando a ingestão não corre | 4.4, 4.5, 4.6; 2.1 | FUN-09, FIA-02, FIA-03, INT-06, DES-01, DES-02 | DC2, DC5 | feeds GTFS-Realtime da MobiBus (posições e atrasos) | `veiculo_posicao` (tipo `observado`) |
+| `ServidorSimulador` (servidor online) | Data source simulada (ambiente de teste) | o mesmo papel do `GatewaySimulado`, dentro do servidor quando a ingestão não corre (`SIMULADOR=sim`, só no Render) | 4.5 (ambiente de teste); 2.1 (A1) | FUN-06, FUN-09, FUN-10, SUP-03, CON-04 | DC7 | catálogo em memória (viagens ativas) | `veiculo_posicao` (tipo `simulado`) |
 | `MapValidar` | Orquestrador do passo de validação (chama os 3 filters abaixo) + funções comuns (`emPortugal`, `estadoFornecimento`, conversão de coordenadas) | `{0a.4.6.c}` (coordenação) | 4.6 | FIA-02, FUN-02 | DC1, DC2, DC9 | - | - |
 | `ValidarRegioes` | Filter: limites das regiões (regra 5.4) | `{0a.4.6.c}`; destino `{0a.1.1.d}` | 4.6 (alimenta o 1.1) | FIA-02, FUN-02, FUN-03 | DC1, DC2, DC4, DC9 | `map.regioes` | `map.regioes.validado`, `map.rejeitados` |
 | `ValidarGtfs` | Filter: horários GTFS (inclui dar região a paragens e rotas) | `{0a.4.6.c}`; destino `{0a.1.1.d}` | 4.6 (alimenta o 1.1) | FIA-02, FUN-02, FUN-03, FUN-09, FUN-11, DES-04 | DC1, DC2, DC4, DC6, DC9 | `map.gtfs` | `map.gtfs.validado`, `map.rejeitados`, `map.estado` |
@@ -44,6 +46,7 @@ Um só processo, que no M2 são dois nós (servidor de consulta e servidor de ge
 | `/api/gestao/fornecimentos` | `ServidorGestao` | 5.1 (5.2 fundido) | `{0a.5.1.c}` |
 | `/api/suporte/ajuda`, `/api/suporte/pedido` | `ServidorSuporte` | 6.1, 6.2 | `{0a.6.1.c}`, `{0a.6.2.c}` (dados `{0a.6.1.d}`, `{0a.6.2.d}`) |
 | `/api/push/*` | `ServidorPush` | nenhum (extra) | nenhum |
+| `/api/push/seguir`, `/api/push/seguindo` | `ServidorAvisoAutocarro` | nenhum (extra; lê `{0a.2.1.c}`) | liga-se ao UC02 (2.1) |
 
 ## 3. Frontend (`frontend/`)
 
@@ -80,5 +83,5 @@ Cada ficheiro tem no topo o quadro "RASTREABILIDADE (M2)", com o UC folha da tab
 ## 5. Divisão do código (feita, por testar ao vivo)
 
 Feito (lógica igual; a ingestão foi testada ao vivo no PC em 12-12-2026; o servidor não foi revisto aqui): `ValidarTempoReal`, `ValidarRegioes`, `ValidarGtfs` e `ValidarTemas`
-saíram do `MapValidar`, que ficou como orquestrador (regiões -> horários -> temas) e funções comuns. O `MapGravar` também foi dividido por tipo de dado (classes `Gravar*`, que herdam de `GravarSql`). O servidor também: `ServidorBase` (config, catálogo, SQL, JSON), `ServidorConsulta` (UC01), `ServidorVeiculos` (UC02), `ServidorParagem` (UC03), `ServidorGestao` (UC04–UC05), `ServidorSuporte` (UC06), `ServidorPush` (extra) e `ServidorGeoTransit` (HTTP e arranque). Arranque: `iniciar-servidor.bat` compila e corre (o Java 17 não corre vários ficheiros diretamente).
+saíram do `MapValidar`, que ficou como orquestrador (regiões -> horários -> temas) e funções comuns. O `MapGravar` também foi dividido por tipo de dado (classes `Gravar*`, que herdam de `GravarSql`). O servidor também: `ServidorBase` (config, catálogo, SQL, JSON), `ServidorConsulta` (UC01), `ServidorVeiculos` (UC02), `ServidorParagem` (UC03), `ServidorGestao` (UC04–UC05), `ServidorSuporte` (UC06), `ServidorPush` (extra), `ServidorAvisoAutocarro` (extra: avisos de um autocarro), `ServidorSimulador` (gateway simulado online), `ServidorTempoReal` (autocarros reais online) e `ServidorGeoTransit` (HTTP e arranque). Arranque: `iniciar-servidor.bat` compila e corre (o Java 17 não corre vários ficheiros diretamente).
 Cada nova classe leva o quadro "RASTREABILIDADE (M2)" e uma linha na tabela 1.

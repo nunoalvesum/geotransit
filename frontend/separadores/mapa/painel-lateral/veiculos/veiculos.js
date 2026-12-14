@@ -21,6 +21,9 @@ function sideVehicles() {
   if (sel) {
     const r = routesById[sel.route];
     h += modelo('veiculos/sideVehicles-1', { r, sel });
+    const mb = S.mode === 'destino' && S.dest.melhor;   // Onde quer ir?: os avisos são até à paragem onde se apanha o autocarro
+    if (mb && mb.stop && mb.route && mb.route.id === sel.route) h += seguirHtml(mb.stop.id, sel.id, sel.route);
+    else h += seguirVeiculo(sel);
     return h;
   }
   if (!vs.length) {
@@ -34,6 +37,26 @@ function sideVehicles() {
   return h;
 }
 
+// «Avisar-me deste autocarro» a partir do mapa: escolhe-se a paragem entre as que o autocarro ainda vai servir nos próximos 30 min
+// (o servidor sabe a viagem, por isso é a paragem certa e não a do outro lado da rua com o mesmo nome);
+// por omissão a paragem de onde se veio, se o autocarro lá passar, ou a próxima
+function seguirVeiculo(sel) {
+  if (typeof GTPush === 'undefined') return '';
+  const L = S.segStops, mesmo = L && L.veh === sel.id;
+  if (!mesmo || (!L.aPedir && Date.now() - L.t > 60e3)) {   // pede a lista (e atualiza-a de minuto a minuto)
+    S.segStops = { veh: sel.id, stops: mesmo ? L.stops : null, t: mesmo ? L.t : 0, aPedir: true };
+    fetch('/api/push/paragens-do-autocarro?id=' + encodeURIComponent(sel.id)).then(r => r.json()).catch(() => ({ stops: [] }))
+      .then(j => { if (S.veh !== sel.id) return; S.segStops = { veh: sel.id, stops: (j.stops || []).filter(x => stopsById[x.id]), t: Date.now(), aPedir: false }; renderSide(); });
+  }
+  if (!S.segStops.stops) return '';
+  const frente = S.segStops.stops;
+  if (!frente.length) return '';
+  const ids = frente.map(x => x.id);
+  if (!S.segParagem || S.segParagem.veh !== sel.id || !ids.includes(S.segParagem.id)) S.segParagem = { veh: sel.id, id: ids.includes(S.stop) ? S.stop : ids[0] };
+  const p = S.segParagem.id;
+  return modelo('veiculos/seguir-paragem', { frente, p }) + seguirHtml(p, sel.id, sel.route);
+}
+
 // ======================= atualização contínua =======================
 // veículos: atualização contínua (na versão final, ligação persistente ao servidor de consulta)
 // UC02 · {0a.2.1.i}: atualização contínua das posições (serviço {0a.2.1.c}).
@@ -42,6 +65,7 @@ function sideVehicles() {
 function veiculosAtuais() { return S.vehOn ? S.vehicles : (S.stop && S.stopData && S.stopData.buses) || []; }
 // com uma paragem aberta, clicar num autocarro leva o mapa até ele (e à paragem, para se ver a distância entre os dois)
 function irAoVeiculo(id) {
+  if (window.GTMap && GTMap.acompanhar) GTMap.acompanhar(null, true);   // escolher um autocarro volta a ligar o acompanhamento
   if (S.vehOn) { const v = (S.vehicles || []).find(x => x.id === id); if (v) GTMap.focusPonto(v, 16.5); return; }   // camada «Veículos»: aproxima ao autocarro escolhido
   if (!S.stop) return;
   const b = ((S.stopData && S.stopData.buses) || []).find(x => x.id === id); if (!b) return;
@@ -55,9 +79,11 @@ async function atualizarParagem() {
   const id = S.stop, dia = S.day;
   const d = await consulta.paragem(id, dia);
   if (S.stop !== id || S.day !== dia || S.vehOn) return;           // mudou entretanto
-  S.stopData = d; if (S.veh && !(d.buses || []).some(b => b.id === S.veh)) S.veh = null;
-  GTMap.vehicles(d.buses || [], S.veh);
+  S.stopData = d; if (S.veh && !(d.buses || []).some(b => b.id === S.veh)) { S.veh = null; return renderMapPage(); }
+  GTMap.vehicles(d.buses || [], S.veh); acompanharEscolhido(d.buses || []);
 }
+// o mapa acompanha o autocarro escolhido: quando ele se aproxima da borda, o mapa desliza (até o utilizador arrastar o mapa)
+function acompanharEscolhido(vs) { const v = S.veh && vs.find(x => x.id === S.veh); if (v && GTMap.acompanhar) GTMap.acompanhar(v); }
 async function tickVehicles() {
   if (S.page === 'mapa' && !S.vehOn && S.stop && S.day === dayType()) return atualizarParagem();
   if (!S.vehOn || S.page !== 'mapa') return;
@@ -65,8 +91,13 @@ async function tickVehicles() {
   const vs = await consulta.veiculos(filteredRouteIds());
   if (!S.vehOn || rotas !== filteredRouteIds().join(',')) return;   // chegou tarde: entretanto mudou a origem, o destino ou a linha (ou saiu-se dos veículos); uma resposta antiga não apaga os veículos certos
   S.vehicles = vs;
-  if (S.veh && !S.vehicles.find(v => v.id === S.veh)) S.veh = null;
-  GTMap.vehicles(S.vehicles, S.veh);
+  if (S.veh && !S.vehicles.find(v => v.id === S.veh)) { S.veh = null; return renderMapPage(); }
+  GTMap.vehicles(S.vehicles, S.veh); acompanharEscolhido(S.vehicles);
 }
 let n = 0;
-setInterval(async () => { if (S.page !== 'mapa' || (!S.vehOn && !S.stop)) return; await tickVehicles(); if (++n % 3 === 0) { const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);
+// enquanto o dedo está no ecrã (e logo a seguir), o painel não se redesenha: um toque que apanhasse a troca da lista perdia-se
+let ultimoToque = 0;
+addEventListener('touchstart', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+addEventListener('touchend', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+addEventListener('pointerdown', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+setInterval(async () => { if (S.page !== 'mapa' || (!S.vehOn && !S.stop)) return; await tickVehicles(); if (++n % 3 === 0 && Date.now() - ultimoToque > 800) { const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);

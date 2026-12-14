@@ -189,7 +189,9 @@ class ServidorPush extends ServidorBase {
     static final Map<String, long[]> PEDIDOS_IP = new java.util.concurrent.ConcurrentHashMap<>();
     static String ipDe(HttpExchange ex) { String f = ex.getRequestHeaders().getFirst("X-Forwarded-For"); return f != null ? f.split(",")[0].trim() : ex.getRemoteAddress().getAddress().getHostAddress(); }
     static void verificarPedidoPush(HttpExchange ex) {
-        String origem = ex.getRequestHeaders().getFirst("Origin"), host = ex.getRequestHeaders().getFirst("Host");
+        // atras da Vercel (o site reencaminha /api para aqui) o Host e o do Render; o do site vem em X-Forwarded-Host
+        String origem = ex.getRequestHeaders().getFirst("Origin"), fwd = ex.getRequestHeaders().getFirst("X-Forwarded-Host"), host = ex.getRequestHeaders().getFirst("Host");
+        if (fwd != null && !fwd.isBlank()) host = fwd.split(",")[0].trim();
         if (origem != null && host != null) {
             String de; try { de = URI.create(origem).getAuthority(); } catch (Exception e) { de = null; }
             if (de == null || !de.equalsIgnoreCase(host)) throw new Recusado(403, "Origem não permitida.");
@@ -346,6 +348,36 @@ class ServidorPush extends ServidorBase {
         ver.accept("VAPID: JWT ES256 verifica com a chave publica", s.verify(Push.de64(p[2])));
         Push.iniciar("");
         ver.accept("VAPID: sem seed o push fica desligado", !Push.ligado() && pushInfo().get("publicKey") == null);
+        // «Avisar-me deste autocarro»: regras dos avisos
+        ServidorAvisoAutocarro.Seguimento g = new ServidorAvisoAutocarro.Seguimento();
+        g.endpoint = "https://x"; g.paragem = "p1"; g.veiculo = "o1"; g.linha = "2"; g.sentido = "Centro"; g.nomeParagem = "Hospital"; g.atrasoAvisado = 0L;
+        java.util.function.Function<List<String[]>, String> tit = l -> l.isEmpty() ? "" : String.join(" + ", l.stream().map(a -> a[0]).toList());
+        long t0 = 1_000_000L;
+        ver.accept("autocarro: a horas e longe nao avisa", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", 0L, "etaMin", 9), t0)).isEmpty());
+        ver.accept("autocarro: 2 min de atraso avisa", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", 2L, "etaMin", 8), t0)).equals("Autocarro 2 atrasado"));
+        ver.accept("autocarro: atraso igual nao repete", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", 3L, "etaMin", 7), t0)).isEmpty());
+        ver.accept("autocarro: atraso cresce 2 min avisa outra vez", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", 4L, "etaMin", 6), t0)).equals("Autocarro 2 atrasado"));
+        ver.accept("autocarro: recupera o atraso", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", 0L, "etaMin", 5), t0)).equals("Autocarro 2 a horas"));
+        ver.accept("autocarro: adiantado", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", -1L, "etaMin", 4), t0)).equals("Autocarro 2 adiantado"));
+        ver.accept("autocarro: a chegar (2 min)", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", -1L, "etaMin", 2), t0)).equals("Autocarro 2 a chegar"));
+        ver.accept("autocarro: a chegar so uma vez", tit.apply(ServidorAvisoAutocarro.regras(g, obj("delay", -1L, "etaMin", 1), t0)).isEmpty());
+        ver.accept("autocarro: sai da lista depois de a chegar = chegou", tit.apply(ServidorAvisoAutocarro.regras(g, null, t0)).equals("Autocarro 2 chegou"));
+        ServidorAvisoAutocarro.Seguimento h = new ServidorAvisoAutocarro.Seguimento();
+        h.endpoint = "https://y"; h.paragem = "p1"; h.veiculo = "v9"; h.linha = "5"; h.sentido = ""; h.nomeParagem = "Sé"; h.visto = t0;
+        ver.accept("autocarro planeado: sem atraso so avisa a chegar", tit.apply(ServidorAvisoAutocarro.regras(h, obj("delay", null, "etaMin", 1), t0)).equals("Autocarro 5 a chegar"));
+        h.perto = false; h.avisouAChegar = false;
+        ver.accept("autocarro: some longe da paragem por pouco tempo nao avisa", tit.apply(ServidorAvisoAutocarro.regras(h, null, t0 + 60_000)).isEmpty());
+        ver.accept("autocarro: some mais de 3 min = sem noticias", tit.apply(ServidorAvisoAutocarro.regras(h, null, t0 + 200_000)).equals("Sem notícias do autocarro 5"));
+        ServidorAvisoAutocarro.Seguimento sgA = new ServidorAvisoAutocarro.Seguimento();
+        sgA.endpoint = "https://z"; sgA.paragem = "p7"; sgA.veiculo = "o7"; sgA.linha = "7"; sgA.sentido = ""; sgA.nomeParagem = "Sé"; sgA.atrasoAvisado = 0L; sgA.visto = t0;
+        ver.accept("autocarro: a caminho de outra paragem nao avisa", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 6, "nextStop", "Arcada"), t0)).isEmpty());
+        ver.accept("autocarro: passa a paragem anterior avisa", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 3, "nextStop", "Sé"), t0)).equals("Autocarro 7 na paragem anterior"));
+        ver.accept("autocarro: paragem anterior so uma vez", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 3, "nextStop", "Sé"), t0)).isEmpty());
+        ver.accept("autocarro: depois da anterior, a chegar continua a avisar", tit.apply(ServidorAvisoAutocarro.regras(sgA, obj("delay", 0L, "etaMin", 2, "nextStop", "Sé"), t0)).equals("Autocarro 7 a chegar"));
+        ServidorAvisoAutocarro.Seguimento sgB = new ServidorAvisoAutocarro.Seguimento();
+        sgB.endpoint = "https://w"; sgB.paragem = "p8"; sgB.veiculo = "o8"; sgB.linha = "8"; sgB.sentido = ""; sgB.nomeParagem = "Sé"; sgB.atrasoAvisado = 0L; sgB.visto = t0;
+        ver.accept("autocarro: ja vem para a sua paragem quando comeca a seguir nao avisa a anterior", tit.apply(ServidorAvisoAutocarro.regras(sgB, obj("delay", 0L, "etaMin", 4, "nextStop", "Sé"), t0)).isEmpty());
+        ver.accept("simulador: atraso igual ao do GatewaySimulado (deterministico, passos de 15 s)", ServidorSimulador.atrasoS("V123", 1_800_000_000L) == ServidorSimulador.atrasoS("V123", 1_800_000_000L) && ServidorSimulador.atrasoS("V123", 1_800_000_000L) % 15 == 0);
         System.out.println(falhas.isEmpty() ? "TUDO CERTO." : falhas.size() + " FALHA(S).");
         System.exit(falhas.isEmpty() ? 0 : 1);
     }

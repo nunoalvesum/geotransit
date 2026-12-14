@@ -160,7 +160,7 @@
 <!-- /@@ -->
 
 <!-- @@ rotas/sidePerto-1 -->
-<div class="sec" style="border:0"><div class="card strong"><b style="font-family:var(--display);font-size:22px">Perto de mim</b><p style="margin:0"><b>Usar a sua localização?</b> Para encontrar a paragem mais próxima de si, o GeoTransit precisa da localização do dispositivo.</p><p class="muted">A localização só é usada nesta consulta e não fica guardada.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="loc-yes" data-haptic>Autorizar</button><button class="btn light" data-act="loc-no">Recusar</button></div></div></div>
+<div class="sec" style="border:0"><div class="card strong"><b style="font-family:var(--display);font-size:22px">Perto de mim</b><p style="margin:0"><b>Permite usar a sua localização?</b> Para encontrar a paragem mais próxima de si, o GeoTransit precisa da localização do dispositivo.</p><p class="muted">A localização só é usada nesta consulta e não fica guardada.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="loc-yes" data-haptic>Autorizar</button><button class="btn light" data-act="loc-no">Recusar</button></div></div></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sidePerto-2 -->
@@ -197,7 +197,7 @@
     <li>Sair em <b>${esc(b.destStop.name)}</b>${t.bus != null ? ` · ~${t.bus} min de autocarro` : ''}</li>
     ${b.destMeters > 30 ? `<li><b>${b.destMeters >= 1000 ? (b.destMeters / 1000).toFixed(1).replace('.', ',') + ' km' : b.destMeters + ' m'} a pé</b> (~${t.pe2} min) até ao destino</li>` : ''}
   </ol>
-  ${t.total != null ? `<p class="dtempo"><b>Tempo de viagem: ~${t.total} min</b>${t.chega ? ` · chegada ao destino ~${t.chega}` : ''}</p>` : ''}<p class="dtempo dpreco">${b.fare ? `Bilhete a bordo: <b>${b.fare.price.toFixed(2).replace('.', ',')} €</b> <span class="dfonte" title="${esc(b.fare.source)}">· ${esc(b.fare.source)}</span>` : 'Preço do bilhete: consultar o operador'}</p><div class="dfim">${t.paragens.length > 1 ? `<button type="button" class="btn light small dverpar" data-act="veh-on-melhor">Ver o autocarro</button>` : ''}${b.next && b.nexts && b.nexts.length > 1 ? `<span class="dnexts">depois ${b.nexts.slice(1).join(', ')}</span>` : ''}</div></div></div></div>
+  ${t.total != null ? `<p class="dtempo"><b>Tempo de viagem: ~${t.total} min</b>${t.chega ? ` · chegada ao destino ~${t.chega}` : ''}</p>` : ''}<p class="dtempo dpreco">${b.fare ? `Bilhete a bordo: <b>${b.fare.price.toFixed(2).replace('.', ',')} €</b> <span class="dfonte" title="${esc(b.fare.source)}">· ${esc(b.fare.source)}</span>` : 'Preço do bilhete: consultar o operador'}</p><div class="dfim">${t.paragens.length > 1 ? `<button type="button" class="btn light small dverpar" data-act="veh-on-melhor">Ver o autocarro</button>` : ''}${b.next ? seguirHtml(b.stop && b.stop.id, '', b.route.id, true) : ''}${b.next && b.nexts && b.nexts.length > 1 ? `<span class="dnexts">depois ${b.nexts.slice(1).join(', ')}</span>` : ''}</div></div></div></div>
 <!-- /@@ -->
 
 <!-- @@ rotas/sideDestino-9 -->

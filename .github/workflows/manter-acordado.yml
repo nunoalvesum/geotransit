@@ -1,0 +1,23 @@
+# Rede de segurança do servidor Java no Render (plano gratuito): se tiver adormecido, acorda-o.
+# O próprio servidor já se mantém acordado (ServidorGeoTransit.manterAcordado); isto só conta se ele parar.
+# Nunca falha: um Render a arrancar responde 502 durante uns segundos e isso não é um erro deste workflow.
+name: Manter o servidor acordado
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  acordar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pedir /api/estado
+        run: |
+          for i in 1 2 3 4 5 6; do
+            codigo=$(curl -s -o /dev/null -w "%{http_code}" -m 60 https://geotransit.onrender.com/api/estado || true)
+            echo "tentativa $i: $codigo"
+            [ "$codigo" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "o servidor ainda está a arrancar; a próxima volta confirma"

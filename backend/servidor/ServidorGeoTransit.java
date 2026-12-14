@@ -88,10 +88,11 @@ public class ServidorGeoTransit extends ServidorBase {
             if (caminho.startsWith("/api/gestao/") && metodo.equals("POST") && !GESTAO_ABERTA && !daMaquina(ex)) {
                 responderJson(ex, 403, obj("erro", "A gest\u00e3o de fontes s\u00f3 est\u00e1 aberta a partir do computador do servidor (falta a autentica\u00e7\u00e3o do gestor).")); return;
             }
-            if (caminho.equals("/api/push/subscricoes") || caminho.equals("/api/push/teste")) ServidorPush.verificarPedidoPush(ex);
+            if (caminho.equals("/api/push/subscricoes") || caminho.equals("/api/push/teste") || caminho.startsWith("/api/push/segui") || caminho.equals("/api/push/demo")) ServidorPush.verificarPedidoPush(ex);
             String aparelho = Objects.toString(ex.getRequestHeaders().getFirst("X-Aparelho"), "");
             Object r = switch (caminho) {
-                case "/api/estado" -> obj("ok", true, "carregadoEm", cat.carregadoEm, "rotas", cat.rotas.size(), "paragens", cat.paragens.size(), "viagens", cat.viagens.size());
+                case "/api/estado" -> obj("ok", true, "carregadoEm", cat.carregadoEm, "rotas", cat.rotas.size(), "paragens", cat.paragens.size(), "viagens", cat.viagens.size(),
+                                          "simulador", ServidorSimulador.LIGADO ? ServidorSimulador.ultimo : "desligado", "tempoReal", ServidorTempoReal.ultimo, "autocarrosSeguidos", ServidorAvisoAutocarro.SEGUIMENTOS.size());
                 case "/api/consulta/inicio" -> ServidorConsulta.inicio();
                 case "/api/consulta/regiao" -> ServidorConsulta.regiao(p);
                 case "/api/consulta/paragem" -> ServidorConsulta.paragem(p);
@@ -115,6 +116,10 @@ public class ServidorGeoTransit extends ServidorBase {
                 case "/api/push/teste" -> metodo.equals("POST") ? ServidorPush.pushTeste(b) : null;
                 case "/api/push/evento" -> metodo.equals("POST") ? ServidorPush.pushEvento(b, ex) : null;
                 case "/api/push/verificar" -> ServidorPush.verificarValidade();
+                case "/api/push/seguir" -> metodo.equals("DELETE") ? ServidorAvisoAutocarro.deixar(b) : metodo.equals("POST") ? ServidorAvisoAutocarro.seguir(b, ex) : null;
+                case "/api/push/paragens-do-autocarro" -> ServidorAvisoAutocarro.paragensDoAutocarro(p);
+                case "/api/push/demo" -> metodo.equals("POST") ? ServidorAvisoAutocarro.demo(b) : null;
+                case "/api/push/seguindo" -> metodo.equals("POST") ? ServidorAvisoAutocarro.seguindo(b) : null;
                 default -> null;
             };
             if (r == null) responderJson(ex, 404, obj("erro", "Pedido desconhecido: " + caminho));
@@ -181,6 +186,10 @@ public class ServidorGeoTransit extends ServidorBase {
         ServidorPush.Push.iniciar(env("VAPID_SEED", ""));
         ServidorPush.garantirTabelasPush();
         System.out.println(ServidorPush.Push.ligado() ? "Avisos push: ligados." : "Avisos push: desligados (falta VAPID_SEED).");
+        ServidorTempoReal.iniciar();          // autocarros reais da TUB (feeds GTFS-Realtime), online onde a ingestao nao corre; TEMPO_REAL=nao desliga
+        ServidorSimulador.iniciar();          // so com SIMULADOR=sim (no servidor online, onde a ingestao nao corre)
+        ServidorAvisoAutocarro.iniciar();     // «Avisar-me deste autocarro»
+        manterAcordado();                     // no Render: não adormece e faz o aviso das 9h (antes era o cron-job.org)
 
         HttpServer srv = HttpServer.create(new InetSocketAddress(PORTA), 0);
         srv.createContext("/api/", ex -> { try { api(ex); } finally { ex.close(); } });
@@ -209,6 +218,23 @@ public class ServidorGeoTransit extends ServidorBase {
             try (Connection db = ligar()) { if (!assinatura(db).equals(cat.assinatura)) { System.out.println("H\u00e1 vers\u00f5es novas na base: a recarregar\u2026"); cat = carregar(); } }
             catch (Exception e) { System.out.println("aviso (recarregar): " + e.getMessage()); }
         }, 5, 5, java.util.concurrent.TimeUnit.MINUTES);
+    }
+
+    // ---- no Render (plano gratuito) o serviço adormece ao fim de 15 min sem pedidos de fora, e com ele o gateway simulado e os avisos.
+    // De 10 em 10 min o servidor pede /api/estado a si próprio pelo endereço público (RENDER_EXTERNAL_URL, que o Render define sozinho),
+    // o que conta como uma visita. Na mesma volta, entre as 9h e as 10h, verifica os horários a acabar (só avisa uma vez por dia).
+    // Fora do Render (sem RENDER_EXTERNAL_URL nem MANTER_ACORDADO_URL) não faz nada.
+    static void manterAcordado() {
+        String url = env("MANTER_ACORDADO_URL", env("RENDER_EXTERNAL_URL", ""));
+        if (url.isEmpty()) return;
+        String estado = url.replaceAll("/+$", "") + "/api/estado";
+        System.out.println("Manter acordado: " + estado + " de 10 em 10 min.");
+        Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "manter-acordado"); t.setDaemon(true); return t; }).scheduleWithFixedDelay(() -> {
+            try { ServidorGestao.HTTP.send(HttpRequest.newBuilder(URI.create(estado)).timeout(java.time.Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.discarding()); }
+            catch (Exception e) { System.out.println("manter acordado: " + e.getMessage()); }
+            try { if (cat != null && LocalTime.now(FUSO).getHour() == 9) System.out.println("validade: " + json(ServidorPush.verificarValidade())); }
+            catch (Exception e) { System.out.println("validade: " + e.getMessage()); }
+        }, 1, 10, java.util.concurrent.TimeUnit.MINUTES);
     }
 
     // Teste sem browser: chama cada função com dados reais e escreve o resultado (resumido) num ficheiro.

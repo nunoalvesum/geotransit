@@ -222,7 +222,9 @@ details.faq{border-top:1px solid var(--rule)}
 @media (max-width:760px){.stage.pentagon #zme{font-size:26px;padding:0 22px 0 16px;height:64px}}
 
 /* iPhone: ao tocar num campo com letra abaixo de 16 px o Safari aproxima a página. No telemóvel a interface
-   está reduzida a 80 % (zoom .8), por isso a letra dos campos sobe para 20 px, que fica nos 16 px reais */
+   está reduzida a 80 % (zoom .8), por isso a letra dos campos sobe para 20 px, que fica nos 16 px reais.
+   Como alguns campos ficam ainda mais reduzidos (controlos do mapa), o index.html tem também maximum-scale=1 no viewport:
+   o Safari deixa de aproximar ao tocar num campo, e o mapa continua a fazer zoom com os dedos (é o Leaflet que o trata). */
 @media (max-width:760px){
   input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:20px!important}
 }

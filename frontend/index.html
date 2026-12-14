@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f2f2f7">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
@@ -26,14 +26,14 @@
 <meta name="claude:search" content="Protótipo navegável de uma aplicação de mapa de transportes públicos para a região do Minho, com dados fictícios. Começa num símbolo em pentágono com cinco cidades, anima para um mapa esquemático a 45 graus ao estilo metro, e deixa filtrar rotas por região ou destino, ver horários de paragens, veículos em movimento, a paragem mais próxima, ligar fontes de dados e acompanhar fornecimentos.">
 <link rel="icon" href="recursos/imagens/pentagono-urbano.png">
 <link rel="stylesheet" href="recursos/bibliotecas/leaflet/leaflet.css">
-<link rel="stylesheet" href="comum/carregar.css?v=75">
-<link rel="stylesheet" href="comum/base.css?v=75">
-<link rel="stylesheet" href="separadores/mapa/mapa.css?v=75">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=75">
-<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=75">
-<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=75">
-<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=75">
-<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=75">
+<link rel="stylesheet" href="comum/carregar.css?v=93">
+<link rel="stylesheet" href="comum/base.css?v=93">
+<link rel="stylesheet" href="separadores/mapa/mapa.css?v=93">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/rotas/rotas.css?v=93">
+<link rel="stylesheet" href="separadores/mapa/painel-lateral/veiculos/veiculos.css?v=93">
+<link rel="stylesheet" href="separadores/fontes-de-dados/fontes-de-dados.css?v=93">
+<link rel="stylesheet" href="separadores/fornecimentos/fornecimentos.css?v=93">
+<link rel="stylesheet" href="separadores/ajuda/ajuda.css?v=93">
 <!-- tema iOS (comum/tema.css) desligado: o Nuno prefere o aspeto anterior -->
 </head>
 <body>
@@ -62,27 +62,27 @@
 
 <div class="app" id="pageapp" style="display:none"></div>
 
-<script src="comum/carregar.js?v=75"></script>
+<script src="comum/carregar.js?v=93"></script>
 <script src="recursos/bibliotecas/leaflet/leaflet.js"></script>
 <!-- modelos HTML de cada separador (tem de ser o primeiro script do GeoTransit) -->
-<script src="comum/modelos.js?v=75"></script>
+<script src="comum/modelos.js?v=93"></script>
 <!-- dados fictícios e servidores simulados (a trocar pelos servidores reais do M2) -->
-<script src="demonstracao/dados-ficticios.js?v=75"></script>
-<script src="demonstracao/servidores-simulados.js?v=75"></script>
+<script src="demonstracao/dados-ficticios.js?v=93"></script>
+<script src="demonstracao/servidores-simulados.js?v=93"></script>
 <!-- desenho do mapa (Geográfico e Esquema 45°) e tradução para inglês -->
-<script src="separadores/mapa/desenho-do-mapa.js?v=75"></script>
-<script src="comum/traducao/ingles.js?v=75"></script>
+<script src="separadores/mapa/desenho-do-mapa.js?v=93"></script>
+<script src="comum/traducao/ingles.js?v=93"></script>
 <!-- interface: núcleo, mapa e painel lateral (a ordem importa) -->
-<script src="comum/estado-e-navegacao.js?v=75"></script>
-<script src="separadores/mapa/mapa.js?v=75"></script>
-<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=75"></script>
-<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=75"></script>
-<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=75"></script>
-<script src="separadores/fornecimentos/fornecimentos.js?v=75"></script>
-<script src="separadores/ajuda/ajuda.js?v=75"></script>
-<script src="comum/notificacoes.js?v=75"></script>
-<script src="comum/vibracao.js?v=75"></script>
-<script src="comum/atualizacao.js?v=75"></script>
-<script src="comum/arranque.js?v=75"></script>
+<script src="comum/estado-e-navegacao.js?v=93"></script>
+<script src="separadores/mapa/mapa.js?v=93"></script>
+<script src="separadores/mapa/painel-lateral/rotas/rotas.js?v=93"></script>
+<script src="separadores/mapa/painel-lateral/veiculos/veiculos.js?v=93"></script>
+<script src="separadores/fontes-de-dados/fontes-de-dados.js?v=93"></script>
+<script src="separadores/fornecimentos/fornecimentos.js?v=93"></script>
+<script src="separadores/ajuda/ajuda.js?v=93"></script>
+<script src="comum/notificacoes.js?v=93"></script>
+<script src="comum/vibracao.js?v=93"></script>
+<script src="comum/atualizacao.js?v=93"></script>
+<script src="comum/arranque.js?v=93"></script>
 </body>
 </html>

@@ -301,34 +301,11 @@ public class MapImportar {
     // Fontes diretas (NAO vem do MAP): {autoridade, tipo, nome, formato, endereco}. Passam pela mesma validacao e gravacao que as do MAP;
     // o nome do recurso diz "direto" e e ele que fica na origem da versao. A data e a de atualizacao do ficheiro (Last-Modified).
     // Se ha um ficheiro do MAP mais recente para a mesma autoridade, esse e que fica (a validacao e a gravacao ficam sempre com o mais recente).
-    // Por configuracao: -Dmap.diretas="autoridade|tipo|nome|formato|https://...;outra|..." (so enderecos https). Sem configuracao, fica so a da TUB, como antes.
-    static final String[][] DIRETAS = diretas(System.getProperty("map.diretas"));
-    static String[][] diretas(String cfg) {
-        if (cfg == null || cfg.isBlank()) return new String[][] {
-            { "cm-braga", "horarios", "GTFS TUB (direto, tub.pt)", "ZIP", "https://tub.pt/developer/gtfs/feed/tub.zip" } };
-        return Arrays.stream(cfg.split(";")).map(x -> x.trim().split("\\|", -1))
-            .filter(q -> q.length == 5 && q[4].startsWith("https://")).toArray(String[][]::new);
-    }
-    /** As fontes diretas deste ciclo: as de cima (TUB ou -Dmap.diretas) e as GTFS ligadas pelo assistente (fornecimento, tipo_fonte 'gtfs', nao desligadas),
-     *  lidas da BD pelo Camel (camel-sql, DC13) como os gateways em MapTempoReal. Se a BD nao responde, ficam so as de cima. */
-    /** O SELECT que a rota "importar-diretas" corre (to sql:, camel-sql) para saber as fontes GTFS diretas ligadas pelo assistente. */
-    static final String SQL_GTFS_DIRETAS = "SELECT a.codigo AS codigo, f.endereco AS endereco FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id "
-        + "WHERE f.tipo_fonte = 'gtfs' AND f.estado <> 'desligado' AND f.endereco LIKE 'https://%' ORDER BY f.id";
-    /** As linhas do SELECT acima (null se a BD nao respondeu) + as de configuracao -> a lista que a rota percorre. */
-    static List<String[]> fontesDiretas(List<java.util.Map<String, Object>> linhas) {
-        List<String[]> out = new ArrayList<>(Arrays.asList(DIRETAS));
-        if (linhas != null) for (java.util.Map<String, Object> l : linhas) {
-            String aut = String.valueOf(l.get("codigo")), url = String.valueOf(l.get("endereco"));
-            boolean jaTem = false;
-            for (String[] d : out) if (d[4].equals(url)) jaTem = true;
-            if (!jaTem) out.add(new String[] { aut, "horarios", "GTFS direto (" + anfitriao(url) + ")", "ZIP", url });
-        }
-        return out;
-    }
-    static String anfitriao(String url) { try { String h = java.net.URI.create(url).getHost(); return h == null ? url : h; } catch (Exception e) { return url; } }
+    static final String[][] DIRETAS = {
+        { "cm-braga", "horarios", "GTFS TUB (direto, tub.pt)", "ZIP", "https://tub.pt/developer/gtfs/feed/tub.zip" },
+    };
     /** Uma fonte direta: a resposta ao HEAD (codigo e Last-Modified) -> o recurso a importar (null se nao responde). */
     static Rec direta(String[] d, int codigo, String lm) {
-        if (codigo == 405 || codigo == 501) { codigo = 200; lm = null; }   // o servidor nao aceita HEAD: segue-se sem a data (usa-se o dia de hoje) e o GET faz o resto
         if (codigo != 200) { log("FONTE DIRETA " + d[2] + ": resposta " + codigo + " (ignorada)"); return null; }
         String dia = lm == null || lm.isEmpty() ? java.time.LocalDate.now().toString()
             : java.time.ZonedDateTime.parse(lm, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalDate().toString();

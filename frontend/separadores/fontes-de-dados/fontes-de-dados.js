@@ -13,7 +13,7 @@
 // ======================= UC04 · Fontes de dados =======================
 // O Pentágono Urbano liga (ou desliga) uma fonte de dados de uma rede, um gateway ou o MAP, e testa a ligação com uma amostra antes de a ativar.
 const AUTHS = GT.real ? D.authorities.map(a => ({ id: a.id, name: a.name })) : [...D.authorities.map(a => ({ id: a.id, name: a.name })), { id: 'barcelos', name: 'Município de Barcelos' }, { id: 'famalicao', name: 'Município de Famalicão' }, { id: 'guimaraes', name: 'Município de Guimarães' }, { id: 'viana', name: 'Município de Viana do Castelo' }];
-const authLabel = id => (AUTHS.find(a => a.id === id) || { name: S.wiz.kind === 'GTFS' ? id : authName(id) }).name;   // no GTFS direto a autoridade é escrita à mão
+const authLabel = id => (AUTHS.find(a => a.id === id) || { name: authName(id) }).name;
 function steps(cur) { return modelo('fontes-de-dados/steps-1', { cur }); }
 // UC04 · {0a.4.1.i} gestão de fontes (ligar e desligar; serviço {0a.4.1.c}) e {0a.4.2.i} teste de ligação (serviço {0a.4.2.c}).
 async function renderFontes() {
@@ -21,9 +21,9 @@ async function renderFontes() {
   const err = W.test && !W.test.ok ? W.test : null;
   let main = modelo('fontes-de-dados/main-1', { W });
   if (W.step === 1) {
-    const isMap = W.kind === 'MAP', isGtfs = W.kind === 'GTFS';
+    const isMap = W.kind === 'MAP';
     main += (err ? modelo('fontes-de-dados/renderFontes-1', { err }) : '') +
-      modelo('fontes-de-dados/renderFontes-2', { W, err, isMap, isGtfs });
+      modelo('fontes-de-dados/renderFontes-2', { W, err, isMap });
   } else if (W.step === 2 || W.step === 3) {
     const s = W.test.sample;
     main += modelo('fontes-de-dados/renderFontes-3', { W, s });
@@ -36,9 +36,8 @@ async function renderFontes() {
   if (f) {
     f.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { W.kind = b.dataset.kind; W.test = null; renderFontes(); });
     f.onsubmit = async e => {
-      e.preventDefault();
-      if (W.kind === 'GTFS') { W.authorityTexto = f.authorityTexto.value.trim(); W.authorityId = W.authorityTexto; W.url = f.url.value.trim(); } else W.authorityId = f.authorityId.value;
-      if (W.kind === 'Gateway') { W.url = f.url.value; W.secret = f.secret.value; W.simulated = f.simulated.checked; }
+      e.preventDefault(); W.authorityId = f.authorityId.value;
+      if (W.kind !== 'MAP') { W.url = f.url.value; W.secret = f.secret.value; W.simulated = f.simulated.checked; }
       W.testing = true; renderFontes();
       W.test = await gestao.testar({ kind: W.kind, url: W.url, secret: W.secret, simulated: W.simulated, authority: W.authorityId });   // UC04 passos 2–3
       W.testing = false; if (W.test.ok) W.step = 3; renderFontes();

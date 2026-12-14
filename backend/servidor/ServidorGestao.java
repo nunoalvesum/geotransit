@@ -38,10 +38,10 @@ class ServidorGestao extends ServidorBase {
             for (String[] l : q(db, "SELECT f.id, a.codigo, f.tipo_fonte, f.simulado, f.endereco, f.estado, DATE_FORMAT(f.ultima_atualizacao_valida,'%d-%m-%Y %H:%i'), "
                     + "DATE_FORMAT(f.validade_horarios_ate,'%d-%m-%Y'), DATEDIFF(f.validade_horarios_ate, CURDATE()), f.ultimo_erro, DATE_FORMAT(f.ultimo_erro_em,'%d-%m-%Y %H:%i'), "
                     + "DATE_FORMAT(f.ultima_atualizacao_valida,'%Y-%m-%dT%H:%i:%s') FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id ORDER BY f.id")) {
-                boolean mapa = l[2].equals("mapa"), gtfs = l[2].equals("gtfs"), sim = "1".equals(l[3]);
+                boolean mapa = l[2].equals("mapa"), sim = "1".equals(l[3]);
                 Integer dias = l[8] == null ? null : Integer.parseInt(l[8]);
                 String nota = dias == null ? null : dias < 0 ? "expirou" : dias <= 15 ? "acaba em \u2264 15 dias" : null;
-                out.add(obj("id", "f" + l[0], "kind", mapa ? "MAP" : gtfs ? "GTFS direto" : sim ? "Gateway simulado" : "Gateway", "name", mapa ? "MAP \u00b7 rotas, paragens, hor\u00e1rios e temas" : gtfs ? "GTFS direto" : "Gateway",
+                out.add(obj("id", "f" + l[0], "kind", mapa ? "MAP" : sim ? "Gateway simulado" : "Gateway", "name", mapa ? "MAP \u00b7 rotas, paragens, hor\u00e1rios e temas" : "Gateway",
                     "authority", l[1], "authorityName", nomeAutoridade(l[1]), "simulated", sim, "url", l[4], "state", estadoTexto(l[5]),
                     "last", l[6] == null ? "\u2014" : l[6], "lastIso", l[11], "validity", l[7] == null ? "\u2014" : l[7], "validityWarn", nota != null, "validityNote", nota,
                     "lastError", l[9] == null ? null : ultimoErro(l[10], l[9])));
@@ -72,20 +72,6 @@ class ServidorGestao extends ServidorBase {
                 List<Object> titulos = new ArrayList<>(); for (Object o : res) titulos.add(str(mapa(o), "title"));
                 return obj("ok", true, "reason", "O MAP respondeu ao teste.", "sample", obj("datasets", titulos));
             }
-            if (tipo.equalsIgnoreCase("GTFS")) {   // GTFS direto (horarios fora do MAP): so um pedido HEAD, o ficheiro pode ter dezenas de MB
-                if (autoridade.isEmpty()) return obj("ok", false, "field", "authority", "reason", "Falta indicar a autoridade.");
-                if (!url.toLowerCase().startsWith("https://")) return obj("ok", false, "field", "url", "reason", "O endere\u00e7o tem de come\u00e7ar por https:// (as liga\u00e7\u00f5es usam HTTPS com TLS 1.2 ou superior).");
-                HttpResponse<Void> hr = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
-                int codigo = hr.statusCode(); java.net.http.HttpHeaders cab = hr.headers();
-                if (codigo == 405 || codigo == 501) {   // o servidor nao aceita HEAD: um GET so para ler os cabecalhos (o corpo nao se descarrega)
-                    HttpResponse<InputStream> gr = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
-                    gr.body().close(); codigo = gr.statusCode(); cab = gr.headers();
-                }
-                if (codigo != 200) return obj("ok", false, "field", "url", "reason", "A fonte respondeu com o c\u00f3digo " + codigo + ".");
-                String tp = cab.firstValue("content-type").orElse("sem tipo indicado"), lm = cab.firstValue("last-modified").orElse("sem data");
-                long mb = cab.firstValueAsLong("content-length").orElse(0L) / 1048576;
-                return obj("ok", true, "reason", "A fonte respondeu ao teste.", "sample", obj("datasets", List.of("Ficheiro GTFS \u00b7 " + tp + (mb > 0 ? " \u00b7 " + mb + " MB" : "") + " \u00b7 atualizado em " + lm)));
-            }
             if (!url.toLowerCase().startsWith("https://")) return obj("ok", false, "field", "url", "reason", "O endere\u00e7o tem de come\u00e7ar por https:// (as liga\u00e7\u00f5es usam HTTPS com TLS 1.2 ou superior).");
             HttpResponse<byte[]> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
             if (r.statusCode() >= 400) return obj("ok", false, "field", "url", "reason", "A fonte respondeu com o c\u00f3digo " + r.statusCode() + ".");
@@ -100,30 +86,17 @@ class ServidorGestao extends ServidorBase {
     static Map<String, Object> ativar(Map<String, Object> b) throws SQLException {
         String kind = str(b, "kind"), aut = str(b, "authorityId"), url = str(b, "url"); boolean sim = Boolean.TRUE.equals(b.get("simulated"));
         try (Connection db = ligar()) {
-            boolean gtfsAut = kind.equalsIgnoreCase("GTFS");
-            List<String[]> a = q(db, gtfsAut ? "SELECT id FROM autoridade WHERE codigo = ? OR LOWER(nome) = LOWER(?) ORDER BY id LIMIT 1" : "SELECT id FROM autoridade WHERE codigo = ?", gtfsAut ? new Object[] { aut, aut } : new Object[] { aut });
-            if (a.isEmpty() && gtfsAut && !aut.trim().isEmpty()) {   // GTFS direto: a autoridade e escrita a mao; se ainda nao existe, cria-se (codigo = o nome sem acentos nem espacos)
-                String cod = java.text.Normalizer.normalize(aut.trim(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-                if (cod.length() > 40) cod = cod.substring(0, 40);
-                if (cod.isEmpty()) return obj("erro", "Nome de autoridade inv\u00e1lido.");
-                x(db, "INSERT INTO autoridade(codigo, nome) VALUES (?, ?)", cod, aut.trim());
-                a = q(db, "SELECT id FROM autoridade WHERE codigo = ?", cod);
-            }
+            List<String[]> a = q(db, "SELECT id FROM autoridade WHERE codigo = ?", aut);
             if (a.isEmpty()) return obj("erro", "Autoridade desconhecida: " + aut);
-            long aid = Long.parseLong(a.get(0)[0]); boolean mapa = kind.equalsIgnoreCase("MAP"), gtfs = kind.equalsIgnoreCase("GTFS");
-            if (gtfs && !url.toLowerCase().startsWith("https://")) return obj("erro", "O endere\u00e7o tem de come\u00e7ar por https://");
+            long aid = Long.parseLong(a.get(0)[0]); boolean mapa = kind.equalsIgnoreCase("MAP");
             if (mapa) {
                 List<String[]> f = q(db, "SELECT id FROM fornecimento WHERE autoridade_id = ? AND tipo_fonte = 'mapa' ORDER BY id LIMIT 1", aid);
                 if (!f.isEmpty()) { x(db, "UPDATE fornecimento SET estado = 'a_atualizar' WHERE id = ?", Long.parseLong(f.get(0)[0])); return obj("id", "f" + f.get(0)[0], "kind", "MAP", "existia", true); }
                 x(db, "INSERT INTO fornecimento(autoridade_id, tipo_fonte, simulado, estado) VALUES (?, 'mapa', 0, 'a_atualizar')", aid);
-            } else if (gtfs) {   // GTFS direto: a importacao (MapImportar.fontesDiretas) le-o da BD em cada ciclo
-                List<String[]> g = q(db, "SELECT id FROM fornecimento WHERE tipo_fonte = 'gtfs' AND autoridade_id = ? AND endereco = ? ORDER BY id LIMIT 1", aid, url);
-                if (!g.isEmpty()) { x(db, "UPDATE fornecimento SET estado = 'a_atualizar' WHERE id = ?", Long.parseLong(g.get(0)[0])); return obj("id", "f" + g.get(0)[0], "kind", "GTFS direto", "existia", true); }
-                x(db, "INSERT INTO fornecimento(autoridade_id, tipo_fonte, simulado, endereco, formato, estado) VALUES (?, 'gtfs', 0, ?, 'GTFS', 'a_atualizar')", aid, url);
             } else x(db, "INSERT INTO fornecimento(autoridade_id, tipo_fonte, simulado, endereco, formato, estado) VALUES (?, 'gateway', ?, ?, 'GTFS-Realtime', 'a_atualizar')", aid, sim ? 1 : 0, url);
             String id = q(db, "SELECT LAST_INSERT_ID()").get(0)[0];
-            return obj("id", "f" + id, "kind", mapa ? "MAP" : gtfs ? "GTFS direto" : sim ? "Gateway simulado" : "Gateway",
-                "aviso", mapa || gtfs ? null : "A credencial n\u00e3o foi guardada: falta definir a chave de cifra no servidor.");
+            return obj("id", "f" + id, "kind", mapa ? "MAP" : sim ? "Gateway simulado" : "Gateway",
+                "aviso", mapa ? null : "A credencial n\u00e3o foi guardada: falta definir a chave de cifra no servidor.");
         }
     }
     static Map<String, Object> mudarEstado(String id, String estado) throws SQLException {
@@ -134,7 +107,7 @@ class ServidorGestao extends ServidorBase {
         try (Connection db = ligar()) {
             List<String[]> l = q(db, "SELECT a.codigo, f.tipo_fonte, f.endereco FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id WHERE f.id = ?", Long.parseLong(id.substring(1)));
             if (l.isEmpty()) return obj("ok", false, "reason", "Fornecimento desconhecido.");
-            return testar(l.get(0)[1].equals("mapa") ? "MAP" : l.get(0)[1].equals("gtfs") ? "GTFS" : "Gateway", l.get(0)[0], l.get(0)[2] == null ? "" : l.get(0)[2]);
+            return testar(l.get(0)[1].equals("mapa") ? "MAP" : "Gateway", l.get(0)[0], l.get(0)[2] == null ? "" : l.get(0)[2]);
         }
     }
 

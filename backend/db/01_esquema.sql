@@ -182,7 +182,7 @@ CREATE TABLE ponto_tema (
 CREATE TABLE fornecimento (
   id                          INT UNSIGNED NOT NULL AUTO_INCREMENT,
   autoridade_id               INT UNSIGNED NOT NULL,      -- DC11: indicada no formulario
-  tipo_fonte                  ENUM('gateway','mapa') NOT NULL,
+  tipo_fonte                  ENUM('gateway','mapa','gtfs') NOT NULL,   -- 'gtfs': GTFS direto (horarios fora do MAP), ligado pelo assistente
   simulado                    TINYINT(1) NOT NULL DEFAULT 0,  -- DC7, FUN-10
   endereco                    VARCHAR(500) NULL,
   credencial_cifrada          VARBINARY(1024) NULL,       -- nunca mostrada de novo (INT-14)

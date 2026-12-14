@@ -235,6 +235,7 @@
         return { ok: true, sample: { datasets: ['GTFS · rotas, paragens e horários', 'Tema · carregadores'] } };
       }
       if (!/^https:\/\//i.test(f.url || '')) return { ok: false, field: 'url', reason: 'O endereço tem de começar por https:// (as ligações usam HTTPS com TLS 1.2 ou superior).' };
+      if (f.kind === 'GTFS' && !/erro|falha|offline/i.test(f.url)) return { ok: true, sample: { datasets: ['Ficheiro GTFS · application/zip · atualizado em hoje'] } };
       if (/erro|falha|offline/i.test(f.url)) return { ok: false, field: 'url', reason: 'A fonte não respondeu ao pedido de ligação (tempo esgotado ao fim de 10 s).' };
       if (!f.secret) return { ok: false, field: 'secret', reason: 'A fonte recusou a ligação: falta a credencial.' };
       const vs = vehicles(D.routes.map(r => r.id)).filter(v => f.simulated ? v.type === 'simulado' || true : true);
@@ -242,7 +243,7 @@
     },
     async ativar(f) {                     // UC04 passos 4–5
       await wait(400);
-      const s = { id: 'new-' + Date.now(), kind: f.kind === 'MAP' ? 'MAP' : (f.simulated ? 'Gateway simulado' : 'Gateway'), name: f.kind === 'MAP' ? 'MAP · conjuntos escolhidos' : (f.simulated ? 'Gateway simulado' : 'Gateway'),
+      const s = { id: 'new-' + Date.now(), kind: f.kind === 'MAP' ? 'MAP' : f.kind === 'GTFS' ? 'GTFS direto' : (f.simulated ? 'Gateway simulado' : 'Gateway'), name: f.kind === 'MAP' ? 'MAP · conjuntos escolhidos' : f.kind === 'GTFS' ? 'GTFS direto' : (f.simulated ? 'Gateway simulado' : 'Gateway'),
         authority: f.authorityId, simulated: !!f.simulated, state: 'a atualizar', sending: true, lastSeen: Date.now(), last: 'agora', validity: '—', isNew: true };
       supplies.push(s); return s;
     },

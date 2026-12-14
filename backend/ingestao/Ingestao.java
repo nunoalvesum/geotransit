@@ -29,6 +29,7 @@ import org.apache.camel.main.Main;
 public class Ingestao extends RouteBuilder {
     static String[] args = new String[0];
     static volatile boolean falhou = false;
+    static volatile Main principal;
 
     /** Canais Kafka (um por pipe do M2). Cada um tem a rota "canal-<nome>": direct:canal-<nome> -> kafka:<nome>. */
     static final String[] CANAIS = { "map.gtfs", "map.temas", "map.regioes", "map.gtfs.validado", "map.temas.validado", "map.regioes.validado",
@@ -67,6 +68,8 @@ public class Ingestao extends RouteBuilder {
         for (String c : CANAIS) from("direct:canal-" + c).routeId("canal-" + c).errorHandler(noErrorHandler()).to(Canal.uriEscrita(c));
 
         from(timer).routeId("ingestao")
+            // uma-vez: quando a passagem acaba (bem ou mal) o Camel para. (Nao usar withDurationMaxMessages: cada mensagem enviada ao Kafka no passo 1 contava e o Camel desligava a meio.)
+            .onCompletion().process(x -> { if (umaVez) new Thread(() -> principal.completed()).start(); }).end()
             .process(x -> System.out.println("\n[Camel] rota ingestao: PASSO 1/3 - importar do MAP para o Kafka"))
             .to("direct:importar")
             .process(x -> System.out.println("\n[Camel] rota ingestao: PASSO 2/3 - validar"))
@@ -465,7 +468,7 @@ public class Ingestao extends RouteBuilder {
         System.out.println("[Camel] Apache Camel a iniciar (rota ingestao: importar -> validar -> gravar)...");
         Main m = new Main();
         m.configure().addRoutesBuilder(new Ingestao());
-        if (Arrays.asList(a).contains("uma-vez")) m.configure().withDurationMaxMessages(1);
+        principal = m;
         m.run();
         if (falhou && Arrays.asList(a).contains("uma-vez")) System.exit(1);
     }

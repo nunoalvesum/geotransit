@@ -294,10 +294,30 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 .folhapega{display:none}
 @media (max-width:760px){
   #mapapp .side{max-height:40%;transition:max-height .3s cubic-bezier(.4,0,.2,1)}
-  body.folha-aberta #mapapp .side{max-height:92%}   /* o painel tem zoom .8: 92% fica em ~75% do ecrã */
-  body.folha-aberta #mapapp .stage{min-height:20%}   /* mais específica que a regra do mapa.css (min-height 38%), que impedia a folha de subir */
-  .folhapega{display:flex;justify-content:center;align-items:center;position:sticky;top:0;z-index:5;width:100%;height:26px;margin:0 0 -4px;padding:0;border:0;background:var(--panel,#fff);cursor:pointer;flex:0 0 auto}
+  /* folha à altura escolhida (mapa.js, folha): o mapa fica com a altura --palco e o painel com o resto */
+  body.folha-livre #mapapp .stage{flex:0 0 var(--palco)!important;min-height:0!important;max-height:none!important}
+  body.folha-livre #mapapp .side{max-height:none;flex:1 1 0;min-height:0}
+  body.folha-a-arrastar #mapapp .side, body.folha-a-arrastar #mapapp .stage{transition:none!important}
+  body.folha-a-arrastar{user-select:none;-webkit-user-select:none}
+  #side input, #side textarea, #side select{scroll-margin-top:44px}   /* ao escrever, o campo fica logo abaixo da pega (mapa.js) */
+  .folhapega{display:flex;justify-content:center;align-items:center;position:sticky;top:0;z-index:5;width:100%;height:30px;margin:0 0 -4px;padding:0;border:0;background:var(--panel,#fff);cursor:pointer;flex:0 0 auto}
   .folhapega span{display:block;width:44px;height:5px;border-radius:3px;background:#c7c7cc}
   .folhapega:active span{background:#8e8e93}
 }
 @media (max-width:760px) and (prefers-reduced-motion:reduce){#mapapp .side{transition:none}}
+
+/* «Voltar»: sempre no canto superior esquerdo do painel, com a seta, e área de toque grande */
+#mapapp .side .voltar{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:40px;padding:6px 12px 6px 8px;margin:0;border:1.5px solid var(--rule);border-radius:999px;background:var(--panel,#fff);color:var(--ink);font:600 14px/1.1 var(--body);cursor:pointer}
+#mapapp .side .voltar::before{content:'';width:9px;height:9px;border-left:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg);margin-left:4px}
+#mapapp .side .voltar:active{background:var(--rule)}
+#mapapp .side .vhead .row.between{gap:10px}
+/* melhor opção: «Ver o autocarro» e «Avisar-me» lado a lado, da mesma altura e largura; as próximas partidas por baixo */
+.dsec.melhor .dfim{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:10px}
+.dsec.melhor .dfim > .dverpar, .dsec.melhor .dfim > .dseguir{margin:0;min-width:0}
+.dsec.melhor .dfim > .dseguir:first-child, .dsec.melhor .dfim > .dverpar:not(:has(+ .dseguir)){grid-column:1/-1}
+.dsec.melhor .dfim > *, .dsec.melhor .dfim .btn{box-sizing:border-box}
+.dsec.melhor .dfim .dseguir{align-items:stretch;justify-content:stretch}
+.dsec.melhor .dfim .dseguir .btn{flex:1 1 auto}
+.dsec.melhor .dfim .dverpar{padding:8px 12px}
+.dsec.melhor .dfim .btn{width:100%;min-height:44px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.15}
+.dsec.melhor .dfim .dnexts{grid-column:1/-1;text-align:left;margin-left:0}

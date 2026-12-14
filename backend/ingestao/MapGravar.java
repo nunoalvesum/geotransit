@@ -78,19 +78,23 @@ public class MapGravar extends GravarSql {
                 if (msg == null) msg = om.readTree(r.valor);
                 if (aplicarMesmo) t.faz(c, msg);
             } catch (Exception e) {
-                // nada fica a meio (rollback) e a versao anterior continua ativa (DC6); regista-se o erro e segue-se para a mensagem seguinte
-                falhou = true;
-                log("ERRO em " + topico + " (offset " + r.offset + "): " + cut(String.valueOf(e), 300) + "  -> a versao anterior mantem-se");
-                try {
-                    c.rollback();
-                    String aut = msg == null ? "" : msg.path("autoridade").asText("");
-                    if (!aut.isEmpty() && !aut.equals("*")) {
-                        x(c, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", "gravar na BD (" + topico + "): " + cut(String.valueOf(e), 300),
-                          ts(null), fornecimento(c, autoridade(c, aut)));
-                        c.commit();
-                    }
-                } catch (Exception e2) { try { c.rollback(); } catch (Exception e3) { } }
+                falhar(c, e, msg, r.offset);
             }
+        }
+
+        /** Falhou a gravar uma mensagem: nada fica a meio (rollback) e a versao anterior continua ativa (DC6); regista-se o erro e segue-se para a mensagem seguinte. */
+        void falhar(Connection c, Exception e, JsonNode msg, long offset) {
+            falhou = true;
+            log("ERRO em " + topico + " (offset " + offset + "): " + cut(String.valueOf(e), 300) + "  -> a versao anterior mantem-se");
+            try {
+                c.rollback();
+                String aut = msg == null ? "" : msg.path("autoridade").asText("");
+                if (!aut.isEmpty() && !aut.equals("*")) {
+                    x(c, "UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", "gravar na BD (" + topico + "): " + cut(String.valueOf(e), 300),
+                      ts(null), fornecimento(c, autoridade(c, aut)));
+                    c.commit();
+                }
+            } catch (Exception e2) { try { c.rollback(); } catch (Exception e3) { } }
         }
 
     }
@@ -230,6 +234,15 @@ public class MapGravar extends GravarSql {
         }
         if (!msgs.isEmpty() && msgs.size() > ultimas.size()) log(topico + ": " + msgs.size() + " mensagens lidas, " + ultimas.size() + " distintas (so conta a ultima de cada)");
         return new ArrayList<>(ultimas.values());
+    }
+    // ---- regioes: o Java converte, o Camel grava (rota "gravar-regioes" em Ingestao.java; usa a mesma ligacao e transaccao do cLote)
+    static final String TOPICO_REGIOES = "map.regioes.validado";
+    static List<List<Object>> planearRegioes(Canal.Msg m, ObjectMapper om) throws Exception { return GravarRegioes.planear(om.readTree(m.valor)); }
+    static void concluirRegioes(int n) throws Exception { cLote.commit(); log("regioes: " + n + " gravadas"); }
+    static void falharRegioes(Canal.Msg m, ObjectMapper om, Exception e) {
+        JsonNode msg = null;
+        try { msg = om.readTree(m.valor); } catch (Exception ilegivel) { }
+        lote.get(TOPICO_REGIOES).falhar(cLote, e, msg, m.offset);
     }
     /** Grava uma mensagem (se falhar, nada fica a meio e regista-se o erro: a rota segue para a seguinte). */
     static void aplicarUm(String topico, Canal.Msg m, ObjectMapper om) { lote.get(topico).aplicar(cLote, om, m, null, true); }

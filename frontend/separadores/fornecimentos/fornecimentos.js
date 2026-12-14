@@ -66,5 +66,5 @@ function ligarAvisos(pg) {
   });
 }
 // redesenha de 5 em 5 s, mas não a meio de um toque (senão o botão é trocado e o toque perde-se)
-let ultimoToque = 0; addEventListener('pointerdown', () => { ultimoToque = Date.now(); }, true);
-setInterval(() => { if (S.page === 'fornecimentos' && !document.activeElement.closest('select') && Date.now() - ultimoToque > 4000) renderFornecimentos(); }, 5000);
+let ultimoToqueForn = 0; addEventListener('pointerdown', () => { ultimoToqueForn = Date.now(); }, true);
+setInterval(() => { if (S.page === 'fornecimentos' && !document.activeElement.closest('select') && Date.now() - ultimoToqueForn > 4000) renderFornecimentos(); }, 5000);

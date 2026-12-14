@@ -2,7 +2,7 @@
 
 Fonte: tabelas de requisitos do Relatório M1 e do documento *System-Wide Requirements* (secções 4, 6, 7 e 8), com as métricas revistas no M2. Estado do código: `main` em 11-12-2026; linhas marcadas com 12-12-2026 atualizadas com o trabalho do branch Manel (ainda por commit).
 
-Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr o teste descrito no critério
+Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr o teste descrito no critério · ➖ não se aplica (decisão do M2)
 
 ## Funcionais
 
@@ -20,7 +20,7 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 | FUN-10 | Veículos simulados com a marca «simulado» | ✅ | Marca visível no mapa e no detalhe do veículo. |
 | FUN-11 | Ao parar o gateway simulado, o estado passa a «desatualizado» após o limite | ✅ | 12-12-2026: com `GATEWAY_SIMULADO_PARAR` o gateway de Famalicão passou a «desatualizado» ao fim de ~60–75 s (`ValidarTempoReal.supervisionar`) e voltou a «a atualizar» ao reiniciar sem a variável. Painel validado em produção (`docs/validacao-uc05.md`). |
 | FUN-12 | Partida por GPS/texto/mapa devolve a paragem certa e a próxima hora; localização não guardada | ✅ | Separador «Como chegar»: começa pelo cartão «Perto de mim» (pede a localização, só em memória, nada vai para a BD); com autorização a origem vem preenchida, sem autorização escolhe-se no mapa ou por texto. Devolve a paragem de entrada, a distância e a próxima partida. |
-| FUN-13 | Técnico da autoridade A recusado no gateway de B; passageiro consulta sem conta | ❌ | Não há autenticação. A gestão só aceita alterações a partir da própria máquina do servidor (`daMaquina`). A consulta sem conta cumpre. Nota: o M2 (UC04 e UC05) já diz «não é preciso conta nem sessão»; registar no relatório que este critério mudou. |
+| FUN-13 | Técnico da autoridade A recusado no gateway de B; passageiro consulta sem conta | ➖ | Não se aplica: o M2 (UC04 e UC05) diz «não é preciso conta nem sessão» e o relatório já o regista. A gestão só aceita alterações a partir da própria máquina do servidor (`daMaquina`), o que não é autenticação. A consulta sem conta cumpre. |
 | FUN-14 | Pedido com o modelo «Reportar um problema» devolve número | ✅ | Ajuda (UC06) grava em `pedido_suporte` e devolve o número. 12-12-2026: o pedido exige descrição e um email válido (UC06 A2), compilado; 🧪 a mensagem de erro por testar no ecrã. Prioridade baixa. |
 
 ## Qualidade
@@ -53,7 +53,7 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 |---|---|---|---|
 | INT-02 | Funciona em computador e telemóvel | ✅ | Testado a 375, 768, 1024 e 1440 px; instalável como PWA. |
 | INT-03 | Contraste suficiente | ✅ | Ver USA-06 para a medição formal. |
-| INT-05 | Área reservada só para autenticados | ❌ | Separada do mapa na navegação, mas sem autenticação (ver FUN-13). |
+| INT-05 | Área reservada só para autenticados | ➖ | Não se aplica (ver FUN-13). A área de gestão está separada do mapa na navegação. |
 | INT-07 | Mesma cor, ícone e texto por tipo/estado; cor nunca sozinha | ✅ | Estados do UC05 com ícone + texto + cor. |
 | INT-09 | O mapa abre na vista de toda a região | ✅ | Desde o PR #5 também no telemóvel. |
 | INT-14 | HTTPS com TLS ≥ 1.2; credenciais cifradas | 🟡 | Render serve HTTPS; o código só aceita endereços `https://` para os gateways. As credenciais **não** são guardadas: o assistente avisa que falta a chave de cifra no servidor. |
@@ -100,7 +100,7 @@ Camel (DC9, DC13), na ingestão: todo o caminho passa por rotas em `Ingestao.jav
 
 ## Resumo
 
-- **Não cumpridos:** FUN-13/INT-05 (autenticação; o M2 já tira a conta), SUP-04 (teste de carga). **Parcial:** INT-14 (credenciais não são guardadas).
+- **Não cumprido:** SUP-04 (teste de carga). **Não se aplicam (M2):** FUN-13 e INT-05 (autenticação). **Parcial:** INT-14 (credenciais não são guardadas).
 - **Decididos em 12-12-2026 (muda o critério no relatório, o código fica):** FUN-04 (raio que alarga) e CON-06 (`user_agent` dos avisos push).
 - **Ingestão (4SRS 4.4 a 4.6):** cumpre o essencial; ficam em parte a fonte «por configuração» (as fontes GTFS diretas já se ligam pelo assistente e pela configuração, mas continua sem escolha de conjuntos nem de periodicidade), a validação do tempo real com estado em memória (réplicas) e as credenciais (ver a secção acima).
 - **Falta só correr o teste:** USA-01, USA-03, USA-06, FUN-09, FIA-06, DES-01, SUP-03 (FIA-04, FIA-05, DES-02 e DES-03 já têm medição de 12-12-2026). Quase todos se fazem numa sessão com o gateway simulado.

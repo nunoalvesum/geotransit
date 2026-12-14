@@ -31,6 +31,15 @@ import java.util.zip.*;
 public class GravarRegioes extends GravarSql {
 
     // ------------------------------------------------------------------ regioes  ({0a.1.1.d}, regra 5.4)
+    // A rota Camel "gravar-regioes" (Ingestao.java) faz: planear (Java: converte a mensagem em linhas) -> to("sql:...&batch=true") (Camel: grava) -> commit.
+    static final String SQL = "INSERT IGNORE INTO regiao(nome) VALUES (#)";
+    static List<List<Object>> planear(JsonNode m) {      // uma lista por linha (o mesmo formato do GravarTempoReal.Plano.posicoes)
+        List<List<Object>> linhas = new ArrayList<>();
+        for (JsonNode r : m.path("regioes")) linhas.add(new ArrayList<>(Arrays.asList((Object) cut(r.path("nome").asText(), 120))));
+        return linhas;
+    }
+
+    // Versao anterior (grava ela propria em JDBC): ja nao e chamada pela rota, fica como referencia e para o MapGravar.Fonte.
     static void regioes(Connection c, JsonNode m) throws Exception {
         c.setAutoCommit(false);
         try {

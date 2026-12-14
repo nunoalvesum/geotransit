@@ -29,6 +29,7 @@ import org.apache.camel.main.Main;
 public class Ingestao extends RouteBuilder {
     static String[] args = new String[0];
     static volatile boolean falhou = false;
+    static volatile Main principal;
 
     /** Canais Kafka (um por pipe do M2). Cada um tem a rota "canal-<nome>": direct:canal-<nome> -> kafka:<nome>. */
     static final String[] CANAIS = { "map.gtfs", "map.temas", "map.regioes", "map.gtfs.validado", "map.temas.validado", "map.regioes.validado",
@@ -67,6 +68,8 @@ public class Ingestao extends RouteBuilder {
         for (String c : CANAIS) from("direct:canal-" + c).routeId("canal-" + c).errorHandler(noErrorHandler()).to(Canal.uriEscrita(c));
 
         from(timer).routeId("ingestao")
+            // uma-vez: quando a passagem acaba (bem ou mal) o Camel para. (Nao usar withDurationMaxMessages: cada mensagem enviada ao Kafka no passo 1 contava e o Camel desligava a meio.)
+            .onCompletion().process(x -> { if (umaVez) new Thread(() -> principal.completed()).start(); }).end()
             .process(x -> System.out.println("\n[Camel] rota ingestao: PASSO 1/3 - importar do MAP para o Kafka"))
             .to("direct:importar")
             .process(x -> System.out.println("\n[Camel] rota ingestao: PASSO 2/3 - validar"))
@@ -332,10 +335,32 @@ public class Ingestao extends RouteBuilder {
                 .to("direct:ler-canal")
                 .process(x -> x.getIn().setBody(MapGravar.distintas((String) x.getProperty("topico"), msgs(x), om(x))))
                 .split(body())
-                    .process(x -> MapGravar.aplicarUm((String) x.getProperty("topico"), x.getIn().getBody(Canal.Msg.class), om(x)))
+                    .choice()
+                        .when(x -> MapGravar.TOPICO_REGIOES.equals(x.getProperty("topico"))).to("direct:gravar-regioes")   // o Java converte, o Camel grava (sql:)
+                        .otherwise().process(x -> MapGravar.aplicarUm((String) x.getProperty("topico"), x.getIn().getBody(Canal.Msg.class), om(x)))
+                    .end()
                 .end()
             .end()
             .process(x -> passo("MapGravar", MapGravar.terminarLote()));
+
+        // regioes: planear (Java) -> sql: em lote (Camel) -> commit; se falhar, rollback e o erro fica registado no fornecimento (como as outras mensagens)
+        from("direct:gravar-regioes").routeId("gravar-regioes").errorHandler(noErrorHandler())
+            .doTry()
+                .process(x -> {
+                    Canal.Msg m = x.getIn().getBody(Canal.Msg.class); x.setProperty("regMsg", m);
+                    List<List<Object>> linhas = MapGravar.planearRegioes(m, om(x)); x.setProperty("regN", linhas.size());
+                    x.getIn().setBody(linhas); x.getIn().setHeader("CamelSqlQuery", GravarRegioes.SQL);
+                })
+                .to("direct:gravar-regioes-sql")
+                .process(x -> MapGravar.concluirRegioes((Integer) x.getProperty("regN")))
+            .doCatch(Exception.class)
+                .process(x -> MapGravar.falharRegioes(x.getProperty("regMsg", Canal.Msg.class), om(x), x.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class)))
+            .end();
+        // o passo do Camel que grava (so se houver linhas); a excecao sobe para o doTry acima
+        from("direct:gravar-regioes-sql").routeId("gravar-regioes-sql").errorHandler(noErrorHandler())
+            .filter(x -> (Integer) x.getProperty("regN") > 0)
+                .to("sql:geotransit?dataSource=#geotransitLote&batch=true")
+            .end();
     }
 
     // ---- pecas das rotas de importar: pedido http pelo Camel (camel-http)
@@ -443,7 +468,7 @@ public class Ingestao extends RouteBuilder {
         System.out.println("[Camel] Apache Camel a iniciar (rota ingestao: importar -> validar -> gravar)...");
         Main m = new Main();
         m.configure().addRoutesBuilder(new Ingestao());
-        if (Arrays.asList(a).contains("uma-vez")) m.configure().withDurationMaxMessages(1);
+        principal = m;
         m.run();
         if (falhou && Arrays.asList(a).contains("uma-vez")) System.exit(1);
     }

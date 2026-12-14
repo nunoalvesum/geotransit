@@ -34,7 +34,8 @@ async function renderFontes() {
   pg.innerHTML = modelo('fontes-de-dados/renderFontes-5', { aside, main });
   const f = pg.querySelector('[data-form=wiz]');
   if (f) {
-    f.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { W.kind = b.dataset.kind; W.test = null; renderFontes(); });
+    f.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { W.kind = (b.dataset.kind === 'MAP' && W.kind === 'GTFS') ? 'GTFS' : b.dataset.kind; W.test = null; renderFontes(); });   // «MAP» abrange os dois: dados já no MAP, ou GTFS direto
+    const origem = f.querySelector('[name=origemMap]'); if (origem) origem.onchange = () => { W.kind = origem.value; W.test = null; renderFontes(); };
     f.onsubmit = async e => {
       e.preventDefault();
       if (W.kind === 'GTFS') { W.authorityTexto = f.authorityTexto.value.trim(); W.authorityId = W.authorityTexto; W.url = f.url.value.trim(); } else W.authorityId = f.authorityId.value;

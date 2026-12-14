@@ -64,6 +64,8 @@ public class Canal {
             dsLote = new org.springframework.jdbc.datasource.SingleConnectionDataSource(url, System.getenv().getOrDefault("DB_USER", "root"), System.getenv().getOrDefault("DB_PASS", "geotransit"), true);
             dsLote.setAutoCommit(false);
         }
+        // bean do Camel para as rotas do gravar de 6 h (to("sql:...?dataSource=#geotransitLote")): e a MESMA ligacao do cLote, por isso a mesma transaccao
+        if (ctx != null && ctx.getRegistry().lookupByName("geotransitLote") == null) ctx.getRegistry().bind("geotransitLote", dsLote);
         return dsLote;
     }
     static org.springframework.jdbc.datasource.SingleConnectionDataSource dsLote;

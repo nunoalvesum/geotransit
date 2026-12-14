@@ -274,7 +274,7 @@
     const c = lerLoc();
     if (c && Date.now() - c.t < CACHE_MS) return comoResultado(c);   // posição recente em cache: instantâneo
     if (!(opcoes && opcoes.jaAutorizou) && !c && !(await pedirAutorizacao())) return null;   // já autorizou antes (há cache): não pergunta
-    return new Promise(resolve => {
+    const pedido = new Promise(resolve => {
       if (!navigator.geolocation) return resolve(null);
       navigator.geolocation.getCurrentPosition(p => {
         const ll = [p.coords.latitude, p.coords.longitude];
@@ -284,6 +284,7 @@
         guardarLoc(r); resolve(comoResultado(r));
       }, () => resolve(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
     });
+    return window.GTCarregar ? GTCarregar.durante(pedido) : pedido;   // enquanto o telemóvel procura a posição (se demorar mais de 400 ms): o ecrã de carregamento
   }
   const temLocalizacao = () => !!lerLoc();
 

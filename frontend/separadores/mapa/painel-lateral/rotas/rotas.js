@@ -100,12 +100,12 @@ function sentidoTexto(row) {
 function sideStop() {
   const s = stopsById[S.stop]; const d = S.stopData;
   let h = modelo('rotas/h-2', { s });
-  h += modelo('rotas/sideStop-1', { s });
   const bus = S.veh && d && d.buses ? d.buses.find(b => b.id === S.veh) : null;
+  const days = [['uteis', 'Dias úteis'], ['sabados', 'Sábados'], ['domingos', 'Domingos']];
+  h += modelo('rotas/sideStop-1', { s, days: bus ? null : days });   // os dias ficam ao lado do nome da paragem
   if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus })   // UC02 passo 3-4: o autocarro escolhido
     + seguirHtml(S.stop, bus.id, bus.route);   // avisos deste autocarro
-  const days = [['uteis', 'Dias úteis'], ['sabados', 'Sábados'], ['domingos', 'Domingos']];
-  h += modelo('rotas/sideStop-2', { days });
+  h += modelo('rotas/sideStop-2', {});
   if (!d) return h + modelo('rotas/sideStop-3');
   const today = S.day === dayType();
   if (today) h += d.buses && d.buses.length ? modelo('rotas/sideStop-10', { buses: d.buses }) : modelo('rotas/sideStop-11');   // UC02: o autocarro mais próximo (ou, sem nenhum a circular, A2: as partidas)

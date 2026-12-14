@@ -30,9 +30,10 @@
 #mapapp .side .btn{padding:11px;font-size:14px}
 #mapapp .side .list li{padding:6px 0}
 #mapapp .side .routerow{line-height:1.2}
-.themerow{display:flex;gap:16px;flex-wrap:wrap}
-.themes label.chk{align-items:center;gap:6px}
-.themes label.chk input{margin:0;width:15px;height:15px}
+.themerow{display:flex;gap:4px 12px;flex-wrap:wrap}
+.themes label.chk{align-items:flex-start;gap:6px}
+.themes label.chk input{margin:3px 0 0;width:15px;height:15px}   /* a caixinha fica à frente do nome do tema, não ao meio das duas linhas */
+.themes label.chk .muted{font-size:9px!important;line-height:1.2;letter-spacing:.1px}   /* licença bem mais pequena */
 /* topo do painel lateral com mais espaço */
 #mapapp .side .sec:first-child{padding:16px 16px 14px;gap:12px}
 #mapapp .side .chips{gap:7px}
@@ -321,3 +322,18 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 .dsec.melhor .dfim .dverpar{padding:8px 12px}
 .dsec.melhor .dfim .btn{width:100%;min-height:44px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.15}
 .dsec.melhor .dfim .dnexts{grid-column:1/-1;text-align:left;margin-left:0}
+
+/* paragem: os dias (Dias úteis / Sábados / Domingos) ao lado do nome, em pequeno */
+.stophead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.stophead .stoptit{flex:1 1 150px;min-width:0}
+.seg.stopdias{flex:none;margin-top:18px;font-size:11px;border-radius:0!important;overflow:hidden}   /* retos, como os outros separadores */
+.seg.stopdias button{padding:6px 9px;border-radius:0!important}
+/* paragem: mais 3 px entre o nome e as caixinhas das linhas */
+.stophead .stoptit .h1 + .row{margin-top:3px}
+.themes label.chk>span{line-height:1.1}   /* nome e licença juntos, sem espaço a mais */
+.themes label.chk>span>b{display:block}
+.themes label.chk>span>br{display:none}
+.themes label.chk .muted{display:block;margin-top:0}   /* licença 4 px mais perto do nome (no ecrã) */
+#side .sec.themes{padding-bottom:4.1px}   /* 4 px (no ecrã, com o zoom .8) entre a licença e a linha de baixo */
+/* «Ver o autocarro» e «Avisar-me deste autocarro»: letra mais pequena, para o «Avisar-me» caber numa linha e os dois ficarem do mesmo tamanho */
+#mapapp .side .dsec.melhor .dfim .dseguir .btn{font-size:11px;letter-spacing:.2px;white-space:nowrap;padding-left:8px;padding-right:8px}   /* com #mapapp .side: senão o «#mapapp .side .btn» (13–14 px) ganhava */

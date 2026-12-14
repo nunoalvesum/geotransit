@@ -548,6 +548,12 @@ $('#zme').onclick = async () => {   // «Aqui perto»: leva ao mapa da região o
 };
 $('#styleseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#styleseg button').forEach(x => x.setAttribute('aria-pressed', x === b)); GTMap.setMode(b.dataset.style); setTimeout(() => GTMap.fit(), 120); });
 
+// «Voltar» (e os outros botões de voltar do painel): o painel anterior entra a deslizar da esquerda, como numa app
+document.addEventListener('click', e => {
+  if (!e.target.closest('#side .voltar')) return;
+  requestAnimationFrame(() => { const sd = document.getElementById('side'); if (!sd) return; sd.classList.remove('volta'); void sd.offsetWidth; sd.classList.add('volta'); setTimeout(() => sd.classList.remove('volta'), 450); });
+}, true);
+
 // fechar o destino (botão X): limpa a pesquisa e o mapa volta, com animação, para onde estava antes
 function limparDestino() { S.dest.geoDest = null; S.selRoute = null; S.dest.melhor = null; S.dest.res = null; S.dest.q = ''; S.stop = null; S.dest.temas = { carregadores: false, estacionamento: false }; renderMapPage(); GTMap.voltarVista(); }
 

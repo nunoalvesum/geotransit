@@ -179,3 +179,8 @@ body.sideclosed .sidetoggle{right:0}
 @keyframes gtVehPulso{0%,100%{box-shadow:0 0 0 4px rgba(11,107,203,.35)}50%{box-shadow:0 0 0 12px rgba(11,107,203,.08)}}
 #vehlayer.temsel .veh:not(.sel){opacity:.4}
 @media (prefers-reduced-motion:reduce){.gt-veh-sel > div:first-child{animation:none}}
+
+/* «Voltar» no painel: o conteúdo anterior entra a deslizar da esquerda */
+@keyframes gt-volta{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+#side.volta>*{animation:gt-volta .32s cubic-bezier(.2,.7,.3,1) both}
+@media (prefers-reduced-motion:reduce){#side.volta>*{animation:none}}

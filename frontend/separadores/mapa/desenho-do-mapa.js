@@ -474,7 +474,7 @@
     if (m.walkOutGeo && m.walkOutGeo.length > 1) L.polyline(m.walkOutGeo, { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // da saída ao destino
     else if (m.exit && m.exit.geo && m.dest && m.dest.geo) L.polyline([m.exit.geo, m.dest.geo], { color: '#0b6bcb', weight: 3, dashArray: '6 5' }).addTo(lyr);   // sem o caminho pelas ruas (outras rotas): em linha reta, como a entrada
     drawVehiclesGeo();
-    setTimeout(() => lmap.invalidateSize(), 50);
+    setTimeout(() => lmap.invalidateSize({ pan: false }), 50);   // sem recentrar: se o painel mudou de altura a meio, o mapa não salta
   }
   // legendas da origem, entrada e saída: nunca se podem tapar umas às outras nem ao nome do destino.
   // Cada uma tenta primeiro o lado preferido e depois os outros (cima, baixo, direita, esquerda), até ficar livre.

@@ -8,7 +8,7 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 
 | ID | Critério de verificação (resumo) | Estado | Evidência / o que falta |
 |---|---|---|---|
-| FUN-01 | Importar conjuntos de 2 autoridades do MAP, com origem, formato e licença | ✅ | A ingestão traz conjuntos de 6 autoridades. `conjunto_versao` guarda autoridade, tipo e licença. |
+| FUN-01 | Importar conjuntos de 2 autoridades do MAP, com origem, formato e licença | ✅ | A ingestão traz conjuntos de 6 autoridades. `conjunto_versao` guarda autoridade, tipo e licença (a do MAP, gravada na passagem de 12-12). |
 | FUN-02 | Ficheiros inválidos recusados com mensagem; após falha a versão anterior continua ativa | 🟡 | ✅ 5 ficheiros inválidos recusados com ficheiro, linha e motivo (`docs/validacao-uc05.md`). 🧪 Falta demonstrar que a versão anterior continua ativa depois de uma importação falhada. |
 | FUN-03 | Amostra de rotas associada às regiões certas; «Guimarães» mostra só as rotas que o servem | ✅ | `rota_regiao`/`paragem_regiao`; a região mostra rotas de todas as autoridades com a origem e a próxima partida. 🧪 A verificação à mão da amostra fica por registar. |
 | FUN-04 | «Hospital de Braga» devolve só rotas com paragem a ≤ 400 m, por próxima partida | ✅ | Decisão de 12-12-2026: o código mantém o raio que alarga (`r0`, depois 1000 m, 1600 m…) quando não encontra nada. O critério muda no relatório: 400 m, com alargamento quando não há rotas. |
@@ -60,9 +60,9 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 | RES-04 | Java, Apache Camel e Kafka | ✅ | `backend/ingestao`. |
 | RES-07 | Só ferramentas gratuitas | ✅ | Render gratuito + cron-job.org + push sem Firebase. |
 | RES-08 | Arranca com um comando (Docker Compose) | ✅ | `docker compose up`. |
-| CON-01 | Licença e autoridade de cada conjunto visíveis | 🟡 | Licença guardada em `conjunto_versao`; a autoridade aparece nas rotas. 🧪 Falta confirmar que a licença está visível na interface (CC-BY e CC-BY-NC). |
+| CON-01 | Licença e autoridade de cada conjunto visíveis | 🟡 | Licença do MAP (`license_id`) guardada em `conjunto_versao.licenca` e mostrada junto de cada tema («Licença CC BY», «Licença CC NC» ou «Sem licença»); a fonte direta dos TUB não indica licença. Passagem de 12-12 sem erros. 🧪 Falta confirmar por SELECT o valor gravado e registar as restantes vistas. |
 | CON-02 | Atribuição do mapa de fundo | ✅ | «© contribuidores do OpenStreetMap». |
-| CON-03 | Ficheiro de licença no repositório | ❌ | Não existe `LICENSE`. Fácil de resolver: escolher a licença em grupo. |
+| CON-03 | Ficheiro de licença no repositório | ➖ | Critério retirado da verificação por decisão do grupo. |
 | CON-04 | «Simulado» sempre visível | ✅ | Ver FUN-10. |
 | CON-06 | Não guarda dados pessoais além dos previstos | ✅ | Localização não guardada. Os avisos push guardam o endereço do aparelho e o `user_agent`, dados técnicos sem identificação pessoal. Decisão de 12-12-2026: o código fica como está e o `user_agent` acrescenta-se ao requisito no relatório. |
 | DOC-02/03 | Ajuda no ecrã / guia do gestor | 🟡 | Ajuda existe; o UC05 tem agora o glossário. O guia do gestor como documento não existe. |
@@ -77,7 +77,7 @@ Legenda: ✅ cumprido · 🟡 parcial · ❌ não cumprido · 🧪 falta correr 
 | 4.4 | Importa do MAP, periodicamente, só a ler (FIA-01) | ✅ | Rota `importar`, de 6 em 6 h; só GET e HEAD. Corrida real: 23 ficheiros vistos. |
 | 4.4 | Entrega à validação por mensagens assíncronas (DC1, DC2) | ✅ | Canais Kafka `map.gtfs`, `map.temas`, `map.regioes`. |
 | 4.4 | API do MAP em baixo: continua com a última versão válida, «sem ligação» e data da importação (FIA-06, DC6) | 🟡 | Cloud: um recurso com HTTP 500 falha sozinho, o estado passa a «sem ligação» e as outras fontes seguem. 🧪 Falta simular o MAP todo em baixo no PC. |
-| 4.4 | Fonte por configuração, sem alterar código (DC3, SUP-01) | 🟡 | O endereço do MAP é configurável (`-Dmap.api`), mas a fonte direta da TUB está no código (`DIRETAS`). O importador traz todas as autoridades do catálogo: não lê os conjuntos nem a periodicidade escolhidos no assistente (6 h fixas). |
+| 4.4 | Fonte por configuração, sem alterar código (DC3, SUP-01) | 🟡 | O endereço do MAP é configurável (`-Dmap.api`) e as fontes diretas também: a da TUB está sempre ligada, outras entram ao arrancar a ingestão (`-Dmap.diretas`, em `MapImportar`) ou pelo assistente, na opção «GTFS direto» (a autoridade e o endereço `https` do ficheiro ficam em `fornecimento`, `tipo_fonte='gtfs'`, e a rota `importar-diretas` lê-os da BD por `to sql:` em cada ciclo; a validação é a mesma do MAP). A TUB foi testada ao vivo a 14-12-2026 e uma fonte `gtfs` criada pelo assistente (Metropolitano de Lisboa) foi ligada e importada nessa data, confirmado pelo utilizador (resultado medido por ele, não por mim); o teste do assistente aceita servidores que recusam `HEAD`, com um `GET` só para os cabeçalhos. 🧪 O caminho com `-Dmap.diretas` só foi testado isolado. Continua a faltar a escolha de conjuntos e da periodicidade: o importador traz todos os conjuntos de todas as autoridades do catálogo, de 6 em 6 h, e o assistente já o diz. |
 | 4.4 | A importação calcula a validade dos horários | ✅ | Diferença de sítio: calcula-a o `ValidarGtfs` e guarda-a o passo de gravar (`validade_horarios_ate`). O efeito é o mesmo (FUN-11). |
 | 4.4 | HTTPS com TLS ≥ 1.2 (INT-14, DC8) | ✅ | Todos os endereços são `https`; o Java 17 negoceia TLS 1.2 ou 1.3. |
 | 4.5 | Uma falha de um gateway não afeta os outros (FIA-04) | ✅ | Uma rota Camel por feed; testado com Famalicão parado em 12-12-2026. |
@@ -100,7 +100,7 @@ Camel (DC9, DC13), na ingestão: todo o caminho passa por rotas em `Ingestao.jav
 
 ## Resumo
 
-- **Não cumpridos:** FUN-13/INT-05 (autenticação; o M2 já tira a conta), CON-03 (licença), SUP-04 (teste de carga). **Parcial:** INT-14 (credenciais não são guardadas).
+- **Não cumpridos:** FUN-13/INT-05 (autenticação; o M2 já tira a conta), SUP-04 (teste de carga). **Parcial:** INT-14 (credenciais não são guardadas).
 - **Decididos em 12-12-2026 (muda o critério no relatório, o código fica):** FUN-04 (raio que alarga) e CON-06 (`user_agent` dos avisos push).
-- **Ingestão (4SRS 4.4 a 4.6):** cumpre o essencial; ficam em parte a fonte «por configuração» (a TUB está no código e o importador não lê o que o assistente guarda), a validação do tempo real com estado em memória (réplicas) e as credenciais (ver a secção acima).
+- **Ingestão (4SRS 4.4 a 4.6):** cumpre o essencial; ficam em parte a fonte «por configuração» (as fontes GTFS diretas já se ligam pelo assistente e pela configuração, mas continua sem escolha de conjuntos nem de periodicidade), a validação do tempo real com estado em memória (réplicas) e as credenciais (ver a secção acima).
 - **Falta só correr o teste:** USA-01, USA-03, USA-06, FUN-09, FIA-06, DES-01, SUP-03 (FIA-04, FIA-05, DES-02 e DES-03 já têm medição de 12-12-2026). Quase todos se fazem numa sessão com o gateway simulado.

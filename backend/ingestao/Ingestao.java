@@ -198,8 +198,16 @@ public class Ingestao extends RouteBuilder {
             .process(x -> MapImportar.guardar(ciclo(x)));
 
         // fontes que nao vem do MAP (HEAD para saber a data de atualizacao)
+        // a lista: as de configuracao (TUB, -Dmap.diretas) + as GTFS ligadas pelo assistente, lidas da BD por to sql: (so SELECT)
         from("direct:importar-diretas").routeId("importar-diretas")
-            .process(x -> x.getIn().setBody(Arrays.asList(MapImportar.DIRETAS)))
+            .doTry()
+                .process(x -> { x.getIn().setHeader("CamelSqlQuery", MapImportar.SQL_GTFS_DIRETAS); x.getIn().setBody(new java.util.ArrayList<>()); })
+                .to("sql:geotransit?dataSource=#geotransitLeitura&outputType=SelectList")
+                .process(x -> x.getIn().setBody(MapImportar.fontesDiretas(x.getIn().getBody(java.util.List.class))))
+            .doCatch(Exception.class)
+                .process(x -> { MapImportar.log("nao consegui ler as fontes GTFS diretas da BD (" + x.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class) + "): so as da configuracao"); x.getIn().setBody(MapImportar.fontesDiretas(null)); })
+            .end()
+            .removeHeader("CamelSqlQuery")
             .split(body())
                 .process(x -> x.setProperty("direta", x.getIn().getBody(String[].class)))
                 .doTry()

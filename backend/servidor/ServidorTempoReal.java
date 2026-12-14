@@ -42,6 +42,10 @@ class ServidorTempoReal extends ServidorBase {
     static final Map<String, Long> fresco = new ConcurrentHashMap<>();      // autoridade -> quando chegou o ultimo feed de posicoes valido (epoch s)
     static final Map<String, String> estadoDe = new ConcurrentHashMap<>();  // autoridade -> estado da ligacao (para so registar mudancas)
     static volatile String ultimo = LIGADO ? "ainda nao correu" : "desligado";
+    // limite de pedidos do gateway (HTTP 429): em vez de insistir de 15 em 15 s, a autoridade fica em pausa (30 s, 60 s, 2 min... ate 5 min, ou o Retry-After se for maior)
+    static final Map<String, Long> pausaAte = new ConcurrentHashMap<>();     // autoridade -> ate quando nao se pede (epoch ms)
+    static final Map<String, Integer> falhas429 = new ConcurrentHashMap<>(); // autoridade -> 429 seguidos
+    static volatile long retryAfterS = 0;                                     // Retry-After do ultimo 429 (so o fio "tempo-real" lhe mexe)
 
     /** O feed real desta autoridade chegou ha menos de 2 min (o simulador deixa-a em paz). */
     static boolean ativo(String aut) { Long t = fresco.get(aut); return t != null && Instant.now().getEpochSecond() - t < 120; }
@@ -54,8 +58,21 @@ class ServidorTempoReal extends ServidorBase {
                 StringBuilder sb = new StringBuilder();
                 for (String f : FEEDS.split(";")) {
                     String[] p = f.trim().split("\\|"); if (p.length < 2) continue;
-                    try { sb.append(sb.length() == 0 ? "" : "; ").append(executar(p[0], p[1], p.length > 2 ? p[2] : null)); }
-                    catch (Throwable e) { sb.append(sb.length() == 0 ? "" : "; ").append(p[0]).append(": erro ").append(e.getMessage()); System.out.println("tempo real " + p[0] + ": " + e); }
+                    Long ate = pausaAte.get(p[0]);
+                    if (ate != null && System.currentTimeMillis() < ate) {
+                        sb.append(sb.length() == 0 ? "" : "; ").append(p[0]).append(": em pausa (limite de pedidos do gateway), volta a tentar daqui a ").append((ate - System.currentTimeMillis()) / 1000).append(" s");
+                        continue;
+                    }
+                    try { sb.append(sb.length() == 0 ? "" : "; ").append(executar(p[0], p[1], p.length > 2 ? p[2] : null)); falhas429.remove(p[0]); pausaAte.remove(p[0]); }
+                    catch (Throwable e) {
+                        sb.append(sb.length() == 0 ? "" : "; ").append(p[0]).append(": erro ").append(e.getMessage());
+                        if (e.getMessage() != null && e.getMessage().startsWith("HTTP 429")) {
+                            int n = falhas429.merge(p[0], 1, Integer::sum);
+                            long espera = Math.max(retryAfterS, Math.min(300L, 30L << Math.min(n - 1, 4)));
+                            pausaAte.put(p[0], System.currentTimeMillis() + espera * 1000);
+                            System.out.println("tempo real " + p[0] + ": o gateway limitou os pedidos (HTTP 429); em pausa " + espera + " s");
+                        } else System.out.println("tempo real " + p[0] + ": " + e);
+                    }
                 }
                 ultimo = LocalTime.now(FUSO).withNano(0) + ": " + sb;
             }, 8, 15, TimeUnit.SECONDS);
@@ -63,6 +80,10 @@ class ServidorTempoReal extends ServidorBase {
 
     static byte[] obter(String url) throws Exception {
         HttpResponse<byte[]> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("User-Agent", "GeoTransit").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        if (r.statusCode() == 429) {
+            retryAfterS = 0;
+            try { retryAfterS = Math.min(600L, Long.parseLong(r.headers().firstValue("Retry-After").orElse("0").trim())); } catch (NumberFormatException ignorado) { /* Retry-After em data: usa-se so o intervalo por omissao */ }
+        }
         if (r.statusCode() != 200) throw new IllegalStateException("HTTP " + r.statusCode());
         return r.body();
     }

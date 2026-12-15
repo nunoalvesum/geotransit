@@ -59,7 +59,8 @@ public class Ingestao extends RouteBuilder {
     @Override public void configure() {
         Canal.usar(getContext());                              // um so contexto do Camel: este (os passos usam-no atraves do Canal)
         boolean umaVez = Arrays.asList(args).contains("uma-vez");
-        String timer = "timer:ingestao?period=" + (6L * 3600 * 1000) + (umaVez ? "&repeatCount=1" : "");
+        boolean soTempoReal = Arrays.asList(args).contains("tempo-real");   // arrancar sem voltar a importar o MAP agora (a base ja tem os dados): a primeira importacao fica para daqui a 6 h
+        String timer = "timer:ingestao?period=" + (6L * 3600 * 1000) + (umaVez ? "&repeatCount=1" : "") + (soTempoReal ? "&delay=" + (6L * 3600 * 1000) : "");
 
         // Dead Letter Channel para todas as rotas: o que nao se conseguiu processar segue para map.rejeitados, com a origem e o motivo.
         errorHandler(deadLetterChannel(REJEITADOS).useOriginalMessage().maximumRedeliveries(0).onPrepareFailure(Ingestao::aoFalhar));

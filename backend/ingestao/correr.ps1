@@ -2,6 +2,7 @@
 # As rotas sao do Apache Camel (Ingestao.java); o Kafka e usado pelo componente camel-kafka (bibliotecas em lib\).
 # Uso (PowerShell, na pasta ingestao):   .\correr.ps1        (deixar a janela aberta; Ctrl+C para parar)
 # Uma so vez, sem repetir:                .\correr.ps1 uma-vez
+# Sem voltar a importar agora (demonstracao): .\correr.ps1 tempo-real
 param([string]$modo = "")
 Set-Location $PSScriptRoot
 if (-not $env:DB_USER) { $env:DB_USER = "root" }
@@ -31,4 +32,5 @@ if ($LASTEXITCODE -ne 0) { Write-Host "A compilacao falhou (ver acima)."; exit 1
 # Camel Main: a rota "ingestao" corre importar -> validar -> gravar. "uma-vez" = uma passagem e termina; sem argumento repete de 6 em 6 horas.
 $log = "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn"
 if ($modo -eq "uma-vez") { java $log -cp $cp Ingestao uma-vez }
+elseif ($modo -eq "tempo-real") { java $log -cp $cp Ingestao tempo-real }   # so o tempo real agora; a importacao do MAP so daqui a 6 h
 else { java $log -cp $cp Ingestao }

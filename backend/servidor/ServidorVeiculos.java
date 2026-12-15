@@ -36,13 +36,13 @@ class ServidorVeiculos extends ServidorBase {
         Viagem melhor = null; Paragem ft = null;
         for (Viagem t : c.viagens.values()) {
             if (t.rota != v.rota || t == v || usadas.contains(t.id) || !idx.containsKey(t.id) || !c.ativo(t, d)) continue;
-            if (t.partida[0] < s - 120 || t.partida[0] > s + 1200 || idx.get(t.id) == t.paragens.length - 1) continue;
+            if (t.partida[0] < s - ATRASO_MAX_S || t.partida[0] > s + 1200 || idx.get(t.id) == t.paragens.length - 1) continue;   // ate ATRASO_MAX_S depois da hora: um autocarro atrasado ainda vai fazer esta viagem
             Paragem f0 = c.paragens.get(c.paragemDb.get(t.paragens[0])); if (f0 == null || metros(fin.lat, fin.lng, f0.lat, f0.lng) > 500) continue;   // o fim de uma viagem e o inicio da seguinte podem ser paragens diferentes (ate ~500 m)
             if (melhor == null || t.partida[0] < melhor.partida[0]) { melhor = t; ft = f0; }
         }
         if (melhor == null) return null;
-        double dist = metros(geo[0], geo[1], ft.lat, ft.lng);      // so se vai chegar ao terminal a tempo de fazer a viagem seguinte (no maximo 10 min depois da hora)
-        if (dist > 4000 || s + dist * 1.3 / 5 > melhor.partida[0] + 600) return null;
+        double dist = metros(geo[0], geo[1], ft.lat, ft.lng);      // so se vai chegar ao terminal a tempo de fazer a viagem seguinte (no maximo ATRASO_MAX_S depois da hora)
+        if (dist > 4000 || s + dist * 1.3 / 5 > melhor.partida[0] + ATRASO_MAX_S) return null;
         int i2 = idx.get(melhor.id), sai = Math.max(melhor.partida[0], s + (int) (dist * 1.3 / 5));
         double m = dist * 1.3; for (int q2 = 0; q2 < i2; q2++) m += distTroco(c, melhor, q2);
         usadas.add(melhor.id);
@@ -166,6 +166,7 @@ class ServidorVeiculos extends ServidorBase {
     }
     // "planeado" = as horas do horario (nas paragens). Veiculos a mexer so ha observados (feed real) e simulados (gateway simulado); os calculados so do horario ficam desligados.
     static final boolean VEICULOS_PLANEADOS = true;
+    static final int ATRASO_MAX_S = 1800;          // 30 min: um autocarro que acaba a viagem com ate este atraso ainda e ligado a viagem seguinte (antes: sair ate 2 min depois, chegar ao terminal ate 10 min depois)
     static final int REAL_NO_PLANEADO_M = 300;     // um real a menos disto da posicao do horario de uma viagem sem real ligado e o autocarro dessa viagem
     static final int LISTA_MAX_S = 1800;            // a lista da paragem so mostra autocarros que chegam dentro de 30 min
     static final int SEM_DADOS_MAX_S = 60;          // fora de um terminal, o autocarro que deixou de aparecer no feed sai ao fim de 60 s
@@ -212,9 +213,12 @@ class ServidorVeiculos extends ServidorBase {
         List<Object[]> reais = new ArrayList<>();   // {rota, id, geo, tipo, atraso_s, atualizada_em, veiculo}
         // observados e simulados: so de fornecimentos a atualizar e com posicao de ha menos de 10 min (FUN-09, UC02 A1)
         try (Connection db = ligar()) {
-            for (String[] l : q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
+            List<String[]> feed = q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
                     + "vp.tipo, vp.atraso_s, DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s'), TIMESTAMPDIFF(SECOND, vp.atualizada_em, NOW()) FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id JOIN autoridade a ON a.id = f.autoridade_id "
-                    + "WHERE f.estado = 'a_atualizar' AND vp.atualizada_em >= NOW() - INTERVAL 10 MINUTE")) {
+                    + "WHERE f.estado = 'a_atualizar' AND vp.atualizada_em >= NOW() - INTERVAL 10 MINUTE");
+            // viagens que o feed ja da a algum autocarro: nao se ligam a outro como "viagem seguinte" (com a janela de atraso maior, evita trocas)
+            for (String[] l : feed) for (Rota x : c.rotas.values()) if (x.aut.equals(l[0]) && x.ext.equals(l[2])) { for (Viagem y : c.viagens.values()) if (y.rota == x.id && y.ext.equals(l[3])) { seguintes.add(y.id); break; } break; }
+            for (String[] l : feed) {
                 Rota r = null; for (Rota x : c.rotas.values()) if (x.aut.equals(l[0]) && x.ext.equals(l[2])) { r = x; break; }
                 if (r == null || !pg.rotas.contains(r.id)) continue;
                 double[] geo = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) }; double m = metros(geo[0], geo[1], pg.lat, pg.lng);

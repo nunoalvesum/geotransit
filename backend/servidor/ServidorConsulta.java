@@ -307,10 +307,19 @@ class ServidorConsulta extends ServidorBase {
     static String normal(String s) { return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim(); }
     static double[] geo(Map<String, Object> lugar) { return (double[]) lugar.get("geo"); }
     // destino escolhido a clicar no mapa: o nome vem da morada, mas o ponto é o que foi clicado (dlat, dlng), não o centro da rua
+    // Se o nome nao se encontra (ex.: "Perto de S Martinho (Viaduto)", que vem quando a morada do OpenStreetMap falha), usa-se o proprio ponto clicado,
+    // com a regiao da paragem mais perto: o destino escolhido no mapa nunca da "Nao encontramos esse destino".
     static Map<String, Object> noPonto(Map<String, Object> l, Map<String, String> p) {
-        if (l == null || p.get("dlat") == null || p.get("dlng") == null) return l;
-        try { Map<String, Object> m = new LinkedHashMap<>(l); m.put("geo", new double[] { Double.parseDouble(p.get("dlat")), Double.parseDouble(p.get("dlng")) }); return m; }
-        catch (NumberFormatException e) { return l; }
+        if (p.get("dlat") == null || p.get("dlng") == null) return l;
+        try {
+            double la = Double.parseDouble(p.get("dlat")), lo = Double.parseDouble(p.get("dlng"));
+            if (l != null) { Map<String, Object> m = new LinkedHashMap<>(l); m.put("geo", new double[] { la, lo }); return m; }
+            Paragem pm = null; double dm = Double.MAX_VALUE;
+            for (Paragem pg : cat.paragens.values()) { if (pg.regioes.isEmpty()) continue; double m = metros(la, lo, pg.lat, pg.lng); if (m < dm) { dm = m; pm = pg; } }
+            if (pm == null) return null;
+            String nome = p.get("q") == null || p.get("q").isBlank() ? "Ponto escolhido no mapa" : p.get("q").trim();
+            return obj("name", nome, "geo", new double[] { la, lo }, "kind", "ponto", "region", pm.regioes.iterator().next());
+        } catch (NumberFormatException e) { return l; }
     }
 
     // próximas partidas numa paragem (todas as rotas), a partir de agora

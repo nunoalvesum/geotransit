@@ -20,12 +20,15 @@ function sideVehicles() {
   let h = cabecalhoModo() + modelo('veiculos/h-1', { vs, sel });   // «Voltar» fica no canto superior esquerdo   // os separadores e as cidades ficam em cima, como nos outros painéis
   if (sel) {
     const r = routesById[sel.route];
-    h += modelo('veiculos/sideVehicles-1', { r, sel });
-    const mb = S.mode === 'destino' && S.dest.melhor;   // Onde quer ir?: os avisos são até à paragem onde se apanha o autocarro
-    if (mb && mb.stop && mb.route && mb.route.id === sel.route) h += seguirHtml(mb.stop.id, sel.id, sel.route);
+    const mb = S.mode === 'destino' && S.dest.melhor;   // Onde quer ir?: os avisos são até à paragem onde se apanha o autocarro (da melhor opção ou da linha escolhida na lista)
+    const opA = S.mode === 'destino' && S.vehAlvo && S.vehAlvo.op && S.vehAlvo.op.route.id === sel.route ? S.vehAlvo.op : (mb && mb.stop && mb.route && mb.route.id === sel.route ? mb : null);
+    const chega = opA && opA.stop && sel.etaMin != null ? { nome: opA.stop.name, min: sel.etaMin } : null;   // quanto falta para chegar à paragem de entrada
+    h += modelo('veiculos/sideVehicles-1', { r, sel, chega });
+    if (opA && opA.stop) h += seguirHtml(opA.stop.id, sel.id, sel.route);
     else h += seguirVeiculo(sel);
     return h;
   }
+  if (!vs.length && S.vehAlvo) return h + modelo('veiculos/sideVehicles-nenhum', { op: S.vehAlvo.op });   // Destino: nenhum autocarro desta linha a caminho da paragem de entrada
   if (!vs.length) {
     const rows = filteredRouteIds().map(id => routesById[id]);
     return h + modelo('veiculos/sideVehicles-2', { rows });
@@ -83,24 +86,18 @@ async function atualizarParagem() {
 }
 // o mapa acompanha o autocarro escolhido: quando ele se aproxima da borda, o mapa desliza (até o utilizador arrastar o mapa)
 function acompanharEscolhido(vs) { const v = S.veh && vs.find(x => x.id === S.veh); if (v && GTMap.acompanhar) GTMap.acompanhar(v); }
-// Destino: «Ver o autocarro» mostra só o autocarro que se vai apanhar (S.vehAlvo = { op: opção da linha, id }), nunca os outros da linha.
-// 1.º o que a paragem de entrada diz que chega primeiro dessa linha (o da hora prevista); 2.º, se a paragem não der nenhum, o da linha
-// no mesmo sentido da viagem que está mais perto da paragem de entrada. Sem nenhum: a lista fica vazia (não se mostram os outros).
-const normSentido = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/gi, '').toUpperCase();
-function maisPerto(op, vs) {
-  let c = vs.filter(v => v.route === op.route.id);
-  const mesmo = c.filter(v => op.headsign && normSentido(v.headsign) === normSentido(op.headsign));
-  if (mesmo.length) c = mesmo;
-  const g = op.stop && op.stop.geo, d = v => g && v.geo ? Math.hypot(v.geo[0] - g[0], (v.geo[1] - g[1]) * Math.cos(g[0] * Math.PI / 180)) : 1e9;
-  return c.sort((a, b) => d(a) - d(b))[0] || null;
-}
+// Destino: «Ver o autocarro» mostra só o autocarro que se vai apanhar (S.vehAlvo = { op: opção da linha, id }), nunca os outros da linha:
+// o que a paragem de entrada diz que chega primeiro dessa linha (o servidor só dá os que ainda vêm a caminho dela, nos próximos 30 min).
+// Sem nenhum a caminho: a lista fica vazia, com a próxima partida (não se escolhe um autocarro qualquer, que pode já ter passado a paragem).
 async function soOAlvo(vs) {
   const a = S.vehAlvo;
-  if (a.id) { const v = vs.find(x => x.id === a.id); if (v) return [v]; }
-  let bs = [];
+  let bs = [];   // os que a paragem de entrada diz que vêm a caminho dela (com o tempo até lá e o sentido da viagem que vão fazer)
   try { const dd = await consulta.paragem(a.op.stop.id, dayType()); bs = (dd && dd.buses || []).filter(b => (b.route && b.route.id ? b.route.id : b.route) === a.op.route.id); } catch (e) { }
-  if (a.id) { const b = bs.find(x => x.id === a.id); if (b) return [b]; }
-  const n = bs[0] || maisPerto(a.op, vs);
+  if (a.id) {
+    const b = bs.find(x => x.id === a.id); if (b) return [b];          // ainda a caminho da paragem: dados da paragem (sentido da viagem que vai fazer, tempo até lá)
+    const v = vs.find(x => x.id === a.id); if (v) return [v];          // já passou a paragem (é o autocarro em que se vai): continua a ver-se
+  }
+  const n = bs[0];
   if (n) { a.id = n.id; return [n]; }
   return [];
 }

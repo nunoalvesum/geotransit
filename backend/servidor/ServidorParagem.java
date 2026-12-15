@@ -135,6 +135,19 @@ class ServidorParagem extends ServidorBase {
         if (pe - autocarro >= A_PE_GANHO_MIN_S) return null;
         return obj("secs", Math.round(pe), "meters", Math.round(metros / 10) * 10, "geo", geo, "busTotalSecs", Math.round(autocarro));
     }
+    // Paragem de saida: de todas as paragens da viagem depois da entrada (i) que ficam na zona do destino, a que leva mais cedo ao destino
+    // (hora de chegada do autocarro + o que falta a pe). Antes era a primeira da zona: se a linha continuava e passava mais perto do destino,
+    // mandava sair antes e andar mais. -1 se nenhuma serve.
+    static int melhorSaida(Catalogo c, Viagem v, int i, Set<Long> destinos, double[] g) {
+        int melhor = -1; double tMelhor = Double.MAX_VALUE;
+        for (int k = i + 1; k < v.paragens.length; k++) {
+            if (!destinos.contains(v.paragens[k])) continue;
+            Paragem pd = c.paragens.get(c.paragemDb.get(v.paragens[k]));
+            double t = v.chegada[k] + (pd == null ? 0 : metros(g[0], g[1], pd.lat, pd.lng) * RODEIO_A_PE / 1.3);
+            if (t < tMelhor) { tMelhor = t; melhor = k; }
+        }
+        return melhor;
+    }
     static final double RODEIO_A_PE = 1.3;   // a pé não se vai em linha reta: a distância real pelas ruas é, em média, ~30 % maior do que a reta
     // UC03: a partir da posição, a paragem onde entrar numa rota direta para o destino (entrada antes do destino, no sentido da viagem)
     // caminho a pe, pelas ruas, entre dois pontos (UC03): para as outras opcoes da lista, que so trazem a estimativa em linha reta (o da melhor opcao vem no perto)
@@ -173,7 +186,7 @@ class ServidorParagem extends ServidorBase {
                     busca:
                     for (long pdb : e.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) {
                         Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
-                        for (int k = i + 1; k < v.paragens.length; k++) if (destinos.contains(v.paragens[k])) { j = k; break; }
+                        j = melhorSaida(c, v, i, destinos, g);
                         if (j < 0 || !(c.ativo(v, d) && v.partida[i] >= s + a0 / 1.3)) continue;
                         Paragem pd0 = c.paragens.get(c.paragemDb.get(v.paragens[j]));
                         if (a0 + (pd0 == null ? 0 : metros(g[0], g[1], pd0.lat, pd0.lng) * RODEIO_A_PE) >= direto) continue;
@@ -196,7 +209,7 @@ class ServidorParagem extends ServidorBase {
                 double andar = pe.containsKey(e) ? pe.get(e) : metros(lat, lng, e.lat, e.lng) * RODEIO_A_PE;   // a pé não se vai em linha reta
                 for (long pdb : e.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) {
                     Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
-                    for (int k = i + 1; k < v.paragens.length; k++) if (destinos.contains(v.paragens[k])) { j = k; break; }
+                    j = melhorSaida(c, v, i, destinos, g);
                     if (j < 0) continue;
                     boolean hoje = c.ativo(v, d) && v.partida[i] >= s + andar / 1.3;   // so conta o autocarro se der tempo de chegar a paragem a pe
                     if (!hoje && p.get("hoje") != null) continue;   // a melhor opção do Destino só tem viagens que ainda partem hoje

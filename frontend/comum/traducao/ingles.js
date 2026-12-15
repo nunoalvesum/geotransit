@@ -186,7 +186,7 @@
     'Monumento': 'Monument', 'Cultura': 'Culture', 'Saúde': 'Health', 'Ensino': 'Education', 'Centro da cidade': 'City centre', 'Parque': 'Park',
   };
   const R = [   // padrões com valores
-    [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + t(a)], [/^De autocarro a partir de (.+)$/, (m, a) => 'By bus from ' + t(a)], [/^~(\d+) min a pé$/, (m, a) => `~${a} min on foot`],
+    [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + t(a)], [/^De autocarro a partir de (.+)$/, (m, a) => 'By bus from ' + t(a)], [/^Chega a (.+)$/, (m, a) => 'Arrives at ' + a], [/^Ainda não há nenhum autocarro desta linha a caminho de (.+)\.$/, (m, a) => 'No bus on this line is on its way to ' + a + ' yet.'], [/^Próxima partida às (.+)\.$/, (m, a) => 'Next departure at ' + a + '.'], [/^~(\d+) min a pé$/, (m, a) => `~${a} min on foot`],
     [/^De autocarro demora ~(\d+) min, contando com a espera: não poupa pelo menos 3 min\.$/, (m, a) => `By bus it takes ~${a} min, including the wait: it does not save at least 3 min.`],
     [/^\(~(\d+) min\) até à paragem$/, (m, a) => `(~${a} min) to the stop`], [/^\(~(\d+) min\) até ao destino$/, (m, a) => `(~${a} min) to the destination`],
     [/^· ~(\d+) min de autocarro$/, (m, a) => `· ~${a} min by bus`], [/^Tempo de viagem: ~(\d+) min$/, (m, a) => `Travel time: ~${a} min`],

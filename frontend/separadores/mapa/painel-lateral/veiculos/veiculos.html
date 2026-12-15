@@ -4,7 +4,7 @@
 
 <!-- @@ veiculos/sideVehicles-1 -->
 <div class="sec"><span class="lbl" style="color:var(--muted)">Veículo escolhido</span><div class="row">${badge(r, true)}<h1 class="h1" style="font-size:26px">${esc(r.name)}</h1></div>
-      <dl class="kv"><dt>Linha</dt><dd><b>${esc(r.short)}</b> · sentido ${esc(sel.headsign)}</dd>${sel.vehicle ? `<dt>Autocarro</dt><dd><b>${esc(sel.vehicle)}</b></dd>` : ''}<dt>Próxima paragem</dt><dd>${esc(sel.nextStop)}</dd>
+      <dl class="kv"><dt>Linha</dt><dd><b>${esc(r.short)}</b> · sentido ${esc(sel.headsign)}</dd>${sel.vehicle ? `<dt>Autocarro</dt><dd><b>${esc(sel.vehicle)}</b></dd>` : ''}<dt>Próxima paragem</dt><dd>${esc(sel.nextStop)}</dd>${typeof chega !== 'undefined' && chega ? `<dt>Chega a ${esc(chega.nome)}</dt><dd><b>~${chega.min} min</b></dd>` : ''}
       ${sel.type !== 'planeado' && sel.delay != null ? `<dt>Atraso</dt><dd><b>${sel.delay > 0 ? '+' + sel.delay + ' min' : sel.delay < 0 ? sel.delay + ' min (adiantado)' : 'a horas'}</b></dd>` : ''}
       <dt>Tipo de dado</dt><dd class="row" style="gap:8px">${vt(sel.type)}${TYPE[sel.type]}</dd><dt>Última atualização</dt><dd>${sel.updated ? sel.updated.toLocaleTimeString('pt-PT') : 'posição calculada a partir do horário'}</dd></dl>
       ${sel.type === 'planeado' ? '<div class="note warn"><b>Planeado.</b> Sem dados dinâmicos para este veículo: a posição vem do horário. É uma estimativa.</div>' : sel.type === 'simulado' ? '<p class="muted">Posição e atraso do gateway de teste (horário com atrasos simulados).</p>' : ''}</div>
@@ -30,6 +30,9 @@
 <div class="sec"><div class="note info"><b>Sem veículos em circulação.</b> Mostram-se as rotas e a próxima partida.</div></div><div class="sec" style="border:0"><ul class="list">${rows.map(r => `<li>${badge(r)}<span class="grow">${esc(r.name)}</span></li>`).join('')}</ul></div>
 <!-- /@@ -->
 
+<!-- @@ veiculos/sideVehicles-nenhum -->
+<div class="sec"><div class="note info"><b>Ainda não há nenhum autocarro desta linha a caminho de ${esc(op.stop.name)}.</b> ${op.next ? `Próxima partida às ${op.next}.` : ''}</div></div><div class="sec" style="border:0"><ul class="list"><li>${badge(op.route)}<span class="grow">${esc(op.route.name)}</span></li></ul></div>
+<!-- /@@ -->
 <!-- @@ veiculos/sideVehicles-3 -->
 <div class="sec fill"><ul class="list">${(() => {
   const li = v => { const r = routesById[v.route]; return `<li>${badge(r)}${vt(v.type)}<span class="grow"><button class="linklike" data-veh="${v.id}">${TYPE[v.type]}</button><br><span class="muted">→ ${esc(v.headsign)}</span></span><span class="muted">${v.updated ? v.updated.toLocaleTimeString('pt-PT') : 'do horário'}</span></li>`; };

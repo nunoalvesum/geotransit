@@ -269,17 +269,26 @@ class ServidorVeiculos extends ServidorBase {
         } catch (SQLException e) { System.out.println("proximosVeiculos: " + e.getMessage()); }
         // planeados (posicao calculada do horario, atualizada de 15 em 15 s como o feed real), so nas linhas que nao tem nenhum veiculo com dados dinamicos
         final int sq = s - s % 15;   // a posicao simulada muda ao ritmo do feed real (15 s), nao a cada segundo
+        // numa linha com veiculos reais, uma viagem sem nenhum veiculo real ligado (o operador nao o envia) tambem aparece, pelo horario, se chegar
+        // ANTES do primeiro real (ex.: a partida das 15:04 sem autocarro no feed, com o real seguinte so para a das 15:24); depois do primeiro real, nao
+        Map<Long, Integer> primeiroReal = new HashMap<>();
+        for (Object[] x : cand) if (!"planeado".equals(x[2])) primeiroReal.merge((Long) x[0], (Integer) x[1], Math::min);
         for (Viagem v : c.viagens.values()) {
-            if (!VEICULOS_PLANEADOS || !pg.rotas.contains(v.rota) || comObservado.contains(v.ext) || comDinamicos.contains(v.rota)) continue;
+            if (!VEICULOS_PLANEADOS || !pg.rotas.contains(v.rota) || comObservado.contains(v.ext)) continue;
             Integer i = idx.get(v.id); if (i == null) continue;
             int n = v.paragens.length; if (i == n - 1) continue;
-            if (sq < v.partida[0] || sq > v.chegada[n - 1] || !c.ativo(v, d)) continue;
-            int j = 0; while (j < n - 1 && v.chegada[j + 1] <= sq) j++;
-            int eta; if (i > j) eta = v.chegada[i] - sq; else if (i == j && sq <= v.partida[j]) eta = 0; else continue;      // ainda vai chegar a esta paragem
+            if (sq > v.chegada[n - 1] || !c.ativo(v, d)) continue;
+            // viagem que ainda nao arrancou: conta se arranca dentro de LISTA_MAX_S (o autocarro fica no inicio da viagem, a espera);
+            // assim, quando nao ha nenhum autocarro a caminho, aparece o da proxima partida (pelo horario), e nao "nenhum"
+            boolean noInicio = sq < v.partida[0];
+            if (noInicio && v.partida[0] - sq > LISTA_MAX_S) continue;
+            int j = 0; if (!noInicio) while (j < n - 1 && v.chegada[j + 1] <= sq) j++;
+            int eta; if (i > j) eta = v.chegada[i] - sq; else if (i == j && sq <= v.partida[j]) eta = v.partida[j] - sq; else continue;      // ainda vai chegar (ou partir) desta paragem
             Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[j])), b = c.paragens.get(c.paragemDb.get(v.paragens[Math.min(j + 1, n - 1)]));
             double f = 0; int dur = v.chegada[Math.min(j + 1, n - 1)] - v.partida[j];
             if (sq > v.partida[j] && dur > 0) f = Math.min(1, (sq - v.partida[j]) / (double) dur);
             double[] geo = pontoNoTroco(c, v, a, b, f);   // sobre o tracado da viagem (pelas estradas), nao a direito
+            Integer real = primeiroReal.get(v.rota); if (real != null && eta >= real) continue;   // ha um real que chega antes: o planeado nao acrescenta nada
             cand.add(new Object[] { v.rota, eta, "planeado", obj("route", "r" + v.rota, "id", "v" + v.id, "type", "planeado", "etaMin", (int) Math.ceil(eta / 60.0),
                 "meters", Math.round(metros(geo[0], geo[1], pg.lat, pg.lng) / 10) * 10, "headsign", c.destino(v), "geo", geo,
                 "delay", null, "nextStop", j + 1 < n ? b.nome : a.nome, "updated", null, "vehicle", null) });

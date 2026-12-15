@@ -167,7 +167,7 @@ function renderMapPage() {
   }
   if (S.stop && !S.selRoute) o.highlight = stopsById[S.stop].routes;   // com uma linha escolhida, fica só essa em destaque
   if (S.mode === 'destino') {   // origem do destino: marcador, caminho a pé até à paragem de entrada, e clicar no mapa para a escolher
-    const rd = rotasDoDestino(); if (rd) { const lp = linhaDoDestino(); o.vehOnly = new Set(rd); o.vehFaded = new Set(rd.filter(i => i !== lp)); if (S.vehOn) o.rotasClaras = [...o.vehFaded]; }   // veículos: a linha da viagem e, mais claros, os das outras rotas
+    const rd = rotasDoDestino(); if (rd) { const lp = linhaDoDestino(); if (S.vehOn) { o.vehOnly = new Set([lp]); o.vehFaded = new Set(); } else { o.vehOnly = new Set(rd); o.vehFaded = new Set(rd.filter(i => i !== lp)); } }   // «Ver o autocarro»: só a linha da viagem, sem as outras rotas por baixo   // veículos: a linha da viagem e, mais claros, os das outras rotas
     const og = S.dest.origem, mb = S.dest.melhor;
     if (og && og.xy) { o.markers.me = og.xy; o.markers.meLabel = String(og.name).split(',')[0]; }
     const idOp = S.selRoute && opcaoDaLinha(S.selRoute) ? S.selRoute : mb && mb.route ? mb.route.id : null, op = idOp && opcaoDaLinha(idOp);
@@ -452,7 +452,10 @@ function bindSide() {
   side.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { const id = b.dataset.veh; S.veh = id; renderMapPage(); setTimeout(() => S.veh === id && irAoVeiculo(id), 520); });
   const act = {
     'veh-on': async () => {   // UC02 passo 1
-      GTMap.guardarVista('veh'); S.vehOn = true; S.veh = null; S.stop = null; S.vehDireto = false; await tickVehicles();   // guarda a vista para «Todos os veículos» voltar aonde estava
+      GTMap.guardarVista('veh'); S.vehOn = true; S.veh = null; S.stop = null; S.vehDireto = false; S.vehAlvo = null;
+      const opV = S.mode === 'destino' && S.dest.origem ? opcaoDaLinha(linhaDoDestino()) : null;   // Destino com origem: só o autocarro que se vai apanhar (o primeiro da linha a chegar à paragem de entrada), não todos os da linha
+      if (opV && opV.stop && opV.route) { const bus = await autocarroParaApanhar(opV); if (bus) S.vehAlvo = { stop: opV.stop.id, route: opV.route.id, id: bus.id, bus }; }
+      await tickVehicles();   // guarda a vista para «Todos os veículos» voltar aonde estava
       const vs = S.vehicles || [];
       if (S.mode !== 'regiao' && vs.length === 1) { S.veh = vs[0].id; S.vehDireto = true; }     // Destino e Perto de mim: com um só autocarro, fica escolhido e o botão é «Voltar»
       renderMapPage();
@@ -534,6 +537,14 @@ async function caminhoDaOpcao(id) {
     if (!op.walkOut && op.destStop && op.destStop.geo) { const b = await consulta.caminho(op.destStop.geo, pl.geo); if (b) { op.walkOut = b.geo; op.walkOutSecs = b.secs; op.destMeters = b.meters; } }
   } catch (e) { op._caminho = false; return; }
   if (S.selRoute === id) renderMapPage();
+}
+// «Ver o autocarro» no Destino: o autocarro da linha que chega primeiro à paragem de entrada (o da hora prevista na opção); null se o servidor não der nenhum
+async function autocarroParaApanhar(op) {
+  try {
+    const d = await consulta.paragem(op.stop.id, dayType());
+    const bs = (d && d.buses || []).filter(b => (b.route && b.route.id ? b.route.id : b.route) === op.route.id);
+    return bs[0] || null;   // o servidor já os dá pela ordem de chegada
+  } catch (e) { return null; }
 }
 function opcaoDaLinha(id) {   // a opção direta (do servidor) da linha: a melhor ou uma das outras, cada uma com o seu sentido
   const mb = S.dest.melhor; if (!mb || !mb.route) return null;

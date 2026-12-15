@@ -83,12 +83,26 @@ async function atualizarParagem() {
 }
 // o mapa acompanha o autocarro escolhido: quando ele se aproxima da borda, o mapa desliza (até o utilizador arrastar o mapa)
 function acompanharEscolhido(vs) { const v = S.veh && vs.find(x => x.id === S.veh); if (v && GTMap.acompanhar) GTMap.acompanhar(v); }
+// Destino: «Ver o autocarro» mostra só o autocarro que se vai apanhar (S.vehAlvo). Se ainda não está na lista dos veículos da linha
+// (ex.: um planeado que ainda não arrancou), vem da paragem de entrada; se já lá não está (passou a paragem), mostram-se os da linha.
+async function soOAlvo(vs) {
+  const a = S.vehAlvo, v = vs.find(x => x.id === a.id);
+  if (v) return [v];
+  try {
+    const d = await consulta.paragem(a.stop, dayType());
+    const b = (d && d.buses || []).find(x => x.id === a.id);
+    if (b) { a.bus = b; return [b]; }
+  } catch (e) { if (a.bus) return [a.bus]; }
+  S.vehAlvo = null; return vs;
+}
 async function tickVehicles() {
   if (S.page === 'mapa' && !S.vehOn && S.stop && S.day === dayType()) return atualizarParagem();
   if (!S.vehOn || S.page !== 'mapa') return;
   const rotas = filteredRouteIds().join(',');
-  const vs = await consulta.veiculos(filteredRouteIds());
+  let vs = await consulta.veiculos(filteredRouteIds());
   if (!S.vehOn || rotas !== filteredRouteIds().join(',')) return;   // chegou tarde: entretanto mudou a origem, o destino ou a linha (ou saiu-se dos veículos); uma resposta antiga não apaga os veículos certos
+  if (S.vehAlvo) vs = await soOAlvo(vs);
+  if (!S.vehOn) return;
   S.vehicles = vs;
   if (S.veh && !S.vehicles.find(v => v.id === S.veh)) { S.veh = null; return renderMapPage(); }
   GTMap.vehicles(S.vehicles, S.veh); acompanharEscolhido(S.vehicles);

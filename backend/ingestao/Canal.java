@@ -123,8 +123,21 @@ public class Canal {
     static void enviar(String canal, String chave, String valor) throws Exception {
         boolean rota = ctx != null && ctx.getRoute("canal-" + canal) != null;
         String uri = rota ? "direct:canal-" + canal : uriEscrita(canal);
-        Exchange r = prod.send(uri, e -> { e.getIn().setHeader(KafkaConstants.KEY, chave); e.getIn().setBody(valor); });
+        String corpo = rota ? valor : comVersao(valor);   // com rota, e a rota do canal que poe a versao
+        Exchange r = prod.send(uri, e -> { e.getIn().setHeader(KafkaConstants.KEY, chave); e.getIn().setBody(corpo); });
         if (r.getException() != null) throw r.getException();
+    }
+
+    /** Versao do esquema das mensagens (catalogo, seccao 6.2 do relatorio M3). Sobe quando o formato de um canal muda. */
+    static final int VERSAO_ESQUEMA = 1;
+
+    /** Poe "versao" no inicio da mensagem JSON, se ainda nao a tiver. Nao le o JSON todo (os GTFS chegam aos 30 MB). */
+    static String comVersao(String json) {
+        if (json == null) return null;
+        String t = json.stripLeading();
+        if (!t.startsWith("{") || t.startsWith("{\"versao\"")) return json;
+        String resto = t.substring(1).stripLeading();
+        return "{\"versao\":" + VERSAO_ESQUEMA + (resto.startsWith("}") ? "" : ",") + resto;
     }
 
     /** Resposta de um pedido HTTP feito pelo Camel. */

@@ -65,7 +65,10 @@ public class Ingestao extends RouteBuilder {
         errorHandler(deadLetterChannel(REJEITADOS).useOriginalMessage().maximumRedeliveries(0).onPrepareFailure(Ingestao::aoFalhar));
 
         // Os canais: tudo o que os filters escrevem passa por uma rota (direct -> kafka). Sem handler proprio: se o Kafka falhar, quem escreve ve o erro.
-        for (String c : CANAIS) from("direct:canal-" + c).routeId("canal-" + c).errorHandler(noErrorHandler()).to(Canal.uriEscrita(c));
+        // Cada mensagem leva a versao do esquema ("versao": 1, catalogo 6.2), posta aqui para todos os canais.
+        for (String c : CANAIS) from("direct:canal-" + c).routeId("canal-" + c).errorHandler(noErrorHandler())
+            .process(x -> x.getIn().setBody(Canal.comVersao(x.getIn().getBody(String.class))))
+            .to(Canal.uriEscrita(c));
 
         from(timer).routeId("ingestao")
             // uma-vez: quando a passagem acaba (bem ou mal) o Camel para. (Nao usar withDurationMaxMessages: cada mensagem enviada ao Kafka no passo 1 contava e o Camel desligava a meio.)

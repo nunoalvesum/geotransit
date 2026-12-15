@@ -83,17 +83,26 @@ async function atualizarParagem() {
 }
 // o mapa acompanha o autocarro escolhido: quando ele se aproxima da borda, o mapa desliza (até o utilizador arrastar o mapa)
 function acompanharEscolhido(vs) { const v = S.veh && vs.find(x => x.id === S.veh); if (v && GTMap.acompanhar) GTMap.acompanhar(v); }
-// Destino: «Ver o autocarro» mostra só o autocarro que se vai apanhar (S.vehAlvo). Se ainda não está na lista dos veículos da linha
-// (ex.: um planeado que ainda não arrancou), vem da paragem de entrada; se já lá não está (passou a paragem), mostram-se os da linha.
+// Destino: «Ver o autocarro» mostra só o autocarro que se vai apanhar (S.vehAlvo = { op: opção da linha, id }), nunca os outros da linha.
+// 1.º o que a paragem de entrada diz que chega primeiro dessa linha (o da hora prevista); 2.º, se a paragem não der nenhum, o da linha
+// no mesmo sentido da viagem que está mais perto da paragem de entrada. Sem nenhum: a lista fica vazia (não se mostram os outros).
+const normSentido = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+function maisPerto(op, vs) {
+  let c = vs.filter(v => v.route === op.route.id);
+  const mesmo = c.filter(v => op.headsign && normSentido(v.headsign) === normSentido(op.headsign));
+  if (mesmo.length) c = mesmo;
+  const g = op.stop && op.stop.geo, d = v => g && v.geo ? Math.hypot(v.geo[0] - g[0], (v.geo[1] - g[1]) * Math.cos(g[0] * Math.PI / 180)) : 1e9;
+  return c.sort((a, b) => d(a) - d(b))[0] || null;
+}
 async function soOAlvo(vs) {
-  const a = S.vehAlvo, v = vs.find(x => x.id === a.id);
-  if (v) return [v];
-  try {
-    const d = await consulta.paragem(a.stop, dayType());
-    const b = (d && d.buses || []).find(x => x.id === a.id);
-    if (b) { a.bus = b; return [b]; }
-  } catch (e) { if (a.bus) return [a.bus]; }
-  S.vehAlvo = null; return vs;
+  const a = S.vehAlvo;
+  if (a.id) { const v = vs.find(x => x.id === a.id); if (v) return [v]; }
+  let bs = [];
+  try { const dd = await consulta.paragem(a.op.stop.id, dayType()); bs = (dd && dd.buses || []).filter(b => (b.route && b.route.id ? b.route.id : b.route) === a.op.route.id); } catch (e) { }
+  if (a.id) { const b = bs.find(x => x.id === a.id); if (b) return [b]; }
+  const n = bs[0] || maisPerto(a.op, vs);
+  if (n) { a.id = n.id; return [n]; }
+  return [];
 }
 async function tickVehicles() {
   if (S.page === 'mapa' && !S.vehOn && S.stop && S.day === dayType()) return atualizarParagem();

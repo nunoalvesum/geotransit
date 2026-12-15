@@ -454,7 +454,7 @@ function bindSide() {
     'veh-on': async () => {   // UC02 passo 1
       GTMap.guardarVista('veh'); S.vehOn = true; S.veh = null; S.stop = null; S.vehDireto = false; S.vehAlvo = null;
       const opV = S.mode === 'destino' && S.dest.origem ? opcaoDaLinha(linhaDoDestino()) : null;   // Destino com origem: só o autocarro que se vai apanhar (o primeiro da linha a chegar à paragem de entrada), não todos os da linha
-      if (opV && opV.stop && opV.route) { const bus = await autocarroParaApanhar(opV); if (bus) S.vehAlvo = { stop: opV.stop.id, route: opV.route.id, id: bus.id, bus }; }
+      if (opV && opV.stop && opV.route) S.vehAlvo = { op: opV, id: null };   // o autocarro escolhe-se em soOAlvo (veiculos.js)
       await tickVehicles();   // guarda a vista para «Todos os veículos» voltar aonde estava
       const vs = S.vehicles || [];
       if (S.mode !== 'regiao' && vs.length === 1) { S.veh = vs[0].id; S.vehDireto = true; }     // Destino e Perto de mim: com um só autocarro, fica escolhido e o botão é «Voltar»
@@ -537,14 +537,6 @@ async function caminhoDaOpcao(id) {
     if (!op.walkOut && op.destStop && op.destStop.geo) { const b = await consulta.caminho(op.destStop.geo, pl.geo); if (b) { op.walkOut = b.geo; op.walkOutSecs = b.secs; op.destMeters = b.meters; } }
   } catch (e) { op._caminho = false; return; }
   if (S.selRoute === id) renderMapPage();
-}
-// «Ver o autocarro» no Destino: o autocarro da linha que chega primeiro à paragem de entrada (o da hora prevista na opção); null se o servidor não der nenhum
-async function autocarroParaApanhar(op) {
-  try {
-    const d = await consulta.paragem(op.stop.id, dayType());
-    const bs = (d && d.buses || []).filter(b => (b.route && b.route.id ? b.route.id : b.route) === op.route.id);
-    return bs[0] || null;   // o servidor já os dá pela ordem de chegada
-  } catch (e) { return null; }
 }
 function opcaoDaLinha(id) {   // a opção direta (do servidor) da linha: a melhor ou uma das outras, cada uma com o seu sentido
   const mb = S.dest.melhor; if (!mb || !mb.route) return null;

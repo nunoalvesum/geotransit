@@ -87,7 +87,7 @@ async function loadRegion() {
   renderMapPage();
   S.regionData = await consulta.regiao(S.region);            // UC01 passo 2
   S.enter = true; renderMapPage(); if (!S.semFit) GTMap.fit();   // semFit: «Aqui perto» vai direto à posição, sem passar pela vista da região
-  if (!S.semFit && innerWidth <= 760) { const reg = S.region, t0 = Date.now(); setTimeout(() => { if (S.region === reg && S.view === 'map' && S.mode === 'regiao' && !S.selRoute && !S.stop && !S.vehOn && !((folha.mexidaEm || 0) > t0) && GTMap.vistaAuto()) GTMap.fit(); }, 1000); }   // não volta a enquadrar se a pessoa já mexeu na folha ou no mapa   // telemóvel: depois de as paragens da região chegarem e a folha estar no sítio, a região volta a caber certa (zoom das linhas da região)
+  if (!S.semFit && innerWidth <= 760) { const reg = S.region, t0 = Date.now(); [1000, 2500, 4500].forEach(ms => setTimeout(() => { if (S.region === reg && S.view === 'map' && S.mode === 'regiao' && !S.selRoute && !S.stop && !S.vehOn && !((folha.mexidaEm || 0) > t0) && GTMap.vistaAuto()) GTMap.fit(); }, ms)); }   // no telemóvel as paragens da região podem chegar tarde (servidor online): volta a enquadrar quando já lá estão   // não volta a enquadrar se a pessoa já mexeu na folha ou no mapa   // telemóvel: depois de as paragens da região chegarem e a folha estar no sítio, a região volta a caber certa (zoom das linhas da região)
 }
 
 // ======================= página do mapa =======================

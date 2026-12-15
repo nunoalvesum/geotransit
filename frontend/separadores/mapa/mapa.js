@@ -291,6 +291,22 @@ function ligarPega(b) {
 addEventListener('resize', () => { if (innerWidth > 760 || !folha.razao || !document.body.classList.contains('folha-livre')) return; clearTimeout(folha.tRes); folha.tRes = setTimeout(() => { folha.desejado = Math.round(folha.limites().H * folha.razao); folha.pôr(folha.desejado); folha.ajustar(); }, 80); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => setTimeout(folha.ajustar, 50));
 document.addEventListener('animationend', e => { if (e.target && e.target.closest && e.target.closest('#side')) { clearTimeout(folha.tAnim); folha.tAnim = setTimeout(folha.ajustar, 30); } });
+// telemóvel: volta a enquadrar a região (o zoom «de sempre»), se a pessoa não mexeu entretanto no mapa nem na folha
+function voltarEnquadrar(ms) {
+  const reg = S.region, t0 = Date.now();
+  setTimeout(() => { if (S.region === reg && S.view === 'map' && S.mode === 'regiao' && !S.selRoute && !S.stop && !S.vehOn && !((folha.mexidaEm || 0) > t0)) GTMap.fit(); }, ms);
+}
+// telemóvel: ao voltar à app (sair e entrar outra vez), tudo volta ao sítio de sempre: a folha na altura de origem e o mapa com o zoom de sempre
+(() => {
+  let saiu = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { saiu = Date.now(); return; }
+    if (innerWidth > 760 || !saiu || Date.now() - saiu < 1500 || !$('#mapapp') || document.body.classList.contains('nomap')) return;
+    saiu = 0; folha.reset(); setTimeout(folha.ajustar, 60);
+    if (S.view === 'pentagon' && S.mode === 'regiao') setTimeout(folha.refazMapa, 120);
+    else if (S.mode === 'regiao' && S.region && !S.selRoute && !S.stop && !S.vehOn) setTimeout(() => GTMap.fit(), 150);
+  });
+})();
 // aviso cinzento dos avisos (seguir / deixar de seguir): fica 6 s e sai com animação (a animação continua entre redesenhos: animation-delay negativo)
 function msgSeguir(m) {
   m.t = Date.now(); S.seguirMsg = m; clearTimeout(msgSeguir.to);
@@ -371,6 +387,7 @@ function bindSide() {
     else if (!S.region) { S.view = 'pentagon'; $('#pent').style.transform = ''; }
     if (S.mode === 'destino') { S.dest.melhor = null; S.dest.res = null; S.dest.q = ''; S.dest.marcarDest = false; S.dest.temas = { carregadores: false, estacionamento: false }; }   // ao entrar em «Como chegar» o destino começa sempre vazio
     renderMapPage(); GTMap.fit();
+    if (S.mode === 'regiao' && S.region && innerWidth <= 760) voltarEnquadrar(500);   // telemóvel: ao voltar à Região, a região fica com o zoom de sempre (o primeiro enquadramento era desfeito)
     if (S.mode === 'destino' && !S.dest.origem && GT.real && GT.temLocalizacao && GT.temLocalizacao()) act['loc-yes']();   // localização em cache: a origem «A minha localização» entra logo
     if (S.mode === 'perto' && S.perto.phase === 'ask' && (S.locOk || (GT.real && GT.temLocalizacao && GT.temLocalizacao()))) act['loc-yes']();   // já disse «Sim» nesta visita: não volta a perguntar (ao atualizar a página, pergunta outra vez)
   });

@@ -54,7 +54,7 @@
 
   function zoom(f, cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2) {
     const real = window.GT && GT.real;   // com dados reais as regiões são maiores: deixa afastar e aproximar mais
-    const nw = Math.min(real ? 5000 : 1400, Math.max(real ? 40 : 180, vb.w * f)); const k = nw / vb.w;
+    const nw = Math.min(real ? 5000 : 1400, Math.max(real ? 20 : 180, vb.w * f)); const k = nw / vb.w;   // dados reais: deixa aproximar bem mais (antes parava a 40; agora a 20)
     vb = { x: cx - (cx - vb.x) * k, y: cy - (cy - vb.y) * k, w: nw, h: vb.h * k }; setVB();
   }
   function fit() {
@@ -147,8 +147,10 @@
   svg.addEventListener('pointermove', e => {
     if (!toques.has(e.pointerId)) return; toques.set(e.pointerId, [e.clientX, e.clientY]);
     if (!pinca || toques.size < 2) return;
-    const [a, b] = [...toques.values()], [cx, cy] = toSvg({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
-    zoom((pinca.w * pinca.d / distToques()) / vb.w, cx, cy);
+    if (pinca.raf) return;   // um passo por fotograma: com milhares de linhas, redesenhar a cada movimento do dedo encravava
+    pinca.raf = requestAnimationFrame(() => { if (!pinca) return; pinca.raf = 0; if (toques.size < 2) return;
+      const [a, b] = [...toques.values()], [cx, cy] = toSvg({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+      zoom((pinca.w * pinca.d / distToques()) / vb.w, cx, cy); });
   });
   const fimToque = e => { toques.delete(e.pointerId); if (toques.size < 2) pinca = null; };
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => svg.addEventListener(t, fimToque));

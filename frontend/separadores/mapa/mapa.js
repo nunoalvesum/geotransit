@@ -228,7 +228,9 @@ const folha = {
     return px;
   },
   atual() { const v = parseFloat(document.body.style.getPropertyValue('--palco')); return isNaN(v) ? $('#stage').getBoundingClientRect().height : v; },
-  repor() { if (innerWidth > 760) return; let f = NaN; try { f = parseFloat(localStorage.getItem(FOLHA)); } catch (e) {} if (f > 0 && f < 1) { folha.desejado = folha.pôr(f * folha.limites().H); } },
+  repor() { try { localStorage.removeItem(FOLHA); } catch (e) {} },   // 15/12: ao abrir a app a folha começa sempre no sítio dela (já não se guarda a altura)
+  // volta ao sítio dela (a altura de origem): ao abrir a app e ao mudar de painel (ex.: escolher Braga)
+  reset() { if (!document.body.classList.contains('folha-livre')) return; document.body.classList.remove('folha-livre'); document.body.style.removeProperty('--palco'); folha.desejado = null; setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
   // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
   // A altura que a pessoa escolheu (desejado) volta quando o conteúdo cresce.
   desejado: null,
@@ -252,8 +254,8 @@ function ligarPega(b) {
   b.addEventListener('pointerdown', e => { y0 = e.clientY; p0 = folha.atual(); arrastou = false; try { b.setPointerCapture(e.pointerId); } catch (er) {} document.body.classList.add('folha-a-arrastar'); });
   b.addEventListener('pointermove', e => { if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 6) arrastou = true; if (arrastou) folha.pôr(p0 + dy); });
   const fim = e => { if (y0 == null) return; y0 = null; document.body.classList.remove('folha-a-arrastar');
-    if (!arrastou) { const l = folha.limites(); folha.pôr(folha.atual() < l.H * 0.5 ? l.H * 0.62 : l.H * 0.22, true); }   // toque: alterna painel baixo / alto
-    else folha.pôr(folha.atual(), true);
+    if (!arrastou) { const l = folha.limites(); folha.pôr(folha.atual() < l.H * 0.5 ? l.H * 0.62 : l.H * 0.22); }   // toque: alterna painel baixo / alto
+    else folha.pôr(folha.atual());
     folha.desejado = folha.atual(); folha.ajustar();
     setTimeout(() => window.GTMap && GTMap.resize(true), 60); };
   b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim);
@@ -275,6 +277,11 @@ function ligarPega(b) {
     antes = null; setTimeout(() => window.GTMap && GTMap.resize(true), 60);
   }, 120));
 })();
+// aviso cinzento dos avisos (seguir / deixar de seguir): fica 6 s e sai com animação (a animação continua entre redesenhos: animation-delay negativo)
+function msgSeguir(m) {
+  m.t = Date.now(); S.seguirMsg = m; clearTimeout(msgSeguir.to);
+  if (m.ok) msgSeguir.to = setTimeout(() => { if (S.seguirMsg === m) { S.seguirMsg = null; renderSide(); } }, 6000);
+}
 // ---------------- painel direito ----------------
 // parte de cima do painel (separadores Região / Destino / Perto de mim e as cidades), que fica também com os veículos abertos
 function cabecalhoModo() {
@@ -309,7 +316,7 @@ function renderSide() {
   const h0 = muda && innerWidth <= 760 && !document.body.classList.contains('folha-livre') ? parseFloat(getComputedStyle(side).height) : 0;
   // ao escolher uma linha o painel volta a desenhar-se: a lista fica onde estava (não salta para o topo), desde que seja o mesmo painel
   const chave = [S.mode, !!S.vehOn, !!S.stop, S.region || '', !!S.dest.res, !!(S.dest.origem && S.dest.melhor), S.perto.phase].join('|');
-  const antes = renderSide.chave === chave && !S.enter ? { p: side.scrollTop, l: ($('#side .list') || {}).scrollTop || 0 } : null; renderSide.chave = chave;
+  const antes = renderSide.chave === chave && !S.enter ? { p: side.scrollTop, l: ($('#side .list') || {}).scrollTop || 0 } : null; if (renderSide.chave && renderSide.chave !== chave && innerWidth <= 760) folha.reset(); renderSide.chave = chave;
   // troca de separador (Região ⇄ Onde quer ir?): o painel novo entra a deslizar do lado do separador (Região da esquerda, Onde quer ir? da direita)
   const grupo = S.mode === 'regiao' ? 'r' : 'd';
   if (renderSide.grupo && renderSide.grupo !== grupo) { side.classList.remove('troca-esq', 'troca-dir'); void side.offsetWidth; side.classList.add(grupo === 'r' ? 'troca-esq' : 'troca-dir'); clearTimeout(renderSide.tTroca); renderSide.tTroca = setTimeout(() => side.classList.remove('troca-esq', 'troca-dir'), 500); }
@@ -330,6 +337,9 @@ function renderSide() {
   if (S.enter) { S.enter = false; side.classList.remove('entering'); void side.offsetWidth; side.classList.add('entering'); clearTimeout(renderSide.t); renderSide.t = setTimeout(() => side.classList.remove('entering'), 900); }
   bindSide(); centrarAquiPerto(); setTimeout(centrarAquiPerto, 400);   // outra vez quando o resto (Geográfico / Esquema) já está no sítio
   if (antes) { side.scrollTop = antes.p; const l = $('#side .list'); if (l && antes.l) l.scrollTop = antes.l; }
+  // telemóvel: ao baixar a folha, a lista de linhas encolhe primeiro (até à pesquisa); «Temas» e «Ver veículos» continuam à vista
+  if (innerWidth <= 760) side.querySelectorAll(':scope > .sec.fill').forEach(sec => { const l = sec.querySelector('.list'); if (!l) return;
+    const z = sec.getBoundingClientRect().height / (sec.offsetHeight || 1) || 1; sec.style.minHeight = Math.ceil((l.getBoundingClientRect().top - sec.getBoundingClientRect().top) / z) + 'px'; });
   folha.ajustar(); setTimeout(folha.ajustar, 450);   // telemóvel: sem espaço em branco no fundo da folha (outra vez depois das animações)
 }
 
@@ -455,12 +465,12 @@ function bindSide() {
   // «Avisar-me deste autocarro» (chave «paragem|veiculo|rota»): GTPush.seguir tem de ser chamado logo no clique (o pedido de autorização é o primeiro await)
   side.querySelectorAll('[data-seguir]').forEach(b => b.onclick = async () => {
     const chave = b.dataset.seguir, [p, v, r] = chave.split('|'); b.disabled = true;
-    S.seguirMsg = Object.assign({ chave }, await GTPush.seguir(p, v, r)); renderSide();
+    msgSeguir(Object.assign({ chave }, await GTPush.seguir(p, v, r))); renderSide();
   });
   side.querySelectorAll('[data-seg-paragem]').forEach(s => s.onchange = () => { S.segParagem = { veh: S.veh, id: s.value }; S.seguirMsg = null; renderSide(); });
   side.querySelectorAll('[data-seguir-nao]').forEach(b => b.onclick = async () => {
     const chave = b.dataset.seguirNao, [p, v, r] = chave.split('|');
-    await GTPush.deixarSeguir(p, v, r); S.seguirMsg = { chave, ok: true, texto: 'Deixou de receber estes avisos.' }; renderSide();
+    await GTPush.deixarSeguir(p, v, r); msgSeguir({ chave, ok: true, texto: 'Deixou de receber estes avisos.' }); renderSide();
   });
   const fd = side.querySelector('[data-form=dest]');
   if (fd) side.querySelectorAll('[data-sugestao]').forEach(b => b.onclick = () => { fd.q.value = b.dataset.sugestao; fd.requestSubmit(); });   // sugestões: procura logo

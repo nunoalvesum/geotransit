@@ -219,7 +219,7 @@ label.chk input[data-theme=estacionamento]{accent-color:#1f6fb8}
 /* no mapa, o topo desce 17 px no ecrã: o desfocado que o iPhone (iOS 26) põe por baixo da barra de estado deixa de apanhar o logótipo e o PT/EN
    (o .floattop tem zoom .72, por isso 17 px no ecrã = 17/.72 nas suas unidades; o mapa.css desce o resto pela mesma medida) */
 body:not(.nomap) .floattop{top:calc(6px / .72)}   /* 15/12: o mapa já começa abaixo da barra de estado (sem desfocado): tudo sobe, a 6 px do topo */
-body:not(.nomap) .langfloat{top:31px}
+body:not(.nomap) .langfloat{top:13px}   /* PT/EN à altura do logótipo (centrado com ele), já não por cima dos separadores */
 }
 
 /* «Avisar-me deste autocarro» e cartão «Ativar avisos?» (comum/notificacoes.js) */

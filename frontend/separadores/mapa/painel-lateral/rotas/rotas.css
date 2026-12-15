@@ -343,8 +343,20 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 
 @media (max-width:760px){
   /* folha baixa: as secções não encolhem umas por cima das outras; o painel faz scroll */
-  #mapapp .side > *, #mapapp .side > .sec.fill{flex-shrink:0}
+  #mapapp .side > *{flex-shrink:0}
+  /* a lista de linhas é a única que encolhe ao baixar a folha (até à pesquisa: min-height posto no mapa.js); depois desce tudo junto */
+  #mapapp .side > .sec.fill{flex:0 1 auto;display:flex;flex-direction:column;overflow:hidden}
+  #mapapp .side > .sec.fill > *{flex-shrink:0}
+  #mapapp .side > .sec.fill .list{flex:0 1 auto;min-height:0;overflow-y:auto}
   /* «Para onde quer ir?» logo abaixo da pega (sem o espaço em branco) */
-  #mapapp .side .sec:has(> .destform){padding-top:8px}
+  /* 7 px entre a pega e o primeiro texto do painel */
+  #mapapp .side .sec:has(> .destform){padding-top:3px}
+  #mapapp .side > .sec.fill{padding-top:1px}
+  #mapapp .side > .sec.routesec > .row:first-child{margin-top:-4px}   /* a linha do título é mais alta (o «80 rotas ▾»): o texto ficava mais em baixo */
   #mapapp .side .sec > .destform{margin-top:0}
 }
+
+/* aviso cinzento dos avisos: entra, fica ~6 s e sai a encolher (mapa.js, msgSeguir) */
+@keyframes gt-msgtemp{0%{opacity:0;transform:translateY(-6px);max-height:0}5%{opacity:1;transform:none;max-height:200px}88%{opacity:1;transform:none;max-height:200px}100%{opacity:0;transform:translateY(-4px);max-height:0;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;border-width:0}}
+.note.msgtemp{animation:gt-msgtemp 6s ease both;overflow:hidden}
+@media (prefers-reduced-motion:reduce){.note.msgtemp{animation:none}}

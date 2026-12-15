@@ -14,7 +14,7 @@
 <div class="${compacto ? 'dseguir' : 'sec'}">${compacto ? '' : '<h2 class="lbl">Avisos deste autocarro</h2>'}
       ${seguir ? `<button type="button" class="btn light small" data-seguir-nao="${esc(chave)}">Deixar de seguir</button>`
                : `<button type="button" class="btn ${compacto ? 'small' : ''}" data-seguir="${esc(chave)}" data-haptic><svg class="ico-sino" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Avisar-me deste autocarro</button>${compacto ? '' : `<p class="muted" style="margin:8px 0 0;font-size:13px">Receba um aviso no telemóvel quando o autocarro se atrasar ou adiantar, quando passar a paragem anterior a <b>${esc(nome)}</b>, quando estiver a chegar e quando chegar.</p>`}`}
-      ${msg && !compacto ? `<div class="note ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}</div>${msg && compacto ? `<div class="note dseguirmsg ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}
+      ${msg && !compacto ? `<div class="note ${msg.ok ? 'info msgtemp' : 'warn'}" role="status" style="animation-delay:-${msg.t ? Date.now() - msg.t : 0}ms">${esc(msg.texto)}</div>` : ''}</div>${msg && compacto ? `<div class="note dseguirmsg ${msg.ok ? 'info msgtemp' : 'warn'}" role="status" style="animation-delay:-${msg.t ? Date.now() - msg.t : 0}ms">${esc(msg.texto)}</div>` : ''}
 <!-- /@@ -->
 
 <!-- @@ veiculos/seguir-paragem -->
@@ -23,7 +23,7 @@
 <!-- /@@ -->
 
 <!-- @@ veiculos/seguir-linhas -->
-<div class="seglinhas"><span class="lbl">Avisar-me do próximo autocarro da linha</span><div class="row" style="flex-wrap:wrap;gap:6px">${linhas.map(r => { const on = GTPush.aSeguir(s.id, '', r.id); return `<button type="button" class="btn light small" aria-pressed="${on}" title="${on ? 'Deixar de seguir' : 'Receber avisos do próximo autocarro desta linha'}" ${on ? 'data-seguir-nao' : 'data-seguir'}="${esc(s.id + '||' + r.id)}" ${on ? 'style="background:#1b2026;color:#fffefb"' : 'data-haptic'}>${on ? '<svg class="ico-sino" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>' : ''}${esc(r.short)}</button>`; }).join('')}</div>${msg ? `<div class="note ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}</div>
+<div class="seglinhas"><span class="lbl">Avisar-me do próximo autocarro da linha</span><div class="row" style="flex-wrap:wrap;gap:6px">${linhas.map(r => { const on = GTPush.aSeguir(s.id, '', r.id); return `<button type="button" class="btn light small" aria-pressed="${on}" title="${on ? 'Deixar de seguir' : 'Receber avisos do próximo autocarro desta linha'}" ${on ? 'data-seguir-nao' : 'data-seguir'}="${esc(s.id + '||' + r.id)}" ${on ? 'style="background:#1b2026;color:#fffefb"' : 'data-haptic'}>${on ? '<svg class="ico-sino" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>' : ''}${esc(r.short)}</button>`; }).join('')}</div>${msg ? `<div class="note ${msg.ok ? 'info msgtemp' : 'warn'}" role="status" style="animation-delay:-${msg.t ? Date.now() - msg.t : 0}ms">${esc(msg.texto)}</div>` : ''}</div>
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-2 -->

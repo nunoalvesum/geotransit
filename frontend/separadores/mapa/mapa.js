@@ -231,13 +231,14 @@ const folha = {
   repor() { try { localStorage.removeItem(FOLHA); } catch (e) {} },   // 15/12: ao abrir a app a folha começa sempre no sítio dela (já não se guarda a altura)
   // volta ao sítio dela (a altura de origem): ao abrir a app e ao mudar de painel (ex.: escolher Braga)
   // altura de origem: o mapa fica com 48,3% do ecrã da app (como no print do Nuno, em Braga mostra até à 6.ª linha); se o painel tiver menos conteúdo, a folha fica à medida dele (folha.ajustar)
-  ORIGEM: 0.483,
+  ORIGEM: 0.468,
   reset() { if (innerWidth > 760) return; folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
   // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
   // A altura que a pessoa escolheu (desejado) volta quando o conteúdo cresce.
   desejado: null,
   ajustar() {
     if (innerWidth > 760 || !document.body.classList.contains('folha-livre') || document.body.classList.contains('folha-a-arrastar')) return;
+    const sd0 = $('#side'); if (sd0 && /\b(entering|tabgrow|tabshrink|troca-esq|troca-dir|volta)\b/.test(sd0.className)) return;   // a meio de uma animação as medidas enganam (os cartões ainda estão a crescer)
     const a = document.activeElement; if (a && a.matches && a.matches('#side input:not([type=checkbox]):not([type=radio]), #side textarea')) return;   // a escrever: fica no máximo (teclado)
     const side = $('#side'), ult = side && side.lastElementChild; if (!ult) return;
     if (folha.desejado == null) folha.desejado = folha.atual();
@@ -247,7 +248,7 @@ const folha = {
     side.querySelectorAll(':scope > .sec.fill .list').forEach(l => { precisa += Math.max(0, l.scrollHeight - l.clientHeight) * z; });   // a lista encolhida conta com a altura toda
     const l = folha.limites(), alvo = Math.max(l.min, Math.min(l.max, Math.max(folha.desejado, l.H - precisa)));
     if (Math.abs(alvo - folha.atual()) < 2) return;
-    folha.pôr(alvo); setTimeout(() => window.GTMap && GTMap.resize(true), 60);
+    folha.pôr(alvo); setTimeout(() => window.GTMap && GTMap.resize(true), 380);   // depois da cortina (transição em rotas.css)
   },
 };
 function ligarPega(b) {
@@ -343,7 +344,7 @@ function renderSide() {
   // telemóvel: ao baixar a folha, a lista de linhas encolhe primeiro (até à pesquisa); «Temas» e «Ver veículos» continuam à vista
   if (innerWidth <= 760) side.querySelectorAll(':scope > .sec.fill').forEach(sec => { const l = sec.querySelector('.list'); if (!l) return;
     const z = sec.getBoundingClientRect().height / (sec.offsetHeight || 1) || 1; sec.style.minHeight = Math.ceil((l.getBoundingClientRect().top - sec.getBoundingClientRect().top) / z) + 'px'; });
-  folha.ajustar(); setTimeout(folha.ajustar, 450);   // telemóvel: sem espaço em branco no fundo da folha (outra vez depois das animações)
+  folha.ajustar(); setTimeout(folha.ajustar, 450); setTimeout(folha.ajustar, 950);   // telemóvel: sem espaço em branco no fundo da folha (outra vez depois das animações)
 }
 
 // ======================= eventos do painel lateral =======================

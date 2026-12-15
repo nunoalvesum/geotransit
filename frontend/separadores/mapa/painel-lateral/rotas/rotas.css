@@ -354,9 +354,12 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
   /* 7 px entre a pega e o primeiro texto do painel */
   #mapapp .side .sec:has(> .destform){padding-top:0}
   #mapapp .side > .sec.fill{padding-top:0}
-  #mapapp .side > .sec.routesec > .row.between{align-items:flex-start}   /* o título fica em cima (a 7 px da pega) */
-  #mapapp .side > .sec.routesec > .row.between > .muted{margin-top:3px}   /* «80 rotas ▾» um pouco mais abaixo, para não ficar cortado pela pega (a seta vai junto) */
-  #mapapp .side > .sec.routesec > .linhavoltar{margin:8px 0 4px}
+  /* «80 rotas ▾» ao nível do título, sem tornar a linha mais alta (o título fica a 4 px da pega) */
+  #mapapp .side > .sec.routesec > .row.between{align-items:center}
+  #mapapp .side > .sec.routesec > .row.between > .muted{margin-top:0;display:inline-flex;align-items:center;gap:.28em;line-height:1}
+  #mapapp .side > .sec.routesec > .row.between .routetoggle{padding:0 0 0 6px;line-height:1}
+  #mapapp .side > .sec.routesec > .linhavoltar{margin:8px 0 4px;min-height:0;padding:4px 10px 4px 6px;font-size:12px;gap:4px;border-width:1px}
+  #mapapp .side > .sec.routesec > .linhavoltar::before{width:6px;height:6px;border-width:0 0 2px 2px;margin-left:3px}
   #mapapp .side .sec > .destform{margin-top:0}
 }
 
@@ -371,6 +374,6 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
   #mapapp .side .folhapega span{width:34px;height:4px}
   /* cortina: a folha sobe e desce suavemente quando o conteúdo muda (ex.: setas para recolher as rotas ou os temas) */
   body.folha-livre #mapapp .stage{transition:flex-basis .35s cubic-bezier(.4,0,.2,1)}
-  body.folha-a-arrastar #mapapp .stage{transition:none!important}
+  body.folha-a-arrastar #mapapp .stage, body.folha-sem-anim #mapapp .stage{transition:none!important}
 }
 @media (max-width:760px) and (prefers-reduced-motion:reduce){body.folha-livre #mapapp .stage{transition:none}}

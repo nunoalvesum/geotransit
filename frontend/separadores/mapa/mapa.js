@@ -87,6 +87,7 @@ async function loadRegion() {
   renderMapPage();
   S.regionData = await consulta.regiao(S.region);            // UC01 passo 2
   S.enter = true; renderMapPage(); if (!S.semFit) GTMap.fit();   // semFit: «Aqui perto» vai direto à posição, sem passar pela vista da região
+  if (!S.semFit && innerWidth <= 760) { const reg = S.region, h0 = $('#stage').clientHeight; setTimeout(() => { if (S.region === reg && S.view === 'map' && S.mode === 'regiao' && !S.selRoute && !S.stop && !S.vehOn) GTMap.fit(); }, 1000); }   // telemóvel: depois de as paragens da região chegarem e a folha estar no sítio, a região volta a caber certa (zoom das linhas da região)
 }
 
 // ======================= página do mapa =======================
@@ -222,7 +223,9 @@ const folha = {
     return { H, min: Math.round(H * 0.18), max: Math.round(H - nav - 96) }; },   // max: fica sempre a pega e o título do painel à vista
   pôr(px, guardar) {
     const l = folha.limites(); px = Math.max(l.min, Math.min(l.max, px));
+    const antes = document.body.style.getPropertyValue('--palco');
     document.body.classList.add('folha-livre'); document.body.style.setProperty('--palco', px + 'px');
+    if (antes !== px + 'px') { clearTimeout(folha.tMapa); folha.tMapa = setTimeout(folha.refazMapa, 400); }   // o mapa mudou de altura: o pentágono e o fundo voltam a caber (senão ficava um retângulo branco)
     const b = document.querySelector('.folhapega'); if (b) { const alto = px < l.H * 0.5; b.setAttribute('aria-expanded', alto); b.setAttribute('aria-label', alto ? 'Baixar o painel (mais mapa)' : 'Subir o painel (ver mais informação)'); }
     if (guardar) try { localStorage.setItem(FOLHA, String(px / l.H)); } catch (e) {}
     return px;
@@ -232,7 +235,9 @@ const folha = {
   // volta ao sítio dela (a altura de origem): ao abrir a app e ao mudar de painel (ex.: escolher Braga)
   // altura de origem: o mapa fica com 48,3% do ecrã da app (como no print do Nuno, em Braga mostra até à 6.ª linha); se o painel tiver menos conteúdo, a folha fica à medida dele (folha.ajustar)
   ORIGEM: 0.468,
-  reset() { if (innerWidth > 760) return; folha.razao = folha.ORIGEM; folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
+  refazMapa() { fitPentagon(); if (S.view === 'pentagon' && S.mode === 'regiao') pentBackground(); if (window.GTMap) GTMap.resize(true); },
+  reset() { if (innerWidth > 760) return; folha.razao = folha.ORIGEM; document.body.classList.add('folha-sem-anim'); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('folha-sem-anim')));   // ao mudar de painel a folha vai logo para o sítio (o mapa ajusta-se já à altura certa)
+    folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
   // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
   // A altura que a pessoa escolheu (desejado) volta quando o conteúdo cresce.
   desejado: null,

@@ -185,7 +185,7 @@
       if (d.notFound || d.none) return null;
       if (d.place.region) await loadRegion(d.place.region);
       const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, nexts: o.nexts, arrive: o.arrive, destMeters: o.destMeters, path: o.path, walkIn: o.walkIn, walkOut: o.walkOut, walkInSecs: o.walkInSecs, walkOutSecs: o.walkOutSecs, busSecs: o.busSecs, fare: o.fare });
-      const melhor = opc(d); melhor.outras = (d.outras || []).map(o => { addRoute(o.info); return opc(o); }); 
+      const melhor = opc(d); melhor.aPe = d.aPe || null; melhor.outras = (d.outras || []).map(o => { addRoute(o.info); return opc(o); }); 
       usarSentido(melhor);
       return melhor;
     },

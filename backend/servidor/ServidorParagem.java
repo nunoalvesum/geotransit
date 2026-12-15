@@ -121,6 +121,20 @@ class ServidorParagem extends ServidorBase {
         out.sort(Comparator.comparingDouble(o -> (Double) o.get("_c"))); for (Map<String, Object> o : out) o.remove("_c");
         return out;
     }
+    // Ir a pe em vez do autocarro: se o tempo total de autocarro (a pe ate a paragem + espera + viagem + a pe ate ao destino) nao poupar
+    // pelo menos A_PE_GANHO_MIN_S em relacao a ir so a pe, a melhor opcao passa a ser ir a pe. Devolve {secs, meters, geo} ou null.
+    static final int A_PE_GANHO_MIN_S = 180;   // 3 min
+    static Map<String, Object> aPeCompensa(Map<String, Object> mb, double[] og, double[] dest, double diretoEst) {
+        Number wi = (Number) mb.get("walkInSecs"), wo = (Number) mb.get("walkOutSecs"), bs = (Number) mb.get("busSecs"), es = (Number) mb.get("espera");
+        if (wi == null || wo == null || bs == null || es == null) return null;
+        double autocarro = wi.doubleValue() + es.doubleValue() + bs.doubleValue() + wo.doubleValue();
+        double pe = diretoEst / 1.3, metros = diretoEst; Object geo = null;
+        if (pe - autocarro >= A_PE_GANHO_MIN_S) return null;   // pela estimativa o autocarro poupa claramente: nao se pede o caminho a pe
+        Map<String, Object> r = andarReal(og[0], og[1], dest[0], dest[1]);
+        if (r != null) { pe = (Double) r.get("s"); metros = (Double) r.get("m"); geo = r.get("geo"); }
+        if (pe - autocarro >= A_PE_GANHO_MIN_S) return null;
+        return obj("secs", Math.round(pe), "meters", Math.round(metros / 10) * 10, "geo", geo, "busTotalSecs", Math.round(autocarro));
+    }
     static final double RODEIO_A_PE = 1.3;   // a pé não se vai em linha reta: a distância real pelas ruas é, em média, ~30 % maior do que a reta
     // UC03: a partir da posição, a paragem onde entrar numa rota direta para o destino (entrada antes do destino, no sentido da viagem)
     // caminho a pe, pelas ruas, entre dois pontos (UC03): para as outras opcoes da lista, que so trazem a estimativa em linha reta (o da melhor opcao vem no perto)
@@ -216,6 +230,7 @@ class ServidorParagem extends ServidorBase {
                 Map<String, Object> mb = ops.get(0); long rm = ((Number) mb.get("_rid")).longValue();
                 caminhoQueFalta(mb, new double[] { lat, lng }, g);   // o servico de rotas recusa muitos pedidos seguidos: a melhor opcao volta a pedir o que faltou
                 Map<String, Object> out = obj("place", lugar); out.putAll(mb); out.remove("_rid"); out.remove("espera"); out.put("nexts", proximasPartidas(partidas, rm, mb.get("stop")));
+                Map<String, Object> aPe = aPeCompensa(mb, new double[] { lat, lng }, g, direto); if (aPe != null) out.put("aPe", aPe);   // o autocarro nao poupa 3 min: a melhor opcao e ir a pe
                 out.put("path", ServidorConsulta.caminhoViagem(c, viagemRota.get(rm)));
                 List<Object> outras = new ArrayList<>();
                 for (Map<String, Object> o : ops.subList(1, ops.size())) {

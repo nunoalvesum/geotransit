@@ -154,6 +154,7 @@ function sideDestino() {
   if (!r) return h + (GT.real ? modelo('rotas/sideDestino-1')
     : modelo('rotas/sideDestino-2'));
   if (r.notFound) return h + modelo('rotas/sideDestino-3');
+  if (S.dest.origem && S.dest.melhor && S.dest.melhor.aPe) h += modelo('rotas/sideDestino-aPe', { a: S.dest.melhor.aPe });   // o autocarro não poupa 3 min: primeiro a sugestão de ir a pé
   if (S.dest.origem && S.dest.melhor) h += modelo('rotas/sideDestino-8', { b: S.dest.melhor, t: temposViagem(S.dest.melhor) });   // com origem: a melhor linha direta, passo a passo
   if (r.routes.length) {
     if (!(S.dest.origem && S.dest.melhor)) {

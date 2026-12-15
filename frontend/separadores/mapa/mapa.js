@@ -230,7 +230,9 @@ const folha = {
   atual() { const v = parseFloat(document.body.style.getPropertyValue('--palco')); return isNaN(v) ? $('#stage').getBoundingClientRect().height : v; },
   repor() { try { localStorage.removeItem(FOLHA); } catch (e) {} },   // 15/12: ao abrir a app a folha começa sempre no sítio dela (já não se guarda a altura)
   // volta ao sítio dela (a altura de origem): ao abrir a app e ao mudar de painel (ex.: escolher Braga)
-  reset() { if (!document.body.classList.contains('folha-livre')) return; document.body.classList.remove('folha-livre'); document.body.style.removeProperty('--palco'); folha.desejado = null; setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
+  // altura de origem: o mapa fica com 48,3% do ecrã da app (como no print do Nuno, em Braga mostra até à 6.ª linha); se o painel tiver menos conteúdo, a folha fica à medida dele (folha.ajustar)
+  ORIGEM: 0.483,
+  reset() { if (innerWidth > 760) return; folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
   // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
   // A altura que a pessoa escolheu (desejado) volta quando o conteúdo cresce.
   desejado: null,
@@ -241,7 +243,8 @@ const folha = {
     if (folha.desejado == null) folha.desejado = folha.atual();
     const r = side.getBoundingClientRect(), z = r.height / side.offsetHeight || 1;   // o painel tem zoom (.8)
     const pad = parseFloat(getComputedStyle(side).paddingBottom) * z;
-    const precisa = ult.getBoundingClientRect().bottom - r.top + side.scrollTop * z + pad;
+    let precisa = ult.getBoundingClientRect().bottom - r.top + side.scrollTop * z + pad;
+    side.querySelectorAll(':scope > .sec.fill .list').forEach(l => { precisa += Math.max(0, l.scrollHeight - l.clientHeight) * z; });   // a lista encolhida conta com a altura toda
     const l = folha.limites(), alvo = Math.max(l.min, Math.min(l.max, Math.max(folha.desejado, l.H - precisa)));
     if (Math.abs(alvo - folha.atual()) < 2) return;
     folha.pôr(alvo); setTimeout(() => window.GTMap && GTMap.resize(true), 60);
@@ -312,7 +315,7 @@ function renderSide() {
   else h = S.vehOn ? sideVehicles() : sidePerto();
   // telemóvel: com uma linha escolhida na Região, a lista mostra só essa linha e o painel desce como uma cortina (o mapa fica com mais espaço)
   const soLinha = S.mode === 'regiao' && !!S.selRoute && !S.stop && !S.vehOn, muda = side.classList.contains('solinha') !== soLinha;
-  if (!renderSide.folhaReposta && innerWidth <= 760 && $('#mapapp')) { renderSide.folhaReposta = true; folha.repor(); }   // a altura do painel que se escolheu da última vez
+  if (!renderSide.folhaReposta && innerWidth <= 760 && $('#mapapp')) { renderSide.folhaReposta = true; folha.repor(); folha.reset(); }   // ao abrir a app: a folha na altura de origem   // a altura do painel que se escolheu da última vez
   const h0 = muda && innerWidth <= 760 && !document.body.classList.contains('folha-livre') ? parseFloat(getComputedStyle(side).height) : 0;
   // ao escolher uma linha o painel volta a desenhar-se: a lista fica onde estava (não salta para o topo), desde que seja o mesmo painel
   const chave = [S.mode, !!S.vehOn, !!S.stop, S.region || '', !!S.dest.res, !!(S.dest.origem && S.dest.melhor), S.perto.phase].join('|');
@@ -425,6 +428,7 @@ function bindSide() {
       renderMapPage();
       if (S.mode !== 'regiao' && vs.length) setTimeout(() => { GTMap.vehicles(vs, S.veh); if (vs.length === 1) GTMap.focusPonto(vs[0], 16.5); else GTMap.focusPontos(vs); }, 80);   // o mapa leva ao autocarro (ou aos autocarros da linha)
     },
+    'linha-voltar': () => { S.semParLinha = null; S.selRoute = null; renderMapPage(); GTMap.voltarVista('linha'); },   // Região com uma linha escolhida: voltar a todas as rotas
     'veh-on-melhor': () => { const mb = S.dest.melhor; if (mb && mb.route) S.selRoute = mb.route.id; return act['veh-on'](); },   // «Ver o autocarro» da melhor opção: é o autocarro da linha da melhor opção, mesmo que antes se tivesse escolhido outra linha da lista
     'veh-off': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); },
     'veh-voltar': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); GTMap.voltarVista('veh'); },   // de «Ver o autocarro»: volta logo ao painel e à vista de antes

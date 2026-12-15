@@ -347,12 +347,14 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
   /* a lista de linhas é a única que encolhe ao baixar a folha (até à pesquisa: min-height posto no mapa.js); depois desce tudo junto */
   #mapapp .side > .sec.fill{flex:0 1 auto;display:flex;flex-direction:column;overflow:hidden}
   #mapapp .side > .sec.fill > *{flex-shrink:0}
-  #mapapp .side > .sec.fill .list{flex:0 1 auto;min-height:0;overflow-y:auto}
+  #mapapp .side > .sec.fill .list{flex:0 1 auto;min-height:0;max-height:none;overflow-y:auto}
   /* «Para onde quer ir?» logo abaixo da pega (sem o espaço em branco) */
   /* 7 px entre a pega e o primeiro texto do painel */
   #mapapp .side .sec:has(> .destform){padding-top:3px}
-  #mapapp .side > .sec.fill{padding-top:1px}
-  #mapapp .side > .sec.routesec > .row:first-child{margin-top:-4px}   /* a linha do título é mais alta (o «80 rotas ▾»): o texto ficava mais em baixo */
+  #mapapp .side > .sec.fill{padding-top:2px}
+  #mapapp .side > .sec.routesec > .row.between{align-items:flex-start}   /* o título fica em cima (a 7 px da pega) */
+  #mapapp .side > .sec.routesec > .row.between > .muted{margin-top:3px}   /* «80 rotas ▾» um pouco mais abaixo, para não ficar cortado pela pega (a seta vai junto) */
+  #mapapp .side > .sec.routesec > .linhavoltar{margin:6px 0 8px}
   #mapapp .side .sec > .destform{margin-top:0}
 }
 

@@ -140,6 +140,18 @@
   svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = toSvg(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, x, y); }, { passive: false });
   let drag = null, moved = false;
   svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vb: { ...vb } }; moved = false; svg.classList.add('dragging'); });
+  // telemóvel: zoom com dois dedos (pinça) no esquema 45° — antes só havia a roda do rato
+  const toques = new Map(); let pinca = null;
+  const distToques = () => { const [a, b] = [...toques.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+  svg.addEventListener('pointerdown', e => { toques.set(e.pointerId, [e.clientX, e.clientY]); if (toques.size === 2) { pinca = { d: distToques(), w: vb.w }; drag = null; moved = true; } });
+  svg.addEventListener('pointermove', e => {
+    if (!toques.has(e.pointerId)) return; toques.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!pinca || toques.size < 2) return;
+    const [a, b] = [...toques.values()], [cx, cy] = toSvg({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+    zoom((pinca.w * pinca.d / distToques()) / vb.w, cx, cy);
+  });
+  const fimToque = e => { toques.delete(e.pointerId); if (toques.size < 2) pinca = null; };
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => svg.addEventListener(t, fimToque));
   window.addEventListener('pointermove', e => {
     if (!drag) return; const r = svg.getBoundingClientRect(); const k = Math.max(vb.w / r.width, vb.h / r.height);
     const dx = (e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;

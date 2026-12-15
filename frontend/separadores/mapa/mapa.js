@@ -87,7 +87,7 @@ async function loadRegion() {
   renderMapPage();
   S.regionData = await consulta.regiao(S.region);            // UC01 passo 2
   S.enter = true; renderMapPage(); if (!S.semFit) GTMap.fit();   // semFit: «Aqui perto» vai direto à posição, sem passar pela vista da região
-  if (!S.semFit && innerWidth <= 760) { const reg = S.region, h0 = $('#stage').clientHeight; setTimeout(() => { if (S.region === reg && S.view === 'map' && S.mode === 'regiao' && !S.selRoute && !S.stop && !S.vehOn) GTMap.fit(); }, 1000); }   // telemóvel: depois de as paragens da região chegarem e a folha estar no sítio, a região volta a caber certa (zoom das linhas da região)
+  if (!S.semFit && innerWidth <= 760) { const reg = S.region, t0 = Date.now(); setTimeout(() => { if (S.region === reg && S.view === 'map' && S.mode === 'regiao' && !S.selRoute && !S.stop && !S.vehOn && !((folha.mexidaEm || 0) > t0) && GTMap.vistaAuto()) GTMap.fit(); }, 1000); }   // não volta a enquadrar se a pessoa já mexeu na folha ou no mapa   // telemóvel: depois de as paragens da região chegarem e a folha estar no sítio, a região volta a caber certa (zoom das linhas da região)
 }
 
 // ======================= página do mapa =======================
@@ -131,7 +131,7 @@ function pertoDaLinha(routeId, pontos) {
 // Aloja as interfaces do mapa: UC01 {0a.1.1.i}, {0a.1.4.i} · UC02 {0a.2.1.i} · UC03 {0a.3.1.i}.
 function renderMapPage() {
   const stage = $('#stage');
-  if (GT.real) { const g = mapRegion(), G = g && RG(g); if (G && G.hasData && !G.loaded) GT.loadRegion(g).then(() => { renderMapPage(); GTMap.fit(); }).catch(() => {}); }   // dados reais: a região vem do servidor
+  if (GT.real) { const g = mapRegion(), G = g && RG(g); if (G && G.hasData && !G.loaded) { const t0 = Date.now(); GT.loadRegion(g).then(() => { renderMapPage(); if (!((folha.mexidaEm || 0) > t0) && GTMap.vistaAuto()) GTMap.fit(); }).catch(() => {}); } }   // dados reais: a região vem do servidor
   if (S.view === 'pentagon' && S.mode === 'regiao') { stage.classList.add('pentagon'); setTimeout(pentBackground, 0); }
   const chips = [];
   if (S.view === 'pentagon' && S.mode === 'regiao') chips.push(modelo('mapa/renderMapPage-1'));
@@ -234,8 +234,8 @@ const folha = {
   repor() { try { localStorage.removeItem(FOLHA); } catch (e) {} },   // 15/12: ao abrir a app a folha começa sempre no sítio dela (já não se guarda a altura)
   // volta ao sítio dela (a altura de origem): ao abrir a app e ao mudar de painel (ex.: escolher Braga)
   // altura de origem: o mapa fica com 48,3% do ecrã da app (como no print do Nuno, em Braga mostra até à 6.ª linha); se o painel tiver menos conteúdo, a folha fica à medida dele (folha.ajustar)
-  ORIGEM: 0.468,
-  refazMapa() { fitPentagon(); if (S.view === 'pentagon' && S.mode === 'regiao') pentBackground(); if (window.GTMap) GTMap.resize(true); },
+  ORIGEM: 0.4755,
+  refazMapa() { fitPentagon(); if (S.view === 'pentagon' && S.mode === 'regiao') pentBackground(); if (window.GTMap) GTMap.resize(false); },   // resize(false): o centro do mapa mantém-se e o zoom não muda
   reset() { if (innerWidth > 760) return; folha.razao = folha.ORIGEM; document.body.classList.add('folha-sem-anim'); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('folha-sem-anim')));   // ao mudar de painel a folha vai logo para o sítio (o mapa ajusta-se já à altura certa)
     folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
   // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
@@ -260,7 +260,7 @@ function ligarPega(b) {
   if (!b) return;
   b.style.touchAction = 'none';
   let y0 = null, p0 = 0, arrastou = false;
-  b.addEventListener('pointerdown', e => { y0 = e.clientY; p0 = folha.atual(); arrastou = false; try { b.setPointerCapture(e.pointerId); } catch (er) {} document.body.classList.add('folha-a-arrastar'); });
+  b.addEventListener('pointerdown', e => { folha.mexidaEm = Date.now(); y0 = e.clientY; p0 = folha.atual(); arrastou = false; try { b.setPointerCapture(e.pointerId); } catch (er) {} document.body.classList.add('folha-a-arrastar'); });
   b.addEventListener('pointermove', e => { if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 6) arrastou = true; if (arrastou) folha.pôr(p0 + dy); });
   const fim = e => { if (y0 == null) return; y0 = null; document.body.classList.remove('folha-a-arrastar');
     if (!arrastou) { const l = folha.limites(); folha.pôr(folha.atual() < l.H * 0.5 ? l.H * 0.62 : l.H * 0.22); }   // toque: alterna painel baixo / alto

@@ -228,7 +228,22 @@ const folha = {
     return px;
   },
   atual() { const v = parseFloat(document.body.style.getPropertyValue('--palco')); return isNaN(v) ? $('#stage').getBoundingClientRect().height : v; },
-  repor() { if (innerWidth > 760) return; let f = NaN; try { f = parseFloat(localStorage.getItem(FOLHA)); } catch (e) {} if (f > 0 && f < 1) folha.pôr(f * folha.limites().H); },
+  repor() { if (innerWidth > 760) return; let f = NaN; try { f = parseFloat(localStorage.getItem(FOLHA)); } catch (e) {} if (f > 0 && f < 1) { folha.desejado = folha.pôr(f * folha.limites().H); } },
+  // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
+  // A altura que a pessoa escolheu (desejado) volta quando o conteúdo cresce.
+  desejado: null,
+  ajustar() {
+    if (innerWidth > 760 || !document.body.classList.contains('folha-livre') || document.body.classList.contains('folha-a-arrastar')) return;
+    const a = document.activeElement; if (a && a.matches && a.matches('#side input:not([type=checkbox]):not([type=radio]), #side textarea')) return;   // a escrever: fica no máximo (teclado)
+    const side = $('#side'), ult = side && side.lastElementChild; if (!ult) return;
+    if (folha.desejado == null) folha.desejado = folha.atual();
+    const r = side.getBoundingClientRect(), z = r.height / side.offsetHeight || 1;   // o painel tem zoom (.8)
+    const pad = parseFloat(getComputedStyle(side).paddingBottom) * z;
+    const precisa = ult.getBoundingClientRect().bottom - r.top + side.scrollTop * z + pad;
+    const l = folha.limites(), alvo = Math.max(l.min, Math.min(l.max, Math.max(folha.desejado, l.H - precisa)));
+    if (Math.abs(alvo - folha.atual()) < 2) return;
+    folha.pôr(alvo); setTimeout(() => window.GTMap && GTMap.resize(true), 60);
+  },
 };
 function ligarPega(b) {
   if (!b) return;
@@ -239,6 +254,7 @@ function ligarPega(b) {
   const fim = e => { if (y0 == null) return; y0 = null; document.body.classList.remove('folha-a-arrastar');
     if (!arrastou) { const l = folha.limites(); folha.pôr(folha.atual() < l.H * 0.5 ? l.H * 0.62 : l.H * 0.22, true); }   // toque: alterna painel baixo / alto
     else folha.pôr(folha.atual(), true);
+    folha.desejado = folha.atual(); folha.ajustar();
     setTimeout(() => window.GTMap && GTMap.resize(true), 60); };
   b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim);
   b.onclick = e => e.preventDefault();
@@ -294,6 +310,10 @@ function renderSide() {
   // ao escolher uma linha o painel volta a desenhar-se: a lista fica onde estava (não salta para o topo), desde que seja o mesmo painel
   const chave = [S.mode, !!S.vehOn, !!S.stop, S.region || '', !!S.dest.res, !!(S.dest.origem && S.dest.melhor), S.perto.phase].join('|');
   const antes = renderSide.chave === chave && !S.enter ? { p: side.scrollTop, l: ($('#side .list') || {}).scrollTop || 0 } : null; renderSide.chave = chave;
+  // troca de separador (Região ⇄ Onde quer ir?): o painel novo entra a deslizar do lado do separador (Região da esquerda, Onde quer ir? da direita)
+  const grupo = S.mode === 'regiao' ? 'r' : 'd';
+  if (renderSide.grupo && renderSide.grupo !== grupo) { side.classList.remove('troca-esq', 'troca-dir'); void side.offsetWidth; side.classList.add(grupo === 'r' ? 'troca-esq' : 'troca-dir'); clearTimeout(renderSide.tTroca); renderSide.tTroca = setTimeout(() => side.classList.remove('troca-esq', 'troca-dir'), 500); }
+  renderSide.grupo = grupo;
   // telemóvel: o painel é uma folha com pega; fechada fica baixa (mais mapa), aberta sobe (tocar ou arrastar a pega)
   const aberta = document.body.classList.contains('folha-livre') && folha.atual() < folha.limites().H * 0.5;
   side.innerHTML = `<button type="button" class="folhapega" aria-expanded="${aberta}" aria-controls="side" aria-label="${aberta ? 'Baixar o painel (mais mapa)' : 'Subir o painel (ver mais informação)'}"><span></span></button>` + h;
@@ -310,6 +330,7 @@ function renderSide() {
   if (S.enter) { S.enter = false; side.classList.remove('entering'); void side.offsetWidth; side.classList.add('entering'); clearTimeout(renderSide.t); renderSide.t = setTimeout(() => side.classList.remove('entering'), 900); }
   bindSide(); centrarAquiPerto(); setTimeout(centrarAquiPerto, 400);   // outra vez quando o resto (Geográfico / Esquema) já está no sítio
   if (antes) { side.scrollTop = antes.p; const l = $('#side .list'); if (l && antes.l) l.scrollTop = antes.l; }
+  folha.ajustar(); setTimeout(folha.ajustar, 450);   // telemóvel: sem espaço em branco no fundo da folha (outra vez depois das animações)
 }
 
 // ======================= eventos do painel lateral =======================
@@ -525,8 +546,8 @@ $('#sidetoggle').onclick = () => { const c = document.body.classList.toggle('sid
 $('#zin').onclick = () => GTMap.zoomIn(); $('#zout').onclick = () => GTMap.zoomOut();
 $('#zfit').onclick = () => GTMap.fit();
 $('#zme').onclick = async () => {   // «Aqui perto»: leva ao mapa da região onde está (separador Região), aproxima à sua posição e tira as linhas
-  if (S.mode === 'destino' || S.mode === 'perto') {   // já em «Onde quer ir?»: usa a localização como origem, como antes
-    S.mode = 'destino'; S.vehOn = false; $('#stage').classList.remove('pentagon'); renderMapPage(); const g = document.querySelector('#side [data-act=orig-gps]'); if (g) g.click(); return;
+  if (S.mode === 'destino' || S.mode === 'perto') {   // em «Onde quer ir?»: passa para o separador Região e segue como no «Perto de si» normal
+    S.mode = 'regiao'; S.stop = null; S.veh = null; S.vehOn = false; S.selRoute = null;
   }
   const p = await GT.localizar();
   if (!p) { toast('Sem localização.'); return; }

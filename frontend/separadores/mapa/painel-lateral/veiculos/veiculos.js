@@ -99,4 +99,5 @@ let ultimoToque = 0;
 addEventListener('touchstart', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
 addEventListener('touchend', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
 addEventListener('pointerdown', () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
-setInterval(async () => { if (S.page !== 'mapa' || (!S.vehOn && !S.stop)) return; await tickVehicles(); if (++n % 3 === 0 && Date.now() - ultimoToque > 800) { const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);
+setInterval(async () => { if (S.page !== 'mapa' || (!S.vehOn && !S.stop)) return; await tickVehicles(); if (++n % 3 === 0 && Date.now() - ultimoToque > 800 && !(document.activeElement && document.activeElement.tagName === 'SELECT' && document.activeElement.closest('#side'))) {   // com uma lista aberta no painel (ex.: a paragem do aviso) não se redesenha, senão fecha-se
+ const sc = ($('#side .list') || {}).scrollTop; renderSide(); const l = $('#side .list'); if (l && sc) l.scrollTop = sc; } }, 1000);

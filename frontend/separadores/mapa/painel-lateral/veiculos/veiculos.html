@@ -12,9 +12,9 @@
 
 <!-- @@ veiculos/seguir-1 -->
 <div class="${compacto ? 'dseguir' : 'sec'}">${compacto ? '' : '<h2 class="lbl">Avisos deste autocarro</h2>'}
-      ${seguir ? `<p style="margin:0">A receber avisos ${rota && !veiculo ? 'do próximo autocarro desta linha' : 'deste autocarro'} até chegar a <b>${esc(nome)}</b>.</p><button type="button" class="btn light small" data-seguir-nao="${esc(chave)}">Deixar de seguir</button>`
+      ${seguir ? `<button type="button" class="btn light small" data-seguir-nao="${esc(chave)}">Deixar de seguir</button>`
                : `<button type="button" class="btn ${compacto ? 'small' : ''}" data-seguir="${esc(chave)}" data-haptic><svg class="ico-sino" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Avisar-me deste autocarro</button>${compacto ? '' : `<p class="muted" style="margin:8px 0 0;font-size:13px">Receba um aviso no telemóvel quando o autocarro se atrasar ou adiantar, quando passar a paragem anterior a <b>${esc(nome)}</b>, quando estiver a chegar e quando chegar.</p>`}`}
-      ${msg ? `<div class="note ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}</div>
+      ${msg && !compacto ? `<div class="note ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}</div>${msg && compacto ? `<div class="note dseguirmsg ${msg.ok ? 'info' : 'warn'}" role="status">${esc(msg.texto)}</div>` : ''}
 <!-- /@@ -->
 
 <!-- @@ veiculos/seguir-paragem -->
@@ -38,7 +38,7 @@
   if (!lp) return ord.map(li).join('');
   const outros = ord.filter(v => v.route !== lp);
   return ord.filter(v => v.route === lp).map(li).join('') + (outros.length ? `<li class="vsub">Outros autocarros que passam no destino</li>` + outros.map(li).join('') : '');
-})()}</ul><p class="muted">Escolha um veículo no mapa ou na lista.</p></div>
+})()}</ul></div>
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-4 -->

@@ -337,3 +337,14 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 #side .sec.themes{padding-bottom:4.1px}   /* 4 px (no ecrã, com o zoom .8) entre a licença e a linha de baixo */
 /* «Ver o autocarro» e «Avisar-me deste autocarro»: letra mais pequena, para o «Avisar-me» caber numa linha e os dois ficarem do mesmo tamanho */
 #mapapp .side .dsec.melhor .dfim .dseguir .btn{font-size:11px;letter-spacing:.2px;white-space:nowrap;padding-left:8px;padding-right:8px}   /* com #mapapp .side: senão o «#mapapp .side .btn» (13–14 px) ganhava */
+
+/* aviso depois de «Avisar-me deste autocarro» (melhor opção): ocupa a largura toda, letra mais pequena */
+#mapapp .side .dsec.melhor .dfim > .dseguirmsg{grid-column:1/-1;margin:0;font-size:12px;line-height:1.35}
+
+@media (max-width:760px){
+  /* folha baixa: as secções não encolhem umas por cima das outras; o painel faz scroll */
+  #mapapp .side > *, #mapapp .side > .sec.fill{flex-shrink:0}
+  /* «Para onde quer ir?» logo abaixo da pega (sem o espaço em branco) */
+  #mapapp .side .sec:has(> .destform){padding-top:8px}
+  #mapapp .side .sec > .destform{margin-top:0}
+}

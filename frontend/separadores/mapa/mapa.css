@@ -100,9 +100,9 @@ body.sideclosed .sidetoggle{right:0}
 .ctrl{top:250px}
 .linesbtn{bottom:66px}
 /* tudo o que está em cima desce 17 px no ecrã, como o logótipo (base.css), para ficar fora do desfocado do iPhone (cada um a dividir pelo seu zoom) */
-.mtabs{top:79px}
-.mapchips,.styleseg{top:calc(150px + 17px / .68)}
-.ctrl{top:calc(250px + 17px / .56)}
+.mtabs{top:61px}
+.mapchips,.styleseg{top:calc(150px - 1.2px / .68)}
+.ctrl{top:calc(250px - 1.2px / .56)}
 }
 @media (max-width:760px){
 /* pentágono maior: nomes por cima dos pontos */
@@ -184,3 +184,11 @@ body.sideclosed .sidetoggle{right:0}
 @keyframes gt-volta{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
 #side.volta>*{animation:gt-volta .32s cubic-bezier(.2,.7,.3,1) both}
 @media (prefers-reduced-motion:reduce){#side.volta>*{animation:none}}
+
+/* troca de separador no painel (Região ⇄ Onde quer ir?): desliza e aparece suavemente */
+@keyframes gt-troca-esq{from{opacity:0;transform:translateX(-36px)}to{opacity:1;transform:none}}
+@keyframes gt-troca-dir{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}
+#side.troca-esq>:not(.folhapega){animation:gt-troca-esq .38s cubic-bezier(.2,.7,.3,1) both}
+#side.troca-dir>:not(.folhapega){animation:gt-troca-dir .38s cubic-bezier(.2,.7,.3,1) both}
+#side.troca-esq,#side.troca-dir{overflow-x:hidden}   /* sem barra de deslocamento enquanto desliza */
+@media (prefers-reduced-motion:reduce){#side.troca-esq>*,#side.troca-dir>*{animation:none}}

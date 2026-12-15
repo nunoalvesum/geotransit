@@ -24,7 +24,7 @@ public class ValidarTempoReal {
     // Supervisao do feed (FIA-03): mais de 60 s sem dados novos = "desatualizado" (map.estado); a gravacao deixa entao o mapa sem posicoes observadas.
     // O feed GTFS-Realtime e Protocol Buffers; para nao precisar de bibliotecas extra le-se aqui so os campos que interessam.
     // ====================================================================================================================
-    static final long MAX_IDADE_FEED_S = 60;         // supervisao (FIA-03; supervisao do {0a.4.5.c}: validar() avalia o feed que chega, supervisionar() os gateways que deixaram de chegar; o feed do MAP inacessivel e tratado em MapTempoReal): 60 s sem dados novos = desatualizado
+    static final long MAX_IDADE_FEED_S = Long.parseLong(System.getenv().getOrDefault("MAX_IDADE_FEED_S", "60"));   // configuracao fora do codigo; 60 s por omissao (na demonstracao pode baixar-se, ex.: 30)         // supervisao (FIA-03; supervisao do {0a.4.5.c}: validar() avalia o feed que chega, supervisionar() os gateways que deixaram de chegar; o feed do MAP inacessivel e tratado em MapTempoReal): 60 s sem dados novos = desatualizado
     static final long MAX_IDADE_POSICAO_S = 600;     // posicao com mais de 10 min nao e tempo real
     static final long MAX_ATRASO_S = 6 * 3600;       // atraso fora disto e erro de dados
 

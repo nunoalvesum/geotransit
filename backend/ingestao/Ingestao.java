@@ -116,7 +116,7 @@ public class Ingestao extends RouteBuilder {
                 .end();
 
             // Supervisao (4.5 · FIA-03): de 15 em 15 s, os gateways calados ha mais de 60 s passam a "desatualizado"; um feed em mau estado tem a sua rota reiniciada (DC5)
-            from("timer:tempo-real-supervisao?period=15000&delay=25000").routeId("tempo-real-supervisao")
+            from("timer:tempo-real-supervisao?period=" + (1000L * Long.parseLong(System.getenv().getOrDefault("SUPERVISAO_S", "15"))) + "&delay=25000").routeId("tempo-real-supervisao")   // ritmo da supervisao: SUPERVISAO_S, 15 s por omissao
                 .process(x -> ValidarTempoReal.supervisionar())
                 .process(x -> supervisarFeeds(x.getContext()));
 

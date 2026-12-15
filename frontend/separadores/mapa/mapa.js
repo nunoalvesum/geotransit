@@ -235,7 +235,7 @@ const folha = {
   // volta ao sítio dela (a altura de origem): ao abrir a app e ao mudar de painel (ex.: escolher Braga)
   // altura de origem: o mapa fica com 48,3% do ecrã da app (como no print do Nuno, em Braga mostra até à 6.ª linha); se o painel tiver menos conteúdo, a folha fica à medida dele (folha.ajustar)
   ORIGEM: 0.4755,
-  refazMapa() { fitPentagon(); if (S.view === 'pentagon' && S.mode === 'regiao') pentBackground(); if (window.GTMap) GTMap.resize(false); },   // resize(false): o centro do mapa mantém-se e o zoom não muda
+  refazMapa() { fitPentagon(); if (S.view === 'pentagon' && S.mode === 'regiao') pentBackground(); if (!window.GTMap) return; const v = folha.vista || (GTMap.vistaAtual && GTMap.vistaAtual()); if (v) GTMap.porVista(v); else GTMap.resize(true); },   // o mapa cabe na nova altura sem mudar o zoom   // resize(false): o centro do mapa mantém-se e o zoom não muda
   reset() { if (innerWidth > 760) return; folha.razao = folha.ORIGEM; document.body.classList.add('folha-sem-anim'); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('folha-sem-anim')));   // ao mudar de painel a folha vai logo para o sítio (o mapa ajusta-se já à altura certa)
     folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
   // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
@@ -260,13 +260,13 @@ function ligarPega(b) {
   if (!b) return;
   b.style.touchAction = 'none';
   let y0 = null, p0 = 0, arrastou = false;
-  b.addEventListener('pointerdown', e => { folha.mexidaEm = Date.now(); y0 = e.clientY; p0 = folha.atual(); arrastou = false; try { b.setPointerCapture(e.pointerId); } catch (er) {} document.body.classList.add('folha-a-arrastar'); });
-  b.addEventListener('pointermove', e => { if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 6) arrastou = true; if (arrastou) folha.pôr(p0 + dy); });
+  b.addEventListener('pointerdown', e => { folha.mexidaEm = Date.now(); folha.vista = window.GTMap && GTMap.vistaAtual && GTMap.vistaAtual(); y0 = e.clientY; p0 = folha.atual(); arrastou = false; try { b.setPointerCapture(e.pointerId); } catch (er) {} document.body.classList.add('folha-a-arrastar'); });
+  b.addEventListener('pointermove', e => { if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 6) arrastou = true; if (arrastou) { folha.pôr(p0 + dy); if (folha.vista && !folha.rafV) folha.rafV = requestAnimationFrame(() => { folha.rafV = 0; GTMap.porVista(folha.vista); }); } });   // o mapa fica com o mesmo centro e zoom enquanto se arrasta
   const fim = e => { if (y0 == null) return; y0 = null; document.body.classList.remove('folha-a-arrastar');
     if (!arrastou) { const l = folha.limites(); folha.pôr(folha.atual() < l.H * 0.5 ? l.H * 0.62 : l.H * 0.22); }   // toque: alterna painel baixo / alto
     else folha.pôr(folha.atual());
     folha.desejado = folha.atual(); folha.razao = folha.desejado / folha.limites().H; folha.ajustar();
-    setTimeout(() => window.GTMap && GTMap.resize(true), 60); };
+    setTimeout(() => { if (folha.vista) GTMap.porVista(folha.vista); else if (window.GTMap) GTMap.resize(true); }, 60); setTimeout(() => { if (folha.vista) GTMap.porVista(folha.vista); folha.vista = null; }, 450); };
   b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim);
   b.onclick = e => e.preventDefault();
 }

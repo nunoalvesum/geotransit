@@ -364,7 +364,7 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 }
 
 /* aviso cinzento dos avisos: entra, fica ~6 s e sai a encolher (mapa.js, msgSeguir) */
-@keyframes gt-msgtemp{0%{opacity:0;transform:translateY(-6px);max-height:0}5%{opacity:1;transform:none;max-height:200px}88%{opacity:1;transform:none;max-height:200px}100%{opacity:0;transform:translateY(-4px);max-height:0;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;border-width:0}}
+@keyframes gt-msgtemp{0%{opacity:0;transform:translateY(-6px)}6%{opacity:1;transform:none}90%{opacity:1;transform:none;max-height:200px;padding-top:12px;padding-bottom:12px}100%{opacity:0;transform:translateY(-4px);max-height:0;padding-top:0;padding-bottom:0}}   /* fica sempre do mesmo tamanho; só no fim encolhe e sai (antes o espaçamento ia diminuindo os 6 s todos) */
 .note.msgtemp{animation:gt-msgtemp 6s ease both;overflow:hidden}
 @media (prefers-reduced-motion:reduce){.note.msgtemp{animation:none}}
 
@@ -377,3 +377,6 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
   body.folha-a-arrastar #mapapp .stage, body.folha-sem-anim #mapapp .stage{transition:none!important}
 }
 @media (max-width:760px) and (prefers-reduced-motion:reduce){body.folha-livre #mapapp .stage{transition:none}}
+
+/* computador: o «‹ Todas as rotas» não é preciso (volta-se a carregar na linha) */
+@media (min-width:761px){ #mapapp .side .linhavoltar{display:none} }

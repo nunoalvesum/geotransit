@@ -560,6 +560,9 @@
     zoomIn() { mode === 'esquema' ? zoom(1 / 1.3) : lmap.zoomIn(); },
     zoomOut() { mode === 'esquema' ? zoom(1.3) : lmap.zoomOut(); },
     focusRoute, guardarVista, voltarVista, focusPonto, focusPontos,
+    // telemóvel: a vista exata (centro e zoom) para a manter enquanto a folha sobe e desce — o mapa não pode mudar de zoom sozinho
+    vistaAtual() { return mode === 'esquema' ? { mode, vb: { ...vb } } : lmap ? { mode, c: lmap.getCenter(), z: lmap.getZoom() } : null; },
+    porVista(v) { if (!v || v.mode !== mode) return; if (mode === 'esquema') { vb = { ...v.vb }; setVB(); } else if (lmap) { lmap.invalidateSize({ animate: false, pan: false }); lmap.setView(v.c, v.z, { animate: false }); } },
     vistaAuto: () => vistaAuto,
     // mostrar um ponto escolhido (ex.: a paragem tocada) sem mudar o zoom: só desliza se estiver tapado pelos botões ou pelo painel
     mostrar(geo) {
@@ -570,7 +573,7 @@
       if (dx || dy) lmap.panBy([dx, dy], { animate: true, duration: 0.35 });
     },
     fit() { vistaAuto = true; if (mode === 'esquema') fit(); else { const reg = opts.region && opts.region.id, own = (window.GT && GT.real && reg) ? D.stops.filter(s => s.region === reg && s.geo).map(s => s.geo) : [];   // dados reais: vai para a propria regiao (as linhas do CIM atravessam varios concelhos)
-      const all = own.length > 20 ? own : D.routes.filter(r => (opts.routes || []).includes(r.id)).flatMap(r => r.geo); if (all.length) { const mob = innerWidth <= 760; lmap.fitBounds(all, mob ? { paddingTopLeft: [8, 128], paddingBottomRight: [8, 56] } : { padding: [30, 30] }); if (mob) lmap.invalidateSize({ animate: false }); const hy = lmap.getContainer().clientHeight, extra = mob ? Math.max(0, Math.min(1, Math.log2(360 / Math.max(120, hy - 184)))) : 0; const mais = (own.length > 20 ? 0.5 : 0) + extra; if (mais) lmap.setZoom(lmap.getZoom() + mais, { animate: false }); } } },   // telemóvel: com a folha mais alta o mapa é mais baixo; o zoom fica como com o mapa maior (as linhas da região enchem o mapa)   // no telemóvel desconta os botões a flutuar
+      const all = own.length > 20 ? own : D.routes.filter(r => (opts.routes || []).includes(r.id)).flatMap(r => r.geo); if (all.length) { const mob = innerWidth <= 760; lmap.fitBounds(all, mob ? { paddingTopLeft: [8, 128], paddingBottomRight: [8, 56] } : { padding: [30, 30] }); if (mob) lmap.invalidateSize({ animate: false }); const hy = lmap.getContainer().clientHeight, extra = mob ? Math.max(0, Math.min(1.5, Math.log2(470 / Math.max(120, hy - 184)))) : 0; const mais = (own.length > 20 ? 0.5 : 0) + extra; if (mais) lmap.setZoom(lmap.getZoom() + mais, { animate: false }); } } },   // telemóvel: com a folha mais alta o mapa é mais baixo; o zoom fica como com o mapa maior (as linhas da região enchem o mapa)   // no telemóvel desconta os botões a flutuar
     focus(x, y) { if (mode === 'esquema') { vb = { x: x - 300, y: y - 228, w: 600, h: 456 }; setVB(); } else lmap.setView(xyToLL(x, y), 15); },
   };
 })();

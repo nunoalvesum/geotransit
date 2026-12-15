@@ -345,9 +345,11 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
   /* folha baixa: as secções não encolhem umas por cima das outras; o painel faz scroll */
   #mapapp .side > *{flex-shrink:0}
   /* a lista de linhas é a única que encolhe ao baixar a folha (até à pesquisa: min-height posto no mapa.js); depois desce tudo junto */
-  #mapapp .side > .sec.fill{flex:0 1 auto;display:flex;flex-direction:column;overflow:hidden}
-  #mapapp .side > .sec.fill > *{flex-shrink:0}
-  #mapapp .side > .sec.fill .list{flex:0 1 auto;min-height:0;max-height:none;overflow-y:auto}
+  #mapapp .side > .sec.fill.routesec{flex:0 1 auto;display:flex;flex-direction:column;overflow:hidden}
+  #mapapp .side > .sec.fill.routesec > *{flex-shrink:0}
+  #mapapp .side > .sec.fill.routesec .list{flex:0 1 auto;min-height:0;max-height:none;overflow-y:auto}
+  /* as outras listas (ex.: as regiões do ecrã inicial) ficam com a altura toda: a folha mede-se por elas */
+  #mapapp .side > .sec.fill:not(.routesec), #mapapp .side > .sec.fill:not(.routesec) .list{flex:0 0 auto;max-height:none;min-height:0;overflow:visible}
   /* «Para onde quer ir?» logo abaixo da pega (sem o espaço em branco) */
   /* 7 px entre a pega e o primeiro texto do painel */
   #mapapp .side .sec:has(> .destform){padding-top:0}

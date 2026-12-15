@@ -12,7 +12,7 @@
     'separadores/fornecimentos/fornecimentos.html',
     'separadores/ajuda/ajuda.html',
   ];
-  const VERSAO_MODELOS = 121;   // subir ao mudar qualquer .html desta lista (o service worker guarda-os pela versão)
+  const VERSAO_MODELOS = 124;   // subir ao mudar qualquer .html desta lista (o service worker guarda-os pela versão)
   const textos = {}, compilados = {};
   try {
     for (const f of FICHEIROS) {

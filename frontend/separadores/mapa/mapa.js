@@ -232,7 +232,7 @@ const folha = {
   // volta ao sítio dela (a altura de origem): ao abrir a app e ao mudar de painel (ex.: escolher Braga)
   // altura de origem: o mapa fica com 48,3% do ecrã da app (como no print do Nuno, em Braga mostra até à 6.ª linha); se o painel tiver menos conteúdo, a folha fica à medida dele (folha.ajustar)
   ORIGEM: 0.468,
-  reset() { if (innerWidth > 760) return; folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
+  reset() { if (innerWidth > 760) return; folha.razao = folha.ORIGEM; folha.desejado = folha.pôr(Math.round(folha.limites().H * folha.ORIGEM)); setTimeout(() => window.GTMap && GTMap.resize(true), 60); },
   // a folha nunca fica mais alta do que o que tem dentro: sem espaço em branco por baixo (o mapa fica com o resto).
   // A altura que a pessoa escolheu (desejado) volta quando o conteúdo cresce.
   desejado: null,
@@ -245,7 +245,7 @@ const folha = {
     const r = side.getBoundingClientRect(), z = r.height / side.offsetHeight || 1;   // o painel tem zoom (.8)
     const pad = parseFloat(getComputedStyle(side).paddingBottom) * z;
     let precisa = ult.getBoundingClientRect().bottom - r.top + side.scrollTop * z + pad;
-    side.querySelectorAll(':scope > .sec.fill .list').forEach(l => { precisa += Math.max(0, l.scrollHeight - l.clientHeight) * z; });   // a lista encolhida conta com a altura toda
+    side.querySelectorAll(':scope > .sec.fill.routesec .list').forEach(l => { precisa += Math.max(0, l.scrollHeight - l.clientHeight) * z; });   // a lista encolhida conta com a altura toda
     const l = folha.limites(), alvo = Math.max(l.min, Math.min(l.max, Math.max(folha.desejado, l.H - precisa)));
     if (Math.abs(alvo - folha.atual()) < 2) return;
     folha.pôr(alvo); setTimeout(() => window.GTMap && GTMap.resize(true), 380);   // depois da cortina (transição em rotas.css)
@@ -260,7 +260,7 @@ function ligarPega(b) {
   const fim = e => { if (y0 == null) return; y0 = null; document.body.classList.remove('folha-a-arrastar');
     if (!arrastou) { const l = folha.limites(); folha.pôr(folha.atual() < l.H * 0.5 ? l.H * 0.62 : l.H * 0.22); }   // toque: alterna painel baixo / alto
     else folha.pôr(folha.atual());
-    folha.desejado = folha.atual(); folha.ajustar();
+    folha.desejado = folha.atual(); folha.razao = folha.desejado / folha.limites().H; folha.ajustar();
     setTimeout(() => window.GTMap && GTMap.resize(true), 60); };
   b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim);
   b.onclick = e => e.preventDefault();
@@ -281,6 +281,11 @@ function ligarPega(b) {
     antes = null; setTimeout(() => window.GTMap && GTMap.resize(true), 60);
   }, 120));
 })();
+// telemóvel: ao abrir a app as letras (Barlow) chegam depois do primeiro desenho e os cartões crescem; no fim das animações do painel, medir outra vez
+// o ecrã da app muda de altura depois de abrir (iPhone: barras do sistema): a folha volta a calcular-se pela proporção
+addEventListener('resize', () => { if (innerWidth > 760 || !folha.razao || !document.body.classList.contains('folha-livre')) return; clearTimeout(folha.tRes); folha.tRes = setTimeout(() => { folha.desejado = Math.round(folha.limites().H * folha.razao); folha.pôr(folha.desejado); folha.ajustar(); }, 80); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => setTimeout(folha.ajustar, 50));
+document.addEventListener('animationend', e => { if (e.target && e.target.closest && e.target.closest('#side')) { clearTimeout(folha.tAnim); folha.tAnim = setTimeout(folha.ajustar, 30); } });
 // aviso cinzento dos avisos (seguir / deixar de seguir): fica 6 s e sai com animação (a animação continua entre redesenhos: animation-delay negativo)
 function msgSeguir(m) {
   m.t = Date.now(); S.seguirMsg = m; clearTimeout(msgSeguir.to);
@@ -342,9 +347,11 @@ function renderSide() {
   bindSide(); centrarAquiPerto(); setTimeout(centrarAquiPerto, 400);   // outra vez quando o resto (Geográfico / Esquema) já está no sítio
   if (antes) { side.scrollTop = antes.p; const l = $('#side .list'); if (l && antes.l) l.scrollTop = antes.l; }
   // telemóvel: ao baixar a folha, a lista de linhas encolhe primeiro (até à pesquisa); «Temas» e «Ver veículos» continuam à vista
-  if (innerWidth <= 760) side.querySelectorAll(':scope > .sec.fill').forEach(sec => { const l = sec.querySelector('.list'); if (!l) return;
+  if (innerWidth <= 760) side.querySelectorAll(':scope > .sec.fill.routesec').forEach(sec => { const l = sec.querySelector('.list'); if (!l) return;
     const z = sec.getBoundingClientRect().height / (sec.offsetHeight || 1) || 1; sec.style.minHeight = Math.ceil((l.getBoundingClientRect().top - sec.getBoundingClientRect().top) / z) + 'px'; });
-  folha.ajustar(); setTimeout(folha.ajustar, 450); setTimeout(folha.ajustar, 950);   // telemóvel: sem espaço em branco no fundo da folha (outra vez depois das animações)
+  folha.ajustar(); setTimeout(folha.ajustar, 450); setTimeout(folha.ajustar, 950);
+  // a altura do conteúdo ainda pode mudar depois (letras que só chegam agora, ao abrir a app; fim das animações): volta a medir sempre que mudar
+  if (innerWidth <= 760 && window.ResizeObserver) { if (!renderSide.ro) renderSide.ro = new ResizeObserver(() => { clearTimeout(renderSide.roT); renderSide.roT = setTimeout(folha.ajustar, 60); }); renderSide.ro.disconnect(); [...side.children].forEach(c => renderSide.ro.observe(c)); }   // telemóvel: sem espaço em branco no fundo da folha (outra vez depois das animações)
 }
 
 // ======================= eventos do painel lateral =======================

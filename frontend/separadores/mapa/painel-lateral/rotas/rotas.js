@@ -99,11 +99,11 @@ function sentidoTexto(row) {
 // UC01 · {0a.1.3.i} detalhe da rota: horários da paragem e rotas que passam nela.
 function sideStop() {
   const s = stopsById[S.stop]; const d = S.stopData;
-  let h = modelo('rotas/h-2', { s });
   const bus = S.veh && d && d.buses ? d.buses.find(b => b.id === S.veh) : null;
+  let h = modelo('rotas/h-2', { s, bus });   // com um autocarro escolhido, «Voltar» volta à paragem
   const days = [['uteis', 'Dias úteis'], ['sabados', 'Sábados'], ['domingos', 'Domingos']];
   h += modelo('rotas/sideStop-1', { s, days: bus ? null : days });   // os dias ficam ao lado do nome da paragem
-  if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus })   // UC02 passo 3-4: o autocarro escolhido
+  if (bus) return h + modelo('veiculos/sideVehicles-1', { r: routesById[bus.route], sel: bus, chega: bus.etaMin != null ? { nome: s.name, min: bus.etaMin } : null })   // UC02 passo 3-4: o autocarro escolhido
     + seguirHtml(S.stop, bus.id, bus.route);   // avisos deste autocarro
   h += modelo('rotas/sideStop-2', {});
   if (!d) return h + modelo('rotas/sideStop-3');

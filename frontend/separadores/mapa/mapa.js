@@ -465,7 +465,7 @@ function bindSide() {
     'veh-on-melhor': () => { const mb = S.dest.melhor; if (mb && mb.route) S.selRoute = mb.route.id; return act['veh-on'](); },   // «Ver o autocarro» da melhor opção: é o autocarro da linha da melhor opção, mesmo que antes se tivesse escolhido outra linha da lista
     'veh-off': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); },
     'veh-voltar': () => { S.vehOn = false; S.veh = null; S.vehDireto = false; renderMapPage(); GTMap.voltarVista('veh'); },   // de «Ver o autocarro»: volta logo ao painel e à vista de antes
-    'veh-unsel': () => { S.veh = null; renderMapPage(); if (S.vehOn) GTMap.voltarVista('veh'); },   // volta à vista de antes de escolher o autocarro
+    'veh-unsel': () => { S.veh = null; renderMapPage(); if (S.vehOn) GTMap.voltarVista('veh'); else if (S.stop) { const st = stopsById[S.stop]; if (st && st.geo) GTMap.mostrar(st.geo); } },   // na paragem: volta à paragem (painel e mapa)   // volta à vista de antes de escolher o autocarro
     'stop-back': () => { S.stop = null; renderMapPage(); },
     'loc-yes': async () => {
       if (GT.real) {                      // UC03 passo 3 com a localização verdadeira (A1: recusada ou fora da zona -> marcar no mapa)

@@ -35,12 +35,21 @@ class ServidorParagem extends ServidorBase {
     // Se o OSRM falhar, durante 2 min vai-se logo ao Valhalla (para a pesquisa nao ficar a espera). Nada fica guardado (CON-06).
     static volatile long osrmFalhou = 0;
     static Map<String, Object> andarReal(double la1, double ln1, double la2, double ln2) {
+        double reta = metros(la1, ln1, la2, ln2);
         if (System.currentTimeMillis() - osrmFalhou > 120_000) {
             Map<String, Object> r = andarOsrm(la1, ln1, la2, ln2);
-            if (r != null) return r;
-            osrmFalhou = System.currentTimeMillis();
+            if (r != null && !rodeio(r, reta)) return r;
+            if (r == null) osrmFalhou = System.currentTimeMillis();
         }
-        return andarValhalla(la1, ln1, la2, ln2);
+        Map<String, Object> v = andarValhalla(la1, ln1, la2, ln2);
+        return v != null && !rodeio(v, reta) ? v : null;   // null: usa-se a estimativa em linha reta x 1,3
+    }
+    // Caminho a pe absurdo: mais de 3 vezes a linha reta e mais 400 m (ex.: a paragem "Hospital" ate a entrada do Hospital de Braga dava 1,8 km
+    // a contornar o recinto, que no OpenStreetMap nao tem passagem). Nesse caso nao se usa: fica a estimativa em linha reta.
+    static boolean rodeio(Map<String, Object> r, double reta) {
+        Object m = r.get("m"); if (!(m instanceof Number)) return false;
+        double d = ((Number) m).doubleValue();
+        return d > 3 * reta && d - reta > 400;
     }
     // distancias a pe da origem a varias paragens num so pedido (OSRM "table"): uma ida em vez de uma por paragem. null = o servico falhou (usa-se andarReal um a um)
     static double[] andarTabela(double la, double ln, List<Paragem> ps) {
@@ -116,7 +125,7 @@ class ServidorParagem extends ServidorBase {
             double am = ((Number) o.get("meters")).doubleValue(), bm = ((Number) o.get("destMeters")).doubleValue();
             if (am + bm >= diretoEst) continue;
             o.put("walkInSecs", Math.round(am / 1.3)); o.put("walkOutSecs", Math.round(bm / 1.3));
-            o.put("_c", am / 1.3 + ((Number) o.get("espera")).doubleValue() + bm / 1.3); out.add(o);
+            o.put("_c", am / 1.3 + ((Number) o.get("espera")).doubleValue() + ((Number) o.get("busSecs")).doubleValue() + bm / 1.3); out.add(o);   // hora de chegada ao destino
         }
         out.sort(Comparator.comparingDouble(o -> (Double) o.get("_c"))); for (Map<String, Object> o : out) o.remove("_c");
         return out;
@@ -124,6 +133,7 @@ class ServidorParagem extends ServidorBase {
     // Ir a pe em vez do autocarro: se o tempo total de autocarro (a pe ate a paragem + espera + viagem + a pe ate ao destino) nao poupar
     // pelo menos A_PE_GANHO_MIN_S em relacao a ir so a pe, a melhor opcao passa a ser ir a pe. Devolve {secs, meters, geo} ou null.
     static final int A_PE_GANHO_MIN_S = 180;   // 3 min
+    static final int A_PE_MAX_S = 1200;        // 20 min (~1,5 km): mais do que isto a pe nao e sugerido como melhor opcao
     static Map<String, Object> aPeCompensa(Map<String, Object> mb, double[] og, double[] dest, double diretoEst) {
         Number wi = (Number) mb.get("walkInSecs"), wo = (Number) mb.get("walkOutSecs"), bs = (Number) mb.get("busSecs"), es = (Number) mb.get("espera");
         if (wi == null || wo == null || bs == null || es == null) return null;
@@ -133,6 +143,7 @@ class ServidorParagem extends ServidorBase {
         Map<String, Object> r = andarReal(og[0], og[1], dest[0], dest[1]);
         if (r != null) { pe = (Double) r.get("s"); metros = (Double) r.get("m"); geo = r.get("geo"); }
         if (pe - autocarro >= A_PE_GANHO_MIN_S) return null;
+        if (pe > A_PE_MAX_S) return null;   // a pe ha mais de 20 min: nao se sugere ir a pe, mesmo que o autocarro demore o mesmo
         return obj("secs", Math.round(pe), "meters", Math.round(metros / 10) * 10, "geo", geo, "busTotalSecs", Math.round(autocarro));
     }
     // Paragem de saida: de todas as paragens da viagem depois da entrada (i) que ficam na zona do destino, a que leva mais cedo ao destino
@@ -148,6 +159,11 @@ class ServidorParagem extends ServidorBase {
         }
         return melhor;
     }
+    // Destino com origem: paragens de entrada consideradas. Antes era so a mais perto a pe (+25 m): uma linha melhor numa paragem um pouco mais
+    // longe nunca era comparada (ex.: o 87 na Antonio Macedo). Agora entram as que servem o destino ate ENTRADA_FOLGA_M a pe mais longe do que a
+    // mais perto (no maximo ENTRADAS_MAX); ganha a que poe no destino mais cedo (a pe + espera + autocarro + a pe), como diz o UC03.
+    static final int ENTRADAS_MAX = 8;
+    static final double ENTRADA_FOLGA_M = 300;
     static final double RODEIO_A_PE = 1.3;   // a pé não se vai em linha reta: a distância real pelas ruas é, em média, ~30 % maior do que a reta
     // UC03: a partir da posição, a paragem onde entrar numa rota direta para o destino (entrada antes do destino, no sentido da viagem)
     // caminho a pe, pelas ruas, entre dois pontos (UC03): para as outras opcoes da lista, que so trazem a estimativa em linha reta (o da melhor opcao vem no perto)
@@ -192,7 +208,7 @@ class ServidorParagem extends ServidorBase {
                         if (a0 + (pd0 == null ? 0 : metros(g[0], g[1], pd0.lat, pd0.lng) * RODEIO_A_PE) >= direto) continue;
                         ok = true; break busca;
                     }
-                    if (ok) { viaveis.add(e); if (viaveis.size() >= 3) break; }   // as mais perto em linha reta que servem
+                    if (ok) { viaveis.add(e); if (viaveis.size() >= ENTRADAS_MAX) break; }   // as mais perto em linha reta que servem
                 }
                 Map<Paragem, Double> reais = new HashMap<>(); double minReal = Double.MAX_VALUE;
                 double[] tab = viaveis.isEmpty() ? null : andarTabela(lat, lng, viaveis);   // todas as distancias num so pedido
@@ -202,7 +218,7 @@ class ServidorParagem extends ServidorBase {
                     else { Map<String, Object> r = andarReal(lat, lng, e.lat, e.lng); m = r != null ? (Double) r.get("m") : metros(lat, lng, e.lat, e.lng) * RODEIO_A_PE; }
                     reais.put(e, m); minReal = Math.min(minReal, m);
                 }
-                for (Paragem e : viaveis) if (reais.get(e) <= minReal + 25) pe.put(e, reais.get(e));
+                for (Paragem e : viaveis) if (reais.get(e) <= minReal + ENTRADA_FOLGA_M) pe.put(e, reais.get(e));   // varias paragens perto: cada linha fica com a sua melhor (o andar a mais conta no custo)
             }
             for (Paragem e : entradas) {
                 if (comOrigem && !pe.isEmpty() && !pe.containsKey(e)) continue;   // so a paragem mais perto a pe (e as quase iguais)
@@ -218,7 +234,7 @@ class ServidorParagem extends ServidorBase {
                     double depois = pd == null ? 0 : metros(g[0], g[1], pd.lat, pd.lng) * RODEIO_A_PE;
                     if (p.get("hoje") != null && andar + depois >= direto) continue;   // se a pé até ao destino é menos do que andar até à paragem e da saída ao destino, o autocarro não compensa
                     if (hoje) partidas.computeIfAbsent(v.rota + "|" + e.id, k -> new TreeSet<>()).add(v.partida[i]);
-                    double custo = andar / 1.3 + espera + depois / 1.3;      // segundos: a pe a ~1,3 m/s (ate a paragem e da paragem ao destino)
+                    double custo = andar / 1.3 + espera + (v.chegada[j] - v.partida[i]) + depois / 1.3;      // segundos ate chegar ao destino: a pe (~1,3 m/s) + espera + autocarro + a pe
                     Double ant = custoRota.get(v.rota);
                     if (ant == null || custo < ant) {
                         custoRota.put(v.rota, custo); viagemRota.put(v.rota, v);

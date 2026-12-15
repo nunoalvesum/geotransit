@@ -33,6 +33,17 @@ public class GatewaySimulado {
     static final String SO = System.getenv().getOrDefault("GATEWAY_SIMULADO_AUT", "");
     static final Set<String> EXCETO = new HashSet<>(Arrays.asList(System.getenv().getOrDefault("GATEWAY_SIMULADO_EXCETO", "cm-braga").split("\\s*,\\s*")));
     static final Set<String> PARAR = new HashSet<>(Arrays.asList(System.getenv().getOrDefault("GATEWAY_SIMULADO_PARAR", "").split("\\s*,\\s*")));   // autoridades cujo gateway "deixa de responder" (demonstracao de FUN-11: passam a desatualizado)
+    // Demonstracao da falha A MEIO, sem reiniciar nada: o ficheiro parar-gateway.txt (pasta da ingestao) e lido a cada envio (15 s).
+    // Uma autoridade por linha (ex.: cm-vila-nova-de-famalicao) -> esse gateway deixa de enviar; apagar a linha (ou o ficheiro) -> volta a enviar.
+    static final java.nio.file.Path FICHEIRO_PARAR = java.nio.file.Paths.get("parar-gateway.txt");
+    static Set<String> paradosAntes = new HashSet<>();
+    static Set<String> parados() {
+        Set<String> r = new HashSet<>(PARAR); r.remove("");
+        try { if (java.nio.file.Files.exists(FICHEIRO_PARAR)) for (String l : java.nio.file.Files.readAllLines(FICHEIRO_PARAR)) { l = l.replace("\uFEFF", "").trim(); if (!l.isEmpty() && !l.startsWith("#")) r.add(l); } }
+        catch (Exception e) { }
+        if (!r.equals(paradosAntes)) { log("gateways parados: " + (r.isEmpty() ? "nenhum" : String.join(", ", r))); paradosAntes = r; }
+        return r;
+    }
     static final String FONTE = "gateway-simulado";
     static final String[] DIA = { "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo" };
 
@@ -137,9 +148,10 @@ public class GatewaySimulado {
         int s = agora.toLocalTime().toSecondOfDay(); s -= s % 15;
         boolean mandaAtrasos = epoch / 30 != ultimoAtraso30;
         if (!canal) { Canal.abrir(); canal = true; }
+        Set<String> parados = parados();
         for (Map.Entry<String, List<Viag>> en : viagens.entrySet()) {
         String AUT = en.getKey();
-        if (PARAR.contains(AUT)) continue;                                              // gateway parado de proposito: nao envia nada
+        if (parados.contains(AUT)) continue;                                            // gateway parado de proposito: nao envia nada
         ByteArrayOutputStream veic = cabecalho(epoch), atr = cabecalho(epoch);
         int n = 0;
         for (Viag v : en.getValue()) {

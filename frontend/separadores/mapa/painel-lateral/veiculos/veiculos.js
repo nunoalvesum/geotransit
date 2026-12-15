@@ -90,16 +90,20 @@ function acompanharEscolhido(vs) { const v = S.veh && vs.find(x => x.id === S.ve
 // o que a paragem de entrada diz que chega primeiro dessa linha (o servidor só dá os que ainda vêm a caminho dela, nos próximos 30 min).
 // Sem nenhum a caminho: a lista fica vazia, com a próxima partida (não se escolhe um autocarro qualquer, que pode já ter passado a paragem).
 async function soOAlvo(vs) {
-  const a = S.vehAlvo;
+  const a = S.vehAlvo, op = a.op;
   let bs = [];   // os que a paragem de entrada diz que vêm a caminho dela (com o tempo até lá e o sentido da viagem que vão fazer)
-  try { const dd = await consulta.paragem(a.op.stop.id, dayType()); bs = (dd && dd.buses || []).filter(b => (b.route && b.route.id ? b.route.id : b.route) === a.op.route.id); } catch (e) { }
-  if (a.id) {
-    const b = bs.find(x => x.id === a.id); if (b) return [b];          // ainda a caminho da paragem: dados da paragem (sentido da viagem que vai fazer, tempo até lá)
-    const v = vs.find(x => x.id === a.id); if (v) return [v];          // já passou a paragem (é o autocarro em que se vai): continua a ver-se
-  }
-  const n = bs[0];
+  try { const dd = await consulta.paragem(op.stop.id, dayType()); bs = (dd && dd.buses || []).filter(b => (b.route && b.route.id ? b.route.id : b.route) === op.route.id); } catch (e) { }
+  // só os que ainda se apanham: chegam à paragem depois de a pessoa lá chegar a pé. Um que já não se alcança sai logo (passa-se ao seguinte).
+  const aPeMin = Math.floor(op.walkInSecs ? op.walkInSecs / 60 : (op.meters || 0) / 80);
+  const apanha = b => b.etaMin == null || b.etaMin >= aPeMin;
+  if (a.id) { const b = bs.find(x => x.id === a.id); if (b && apanha(b)) return [b]; }
+  // o da partida da opção (op.next): entre os que se apanham, o que chega mais perto dessa hora
+  const hm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+  const agora = new Date(), agoraMin = agora.getHours() * 60 + agora.getMinutes();
+  const dif = b => b.etaMin == null || !op.next ? 0 : Math.abs(agoraMin + b.etaMin - hm(op.next));
+  const n = bs.filter(apanha).sort((x, y) => dif(x) - dif(y))[0];
   if (n) { a.id = n.id; return [n]; }
-  return [];
+  a.id = null; return [];
 }
 async function tickVehicles() {
   if (S.page === 'mapa' && !S.vehOn && S.stop && S.day === dayType()) return atualizarParagem();

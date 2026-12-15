@@ -166,6 +166,7 @@ class ServidorVeiculos extends ServidorBase {
     }
     // "planeado" = as horas do horario (nas paragens). Veiculos a mexer so ha observados (feed real) e simulados (gateway simulado); os calculados so do horario ficam desligados.
     static final boolean VEICULOS_PLANEADOS = true;
+    static final int REAL_NO_PLANEADO_M = 300;     // um real a menos disto da posicao do horario de uma viagem sem real ligado e o autocarro dessa viagem
     static final int LISTA_MAX_S = 1800;            // a lista da paragem so mostra autocarros que chegam dentro de 30 min
     static final int SEM_DADOS_MAX_S = 60;          // fora de um terminal, o autocarro que deixou de aparecer no feed sai ao fim de 60 s
     static final int TERMINAL_M = 150;              // "perto de um terminal" = a menos de 150 m do primeiro ou do ultimo ponto da viagem; ai aguenta ate 10 min (GPS calado a espera da partida)
@@ -208,6 +209,7 @@ class ServidorVeiculos extends ServidorBase {
         for (long pdb : pg.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) idx.putIfAbsent(pa[0], (int) pa[1]);
         List<Object[]> cand = new ArrayList<>();                                   // {rota, tempo estimado (s), tipo, objeto}
         Set<Long> comDinamicos = new HashSet<>(); Set<String> comObservado = new HashSet<>(); Set<Long> seguintes = new HashSet<>();
+        List<Object[]> reais = new ArrayList<>();   // {rota, id, geo, tipo, atraso_s, atualizada_em, veiculo}
         // observados e simulados: so de fornecimentos a atualizar e com posicao de ha menos de 10 min (FUN-09, UC02 A1)
         try (Connection db = ligar()) {
             for (String[] l : q(db, "SELECT a.codigo, vp.veiculo_id, vp.rota_id_externo, vp.viagem_id_externo, vp.proxima_paragem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), "
@@ -218,6 +220,7 @@ class ServidorVeiculos extends ServidorBase {
                 double[] geo = { Double.parseDouble(l[5]), Double.parseDouble(l[6]) }; double m = metros(geo[0], geo[1], pg.lat, pg.lng);
                 Viagem v = null; for (Viagem x : c.viagens.values()) if (x.rota == r.id && x.ext.equals(l[3])) { v = x; break; }
                 if (fantasma(c, v, geo, l[10])) continue;                  // deixou de aparecer no feed e nao esta num terminal
+                reais.add(new Object[] { r.id, "o" + l[0] + ":" + l[1], geo, l[7], l[8], l[9], l[1] });   // todos os reais da linha (para os planeados, abaixo)
                 if (v != null && "simulado".equals(l[7]) && l[8] != null) {                                 // gateway simulado: posicao do horario (menos o atraso) sobre o tracado
                     double[] g2 = posNoHorario(c, v, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (g2 != null) { geo = g2; m = metros(geo[0], geo[1], pg.lat, pg.lng); }
                 }
@@ -229,15 +232,15 @@ class ServidorVeiculos extends ServidorBase {
                         int atr0 = l[8] == null ? 0 : Integer.parseInt(l[8]);
                         if (v.chegada[v.paragens.length - 1] - s + atr0 > FIM_VIAGEM_MAX_S) continue;   // so conta se a viagem acaba dentro de FIM_VIAGEM_MAX_S; senao o autocarro vai noutro sentido e nao vem para esta paragem
                         Object[] nx = viagemSeguinte(c, v, idx, geo, s, d, seguintes); if (nx == null) continue;
-                        v = (Viagem) nx[0]; i = (Integer) nx[1]; eTerm = (Integer) nx[2]; m = (Double) nx[3]; comObservado.add(v.ext); sentido = c.destino(v);
+                        v = (Viagem) nx[0]; i = (Integer) nx[1]; eTerm = (Integer) nx[2]; m = (Double) nx[3]; sentido = c.destino(v);   // a viagem seguinte so fica "com real" se o candidato entrar (abaixo)
                     }
                     if (i == v.paragens.length - 1) {   // a viagem acaba nesta paragem: se aqui comeca a viagem seguinte da linha, o autocarro vai partir daqui
                         Object[] nx = viagemSeguinte(c, v, idx, geo, s, d, seguintes); if (nx == null) continue;
-                        v = (Viagem) nx[0]; i = (Integer) nx[1]; eTerm = (Integer) nx[2]; m = (Double) nx[3]; comObservado.add(v.ext); sentido = c.destino(v);
+                        v = (Viagem) nx[0]; i = (Integer) nx[1]; eTerm = (Integer) nx[2]; m = (Double) nx[3]; sentido = c.destino(v);   // a viagem seguinte so fica "com real" se o candidato entrar (abaixo)
                         if (i == v.paragens.length - 1) continue;
                     }
                     int k = -1; if (l[4] != null) for (int j = 0; j < v.paragens.length; j++) if (l[4].equals(String.valueOf(v.paragens[j]))) { k = j; break; }
-                    if (k >= 0 && i < k) continue;                                                       // ja passou por esta paragem
+                    if (eTerm == null && k >= 0 && i < k) continue;                                      // ja passou por esta paragem (na viagem seguinte, a proxima paragem do feed e da viagem anterior: nao conta)
                     int atraso = l[8] == null ? 0 : Integer.parseInt(l[8]);
                     int e = eTerm != null ? eTerm : v.chegada[i] - s + atraso;
                     // posicao real do veiculo ao longo da viagem: o tempo e a distancia contam-se pelo percurso ate esta paragem; se ja a passou ou chegou a beira dela, sai da lista
@@ -261,7 +264,7 @@ class ServidorVeiculos extends ServidorBase {
                 int chave = eta != null ? eta : (int) (m / 5);
                 String prox = proxParagem(c, v, r, l[4]);
                 if (v != null && "simulado".equals(l[7]) && l[8] != null) { String pn = proximaNoHorario(c, v, horaPosicao(l[9], s) - Integer.parseInt(l[8])); if (pn != null) prox = pn; }
-                comDinamicos.add(r.id);
+                comDinamicos.add(r.id); if (v != null) comObservado.add(v.ext);   // so agora: se o candidato fosse descartado, o planeado desta viagem tinha de continuar a aparecer
                 cand.add(new Object[] { r.id, chave, l[7], obj("route", "r" + r.id, "id", "o" + l[0] + ":" + l[1], "type", l[7], "etaMin", eta == null ? null : (int) Math.ceil(eta / 60.0),
                     "meters", Math.round(m / 10) * 10, "headsign", sentido, "geo", geo,
                     "delay", l[8] == null ? null : Math.round(Integer.parseInt(l[8]) / 60.0), "nextStop", prox, "updated", l[9], "vehicle", l[1]) });
@@ -272,6 +275,8 @@ class ServidorVeiculos extends ServidorBase {
         // numa linha com veiculos reais, uma viagem sem nenhum veiculo real ligado (o operador nao o envia) tambem aparece, pelo horario, se chegar
         // ANTES do primeiro real (ex.: a partida das 15:04 sem autocarro no feed, com o real seguinte so para a das 15:24); depois do primeiro real, nao
         Map<Long, Integer> primeiroReal = new HashMap<>();
+        Set<String> usadosReais = new HashSet<>(), listados = new HashSet<>();   // reais ja ligados a esta paragem (nao se usam duas vezes)
+        for (Object[] x : cand) listados.add(String.valueOf(mapa(x[3]).get("id")));
         for (Object[] x : cand) if (!"planeado".equals(x[2])) primeiroReal.merge((Long) x[0], (Integer) x[1], Math::min);
         for (Viagem v : c.viagens.values()) {
             if (!VEICULOS_PLANEADOS || !pg.rotas.contains(v.rota) || comObservado.contains(v.ext)) continue;
@@ -289,6 +294,17 @@ class ServidorVeiculos extends ServidorBase {
             if (sq > v.partida[j] && dur > 0) f = Math.min(1, (sq - v.partida[j]) / (double) dur);
             double[] geo = pontoNoTroco(c, v, a, b, f);   // sobre o tracado da viagem (pelas estradas), nao a direito
             Integer real = primeiroReal.get(v.rota); if (real != null && eta >= real) continue;   // ha um real que chega antes: o planeado nao acrescenta nada
+            // Um autocarro real da mesma linha a menos de REAL_NO_PLANEADO_M de onde o horario poe esta viagem e o autocarro dela: o feed do operador
+            // ainda o da na viagem anterior (outro sentido). Mostra-se o real (tempo real), com o sentido e o tempo ate aqui desta viagem.
+            Object[] perto = null; double dp = REAL_NO_PLANEADO_M;
+            for (Object[] x : reais) { if ((long) x[0] != v.rota || usadosReais.contains((String) x[1]) || listados.contains((String) x[1])) continue; double[] gx = (double[]) x[2]; double dd = metros(gx[0], gx[1], geo[0], geo[1]); if (dd < dp) { dp = dd; perto = x; } }
+            if (perto != null) {
+                usadosReais.add((String) perto[1]); double[] gx = (double[]) perto[2];
+                cand.add(new Object[] { v.rota, eta, (String) perto[3], obj("route", "r" + v.rota, "id", perto[1], "type", perto[3], "etaMin", (int) Math.ceil(eta / 60.0),
+                    "meters", Math.round(metros(gx[0], gx[1], pg.lat, pg.lng) / 10) * 10, "headsign", c.destino(v), "geo", gx,
+                    "delay", perto[4] == null ? null : Math.round(Integer.parseInt((String) perto[4]) / 60.0), "nextStop", j + 1 < n ? b.nome : a.nome, "updated", perto[5], "vehicle", perto[6]) });
+                continue;
+            }
             cand.add(new Object[] { v.rota, eta, "planeado", obj("route", "r" + v.rota, "id", "v" + v.id, "type", "planeado", "etaMin", (int) Math.ceil(eta / 60.0),
                 "meters", Math.round(metros(geo[0], geo[1], pg.lat, pg.lng) / 10) * 10, "headsign", c.destino(v), "geo", geo,
                 "delay", null, "nextStop", j + 1 < n ? b.nome : a.nome, "updated", null, "vehicle", null) });

@@ -205,8 +205,8 @@ class ServidorVeiculos extends ServidorBase {
     // UC03: ate onde ja foi cada viagem que tem autocarro em tempo real: indice da ultima paragem por onde passou (-1 = ainda no terminal, a espera de sair).
     // A melhor opcao do Destino nao conta com uma viagem cujo autocarro ja passou na paragem de entrada (ex.: veio adiantado); usa a seguinte da linha.
     // So entram os autocarros que se conseguem pôr no tracado da sua viagem (a menos de 150 m); os outros nao mudam nada.
-    static Map<Long, Integer> jaPassou(Catalogo c, LocalDateTime t) {
-        Map<Long, Integer> out = new HashMap<>(); int s = seg(t);
+    static Map<Long, int[]> jaPassou(Catalogo c, LocalDateTime t) {   // viagem -> {ultima paragem por onde passou (Integer.MIN_VALUE = nao se sabe), atraso (s)}
+        Map<Long, int[]> out = new HashMap<>(); int s = seg(t);
         try (Connection db = ligar()) {
             List<String[]> feed = q(db, "SELECT a.codigo, vp.rota_id_externo, vp.viagem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), vp.tipo, vp.atraso_s, "
                     + "DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s'), TIMESTAMPDIFF(SECOND, vp.atualizada_em, NOW()) FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id "
@@ -221,13 +221,14 @@ class ServidorVeiculos extends ServidorBase {
                 double[] geo = { Double.parseDouble(l[3]), Double.parseDouble(l[4]) };
                 if (fantasma(c, v, geo, l[8])) continue;
                 int atraso = l[6] == null ? 0 : Integer.parseInt(l[6]);
+                int[] o = out.computeIfAbsent(v.id, k -> new int[] { Integer.MIN_VALUE, 0 }); o[1] = atraso;   // o atraso do feed conta mesmo sem se saber onde vai
                 if ("simulado".equals(l[5]) && l[6] != null) { double[] g2 = posNoHorario(c, v, horaPosicao(l[7], s) - atraso); if (g2 != null) geo = g2; }
                 double[] pr = projetaNaViagem(c, v, geo[0], geo[1], s - atraso);
                 if (pr == null || pr[2] > 150) continue;
                 int jj = (int) pr[0];
                 Paragem p0 = c.paragens.get(c.paragemDb.get(v.paragens[0]));
                 if (jj == 0 && p0 != null && metros(geo[0], geo[1], p0.lat, p0.lng) <= 150) jj = -1;   // no terminal, a espera de sair
-                out.merge(v.id, jj, Math::max);
+                o[0] = Math.max(o[0], jj);
             }
         } catch (Exception e) { System.out.println("jaPassou: " + e.getMessage()); }
         return out;

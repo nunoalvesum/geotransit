@@ -1,7 +1,7 @@
 // ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
 // Pacote(s) (M2):  Paragem de entrada (no: servidor de consulta)
 // Papel (pattern): Layers: camada de logica (controlos)
-// Objeto(s) 4SRS:  {0a.3.1.c} servico de localizacao, {0a.3.2.c} servico da paragem de entrada
+// Objeto(s) 4SRS:  {0a.3.1.c} servico de localizacao, {0a.3.2.c} servico da paragem de entrada (le {0a.2.1.d}: posicao e atraso dos veiculos, por ServidorVeiculos.jaPassou)
 // UC folha (M2):   UC03 (3.1, 3.2)
 // Requisitos:      FUN-12, CON-06, DES-03
 // Decisoes:        DC10
@@ -162,6 +162,9 @@ class ServidorParagem extends ServidorBase {
     // Destino com origem: paragens de entrada consideradas. Antes era so a mais perto a pe (+25 m): uma linha melhor numa paragem um pouco mais
     // longe nunca era comparada (ex.: o 87 na Antonio Macedo). Agora entram as que servem o destino ate ENTRADA_FOLGA_M a pe mais longe do que a
     // mais perto (no maximo ENTRADAS_MAX); ganha a que poe no destino mais cedo (a pe + espera + autocarro + a pe), como diz o UC03.
+    // tempo real na melhor opcao (UC03): atraso da viagem (s) e se o autocarro ja passou pela paragem i
+    static int atrasoReal(Map<Long, int[]> real, Viagem v) { int[] o = real.get(v.id); return o == null ? 0 : o[1]; }
+    static boolean jaPassou(Map<Long, int[]> real, Viagem v, int i) { int[] o = real.get(v.id); return o != null && o[0] >= i; }
     static final int ENTRADAS_MAX = 8;
     static final double ENTRADA_FOLGA_M = 300;
     static final double RODEIO_A_PE = 1.3;   // a pé não se vai em linha reta: a distância real pelas ruas é, em média, ~30 % maior do que a reta
@@ -179,7 +182,7 @@ class ServidorParagem extends ServidorBase {
         double lat = Double.parseDouble(p.get("lat")), lng = Double.parseDouble(p.get("lng"));
         double[] g = ServidorConsulta.geo(lugar); LocalDateTime t = agora(p); LocalDate d = t.toLocalDate(); int s = seg(t);
         double r0 = ServidorConsulta.raio(lugar);
-        Map<Long, Integer> passou = p.get("hora") == null ? ServidorVeiculos.jaPassou(c, t) : Map.of();   // tempo real: viagens cujo autocarro ja passou (so com a hora de agora)
+        Map<Long, int[]> real = p.get("hora") == null ? ServidorVeiculos.jaPassou(c, t) : Map.of();   // tempo real (so com a hora de agora): por viagem, ate onde o autocarro ja foi e o atraso
         // como no destino: se nao houver rota direta, alarga-se primeiro a zona do destino e depois a distancia a pe ate a paragem de entrada
         double[][] tentativas = { { r0, 1200 }, { Math.max(r0, 1000), 1200 }, { Math.max(r0, 1600), 1200 }, { Math.max(r0, 2500), 1500 }, { Math.max(r0, 4000), 2000 }, { Math.max(r0, 6000), 2500 } };
         for (double[] tt : tentativas) {
@@ -204,8 +207,7 @@ class ServidorParagem extends ServidorBase {
                     for (long pdb : e.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) {
                         Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
                         j = melhorSaida(c, v, i, destinos, g);
-                        if (j < 0 || !(c.ativo(v, d) && v.partida[i] >= s + a0 / 1.3)) continue;
-                        if (passou.getOrDefault(v.id, -1) >= i) continue;   // o autocarro desta viagem ja passou por esta paragem
+                        if (j < 0 || !(c.ativo(v, d) && v.partida[i] + atrasoReal(real, v) >= s + a0 / 1.3) || jaPassou(real, v, i)) continue;   // hora com o atraso do tempo real; o autocarro desta viagem ainda nao passou por esta paragem
                         Paragem pd0 = c.paragens.get(c.paragemDb.get(v.paragens[j]));
                         if (a0 + (pd0 == null ? 0 : metros(g[0], g[1], pd0.lat, pd0.lng) * RODEIO_A_PE) >= direto) continue;
                         ok = true; break busca;
@@ -229,26 +231,27 @@ class ServidorParagem extends ServidorBase {
                     Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
                     j = melhorSaida(c, v, i, destinos, g);
                     if (j < 0) continue;
-                    boolean hoje = c.ativo(v, d) && v.partida[i] >= s + andar / 1.3 && passou.getOrDefault(v.id, -1) < i;   // so conta o autocarro se der tempo de chegar a paragem a pe e se ainda nao passou por ela (tempo real)
+                    int atr = atrasoReal(real, v), sai = v.partida[i] + atr;   // tempo real: a hora a que o autocarro passa mesmo (horario + atraso; adiantado = negativo)
+                    boolean hoje = c.ativo(v, d) && sai >= s + andar / 1.3 && !jaPassou(real, v, i);   // so conta o autocarro se der tempo de chegar a paragem a pe e se ainda nao passou por ela (tempo real)
                     if (!hoje && p.get("hoje") != null) continue;   // a melhor opção do Destino só tem viagens que ainda partem hoje
-                    double espera = hoje ? (v.partida[i] - s - andar / 1.3) : 4 * 3600;   // sem partida hoje: fica atras das que tem
+                    double espera = hoje ? (sai - s - andar / 1.3) : 4 * 3600;   // sem partida hoje: fica atras das que tem
                     Paragem pd = c.paragens.get(c.paragemDb.get(v.paragens[j]));
                     double depois = pd == null ? 0 : metros(g[0], g[1], pd.lat, pd.lng) * RODEIO_A_PE;
                     if (p.get("hoje") != null && andar + depois >= direto) continue;   // se a pé até ao destino é menos do que andar até à paragem e da saída ao destino, o autocarro não compensa
-                    if (hoje) partidas.computeIfAbsent(v.rota + "|" + e.id, k -> new TreeSet<>()).add(v.partida[i]);
+                    if (hoje) partidas.computeIfAbsent(v.rota + "|" + e.id, k -> new TreeSet<>()).add(sai);
                     double custo = andar / 1.3 + espera + (v.chegada[j] - v.partida[i]) + depois / 1.3;      // segundos ate chegar ao destino: a pe (~1,3 m/s) + espera + autocarro + a pe
                     Double ant = custoRota.get(v.rota);
                     if (ant == null || custo < ant) {
                         custoRota.put(v.rota, custo); viagemRota.put(v.rota, v);
                         opcaoRota.put(v.rota, obj("route", "r" + v.rota, "headsign", c.destino(v), "stop", ServidorConsulta.paragemJson(e), "destStop", ServidorConsulta.paragemJson(pd),
-                            "meters", Math.round(andar / 10) * 10, "next", hoje ? hhmm(v.partida[i]) : null, "arrive", hoje ? hhmm(v.chegada[j]) : null,
+                            "meters", Math.round(andar / 10) * 10, "next", hoje ? hhmm(sai) : null, "arrive", hoje ? hhmm(v.chegada[j] + atr) : null,
                             "destMeters", Math.round(depois / 10) * 10, "espera", espera, "_rid", v.rota,
                             "busSecs", v.chegada[j] - v.partida[i], "fare", bilhete(c, v, i, j)));
                     }
                     if (custo < melhor) {
                         melhor = custo; vMelhor = v;
                         res = obj("place", lugar, "route", "r" + v.rota, "headsign", c.destino(v), "stop", ServidorConsulta.paragemJson(e), "destStop", ServidorConsulta.paragemJson(pd),
-                            "meters", Math.round(andar / 10) * 10, "next", hoje ? hhmm(v.partida[i]) : null, "arrive", hoje ? hhmm(v.chegada[j]) : null,
+                            "meters", Math.round(andar / 10) * 10, "next", hoje ? hhmm(sai) : null, "arrive", hoje ? hhmm(v.chegada[j] + atr) : null,
                             "destMeters", Math.round(depois / 10) * 10, "busSecs", v.chegada[j] - v.partida[i], "fare", bilhete(c, v, i, j));
                     }
                 }

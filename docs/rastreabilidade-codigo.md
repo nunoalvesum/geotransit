@@ -40,7 +40,7 @@ Um só processo, que no M2 são dois nós (servidor de consulta e servidor de ge
 | `/api/consulta/destino` | `ServidorConsulta` | 1.2 | `{0a.1.2.c}` |
 | temas do MAP (dentro da região) | `ServidorConsulta` | 1.4 | `{0a.1.4.c}` |
 | `/api/consulta/veiculos` e `proximosVeiculos` | `ServidorVeiculos` | 2.1 (2.2 fundido) | `{0a.2.1.c}` |
-| `/api/consulta/perto`, `/api/consulta/lugar`, `/api/consulta/morada`, `/api/consulta/caminho` | `ServidorParagem` | 3.1, 3.2 | `{0a.3.1.c}`, `{0a.3.2.c}` |
+| `/api/consulta/perto`, `/api/consulta/lugar`, `/api/consulta/morada`, `/api/consulta/caminho` | `ServidorParagem` | 3.1, 3.2 | `{0a.3.1.c}`, `{0a.3.2.c}` (lê `{0a.2.1.d}`: posição e atraso dos veículos, por `ServidorVeiculos.jaPassou`) |
 | `/api/gestao/*` (`ativar`, `ligar`, `desligar`, `novoTeste`) | `ServidorGestao` | 4.1 (4.3 fundido) | `{0a.4.1.c}` |
 | `/api/gestao/testar` | `ServidorGestao` | 4.2 | `{0a.4.2.c}` |
 | `/api/gestao/fornecimentos` | `ServidorGestao` | 5.1 (5.2 fundido) | `{0a.5.1.c}` |
@@ -70,6 +70,7 @@ Cada ficheiro tem no topo o quadro "RASTREABILIDADE (M2)", com o UC folha da tab
 - **Tarifas** (`06_tarifas.sql`, `bilhete()`): o M2 deixa o tarifário integrado fora do âmbito.
 - **Notificações push** (`05_notificacoes.sql`, `/api/push/*`, `notificacoes.js`): sem caso de uso.
 - **Cálculo a pé (OSRM) em `perto()`:** serve o UC03, mas o relatório M2 não o menciona.
+- **Tempo real na melhor opção (UC03):** `perto()` usa o tempo real dos veículos (`ServidorVeiculos.jaPassou`): conta com o atraso (horário + atraso) e não conta com uma viagem cujo autocarro já passou pela paragem de entrada. Antes o UC03 só usava o horário; agora o `{0a.3.2.c}` também lê o `{0a.2.1.d}`.
 - **DC3:** os gateways já saem da configuração (`fornecimento`), mas só há um formato (GTFS-Realtime); o tipo do feed (posições ou atrasos) deduz-se do URL. O M2 prevê adaptadores por formato, que não existem.
 - **Credenciais dos gateways (UC04):** o assistente não as guarda, porque falta a chave de cifra no servidor (o M2 pede que sejam guardadas cifradas).
 - **Fonte do MAP «por configuração» (4SRS 4.4, DC3, SUP-01):** só o endereço do MAP é configurável (`-Dmap.api`). As fontes diretas (GTFS fora do MAP) vêm de três sítios: a TUB (sempre), `-Dmap.diretas` (`DIRETAS` em `MapImportar`) e o assistente, na opção «GTFS direto» (`ServidorGestao.testar`/`ativar` gravam um fornecimento `tipo_fonte='gtfs'`, valor novo do enum em `01_esquema.sql`; a rota `importar-diretas` de `Ingestao` lê-os da BD por `to sql:` e passa-os a `MapImportar.fontesDiretas`, com a mesma validação e gravação). O teste do assistente é um `HEAD`, ou um `GET` só de cabeçalhos se o servidor recusar `HEAD`. O importador continua a trazer todos os conjuntos de todas as autoridades do catálogo, com 6 h fixas: não lê os conjuntos nem a periodicidade escolhidos no assistente.

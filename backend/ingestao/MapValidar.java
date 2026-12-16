@@ -100,6 +100,7 @@ public class MapValidar {
             - (35 * e6 / 3072) * Math.sin(6 * p));
         final double m0 = arco.applyAsDouble(lat0);
         final double e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+        final double[] desvio = datumParaWgs84(u);   // datum antigo (Datum 73, Lisboa): passa-se depois para WGS84; null = ETRS89/WGS84, nao precisa
         return v -> {
             double mm = m0 + (v[1] - fn) / k0;
             double mu = mm / (a * (1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256));
@@ -112,8 +113,30 @@ public class MapValidar {
                 + (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * ep2 - 3 * c1 * c1) * Math.pow(d, 6) / 720);
             double lon = lon0 + (d - (1 + 2 * t1 + c1) * Math.pow(d, 3) / 6
                 + (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * ep2 + 24 * t1 * t1) * Math.pow(d, 5) / 120) / cs;
-            return new double[] { Math.toDegrees(lon), Math.toDegrees(lat) };
+            double[] ll = { Math.toDegrees(lon), Math.toDegrees(lat) };
+            return desvio == null ? ll : helmert(ll, a, f, desvio);
         };
+    }
+    // Datums portugueses antigos: os shapefiles de Braga vem em Datum 73 (Hayford-Gauss IPCC). Sem esta passagem os pontos ficavam ~120 m ao lado.
+    // Parametros de 7 (convencao "coordinate frame") do EPSG: Datum 73 -> WGS 84 (4), ~1 m; Lisboa -> WGS 84 (4), ~2 m. {tx, ty, tz (m), rx, ry, rz (segundos de arco), s (ppm)}
+    static final double[] DATUM73_WGS84 = { -239.749, 88.181, 30.488, -0.263, -0.082, -1.211, 2.229 };
+    static final double[] LISBOA_WGS84 = { -288.885, -91.744, 126.244, 1.691, -0.41, 0.211, -4.598 };
+    static double[] datumParaWgs84(String prjMaiusculas) {
+        if (prjMaiusculas.contains("DATUM_73") || prjMaiusculas.contains("DATUM 73")) return DATUM73_WGS84;
+        if (prjMaiusculas.contains("D_LISBON") || prjMaiusculas.contains("LISBOA") || prjMaiusculas.contains("LISBON_1937")) return LISBOA_WGS84;
+        return null;
+    }
+    /** {lon, lat} em graus no elipsoide (a, f) do datum antigo -> {lon, lat} em WGS84 (Helmert de 7 parametros, pelas coordenadas cartesianas). */
+    static double[] helmert(double[] ll, double a, double f, double[] p) {
+        double e2 = 2 * f - f * f, la = Math.toRadians(ll[1]), lo = Math.toRadians(ll[0]);
+        double n = a / Math.sqrt(1 - e2 * Math.sin(la) * Math.sin(la));
+        double x = n * Math.cos(la) * Math.cos(lo), y = n * Math.cos(la) * Math.sin(lo), z = n * (1 - e2) * Math.sin(la);
+        double sec = Math.PI / (180 * 3600), rx = p[3] * sec, ry = p[4] * sec, rz = p[5] * sec, k = 1 + p[6] * 1e-6;
+        double x2 = p[0] + k * (x + rz * y - ry * z), y2 = p[1] + k * (-rz * x + y + rx * z), z2 = p[2] + k * (ry * x - rx * y + z);
+        double aw = 6378137.0, fw = 1 / 298.257223563, ew = 2 * fw - fw * fw, q = Math.hypot(x2, y2);
+        double lat = Math.atan2(z2, q * (1 - ew));
+        for (int i = 0; i < 6; i++) { double nw = aw / Math.sqrt(1 - ew * Math.sin(lat) * Math.sin(lat)); double h = q / Math.cos(lat) - nw; lat = Math.atan2(z2, q * (1 - ew * nw / (nw + h))); }
+        return new double[] { Math.toDegrees(Math.atan2(y2, x2)), Math.toDegrees(lat) };
     }
     // Sistema de coordenadas oficial de Portugal continental (ETRS89 / PT-TM06, EPSG:3763)
     static final String PT_TM06 = "PROJCS[\"ETRS_1989_Portugal_TM06\",GEOGCS[\"GCS_ETRS_1989\",DATUM[\"D_ETRS_1989\",SPHEROID[\"GRS_1980\",6378137.0,298.257222101]],"

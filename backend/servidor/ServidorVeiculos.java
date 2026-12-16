@@ -202,6 +202,36 @@ class ServidorVeiculos extends ServidorBase {
         }
         return g.get(ib);
     }
+    // UC03: ate onde ja foi cada viagem que tem autocarro em tempo real: indice da ultima paragem por onde passou (-1 = ainda no terminal, a espera de sair).
+    // A melhor opcao do Destino nao conta com uma viagem cujo autocarro ja passou na paragem de entrada (ex.: veio adiantado); usa a seguinte da linha.
+    // So entram os autocarros que se conseguem pôr no tracado da sua viagem (a menos de 150 m); os outros nao mudam nada.
+    static Map<Long, Integer> jaPassou(Catalogo c, LocalDateTime t) {
+        Map<Long, Integer> out = new HashMap<>(); int s = seg(t);
+        try (Connection db = ligar()) {
+            List<String[]> feed = q(db, "SELECT a.codigo, vp.rota_id_externo, vp.viagem_id_externo, ST_Latitude(vp.posicao), ST_Longitude(vp.posicao), vp.tipo, vp.atraso_s, "
+                    + "DATE_FORMAT(vp.atualizada_em, '%Y-%m-%dT%H:%i:%s'), TIMESTAMPDIFF(SECOND, vp.atualizada_em, NOW()) FROM veiculo_posicao vp JOIN fornecimento f ON f.id = vp.fornecimento_id "
+                    + "JOIN autoridade a ON a.id = f.autoridade_id WHERE f.estado = 'a_atualizar' AND vp.atualizada_em >= NOW() - INTERVAL 10 MINUTE AND vp.viagem_id_externo IS NOT NULL");
+            if (feed.isEmpty()) return out;
+            Map<String, Long> rotaDe = new HashMap<>(); for (Rota x : c.rotas.values()) rotaDe.putIfAbsent(x.aut + "|" + x.ext, x.id);
+            Set<String> pedidas = new HashSet<>(); for (String[] l : feed) { Long r = rotaDe.get(l[0] + "|" + l[1]); if (r != null) pedidas.add(r + "|" + l[2]); }
+            Map<String, Viagem> viagemDe = new HashMap<>(); for (Viagem y : c.viagens.values()) { String k = y.rota + "|" + y.ext; if (pedidas.contains(k)) viagemDe.putIfAbsent(k, y); }
+            for (String[] l : feed) {
+                Long r = rotaDe.get(l[0] + "|" + l[1]); if (r == null) continue;
+                Viagem v = viagemDe.get(r + "|" + l[2]); if (v == null || v.paragens.length < 2) continue;
+                double[] geo = { Double.parseDouble(l[3]), Double.parseDouble(l[4]) };
+                if (fantasma(c, v, geo, l[8])) continue;
+                int atraso = l[6] == null ? 0 : Integer.parseInt(l[6]);
+                if ("simulado".equals(l[5]) && l[6] != null) { double[] g2 = posNoHorario(c, v, horaPosicao(l[7], s) - atraso); if (g2 != null) geo = g2; }
+                double[] pr = projetaNaViagem(c, v, geo[0], geo[1], s - atraso);
+                if (pr == null || pr[2] > 150) continue;
+                int jj = (int) pr[0];
+                Paragem p0 = c.paragens.get(c.paragemDb.get(v.paragens[0]));
+                if (jj == 0 && p0 != null && metros(geo[0], geo[1], p0.lat, p0.lng) <= 150) jj = -1;   // no terminal, a espera de sair
+                out.merge(v.id, jj, Math::max);
+            }
+        } catch (Exception e) { System.out.println("jaPassou: " + e.getMessage()); }
+        return out;
+    }
     // UC02: por linha desta paragem, os 3 autocarros mais proximos a chegar (observado, simulado ou, sem dados dinamicos, planeado pelo horario).
     // Com a viagem e a proxima paragem conhecidas, o tempo conta-se a partir da posicao do veiculo (e do horario dai em diante); com a viagem mas sem a proxima paragem, vem do horario (mais o atraso); sem a viagem, so se conta a distancia (a ~5 m/s) e nao se mostra tempo.
     static List<Object> proximosVeiculos(Catalogo c, Paragem pg, LocalDateTime t) {

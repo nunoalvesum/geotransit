@@ -179,6 +179,7 @@ class ServidorParagem extends ServidorBase {
         double lat = Double.parseDouble(p.get("lat")), lng = Double.parseDouble(p.get("lng"));
         double[] g = ServidorConsulta.geo(lugar); LocalDateTime t = agora(p); LocalDate d = t.toLocalDate(); int s = seg(t);
         double r0 = ServidorConsulta.raio(lugar);
+        Map<Long, Integer> passou = p.get("hora") == null ? ServidorVeiculos.jaPassou(c, t) : Map.of();   // tempo real: viagens cujo autocarro ja passou (so com a hora de agora)
         // como no destino: se nao houver rota direta, alarga-se primeiro a zona do destino e depois a distancia a pe ate a paragem de entrada
         double[][] tentativas = { { r0, 1200 }, { Math.max(r0, 1000), 1200 }, { Math.max(r0, 1600), 1200 }, { Math.max(r0, 2500), 1500 }, { Math.max(r0, 4000), 2000 }, { Math.max(r0, 6000), 2500 } };
         for (double[] tt : tentativas) {
@@ -204,6 +205,7 @@ class ServidorParagem extends ServidorBase {
                         Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
                         j = melhorSaida(c, v, i, destinos, g);
                         if (j < 0 || !(c.ativo(v, d) && v.partida[i] >= s + a0 / 1.3)) continue;
+                        if (passou.getOrDefault(v.id, -1) >= i) continue;   // o autocarro desta viagem ja passou por esta paragem
                         Paragem pd0 = c.paragens.get(c.paragemDb.get(v.paragens[j]));
                         if (a0 + (pd0 == null ? 0 : metros(g[0], g[1], pd0.lat, pd0.lng) * RODEIO_A_PE) >= direto) continue;
                         ok = true; break busca;
@@ -227,7 +229,7 @@ class ServidorParagem extends ServidorBase {
                     Viagem v = c.viagens.get(pa[0]); int i = (int) pa[1]; int j = -1;
                     j = melhorSaida(c, v, i, destinos, g);
                     if (j < 0) continue;
-                    boolean hoje = c.ativo(v, d) && v.partida[i] >= s + andar / 1.3;   // so conta o autocarro se der tempo de chegar a paragem a pe
+                    boolean hoje = c.ativo(v, d) && v.partida[i] >= s + andar / 1.3 && passou.getOrDefault(v.id, -1) < i;   // so conta o autocarro se der tempo de chegar a paragem a pe e se ainda nao passou por ela (tempo real)
                     if (!hoje && p.get("hoje") != null) continue;   // a melhor opção do Destino só tem viagens que ainda partem hoje
                     double espera = hoje ? (v.partida[i] - s - andar / 1.3) : 4 * 3600;   // sem partida hoje: fica atras das que tem
                     Paragem pd = c.paragens.get(c.paragemDb.get(v.paragens[j]));

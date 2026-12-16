@@ -193,6 +193,8 @@ class ServidorConsulta extends ServidorBase {
     }
 
     // UC01 passo 4: horários de uma paragem num tipo de dia
+    // ?max=minutos (1 a 60): ate quando a lista dos proximos autocarros vai; sem max, os 30 min de sempre (o «Ver o autocarro» do Destino pede 60)
+    static int maxAteS(String m) { try { return Math.max(60, Math.min(3600, Integer.parseInt(m.trim()) * 60)); } catch (Exception e) { return ServidorVeiculos.LISTA_MAX_S; } }
     static Map<String, Object> paragem(Map<String, String> p) {
         Catalogo c = cat; Paragem pg = c.paragens.get(p.getOrDefault("id", ""));
         if (pg == null) return obj("erro", "paragem desconhecida");
@@ -229,7 +231,7 @@ class ServidorConsulta extends ServidorBase {
         rows.sort(Comparator.comparing(o -> c.rotas.get(Long.parseLong(((String) ((Map<?, ?>) o).get("route")).substring(1))).curto));
         Set<String> validades = new TreeSet<>(); for (long pdb : pg.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) { Versao v = c.versoes.get(c.viagens.get(pa[0]).versao); if (v.validade != null) validades.add(v.validade); }
         return obj("stop", pg.id, "day", tipo, "date", d.toString(), "rows", rows, "semServico", !algumAtivo, "validade", String.join(", ", validades),
-            "buses", ehHoje ? ServidorVeiculos.proximosVeiculos(c, pg, t) : List.of());
+            "buses", ehHoje ? ServidorVeiculos.proximosVeiculos(c, pg, t, maxAteS(p.get("max"))) : List.of());
     }
 
     // procura um destino pelo nome: paragens das cinco regiões e parques de estacionamento com nome

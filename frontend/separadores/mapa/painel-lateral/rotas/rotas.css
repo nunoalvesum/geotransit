@@ -269,7 +269,7 @@ body.sideclosed #mapapp .side{transition:margin-right .38s cubic-bezier(.4,0,.2,
 #mapapp .side .dsec.melhor .dcin{transition:padding-top .35s}
 /* passo «Apanhar a …» numa só linha (se não couber, corta com …) */
 /* passo 2 numa só linha. Em bloco com overflow escondido, o Safari do iPhone deixava de mostrar o número «2.»; em inline-block, alinhado ao cimo, o número aparece */
-.dsec.melhor .passos .dumalinha{display:inline-block;max-width:100%;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsec.melhor .passos .dumalinha{display:inline;white-space:normal}   /* o passo «Apanhar a …» mostra o sentido inteiro (pode ocupar duas linhas) */
 
 /* fim da caixa verde: «Ver paragens» à esquerda e as partidas seguintes no canto inferior direito */
 .dsec.melhor .dfim{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:4px}

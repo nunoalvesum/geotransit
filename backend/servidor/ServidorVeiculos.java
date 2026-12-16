@@ -235,7 +235,9 @@ class ServidorVeiculos extends ServidorBase {
     }
     // UC02: por linha desta paragem, os 3 autocarros mais proximos a chegar (observado, simulado ou, sem dados dinamicos, planeado pelo horario).
     // Com a viagem e a proxima paragem conhecidas, o tempo conta-se a partir da posicao do veiculo (e do horario dai em diante); com a viagem mas sem a proxima paragem, vem do horario (mais o atraso); sem a viagem, so se conta a distancia (a ~5 m/s) e nao se mostra tempo.
-    static List<Object> proximosVeiculos(Catalogo c, Paragem pg, LocalDateTime t) {
+    static List<Object> proximosVeiculos(Catalogo c, Paragem pg, LocalDateTime t) { return proximosVeiculos(c, pg, t, LISTA_MAX_S); }
+    // maxS: ate quantos segundos a chegar entram na lista (30 min por omissao; o «Ver o autocarro» do Destino pede ate 60 min)
+    static List<Object> proximosVeiculos(Catalogo c, Paragem pg, LocalDateTime t, int maxS) {
         LocalDate d = t.toLocalDate(); int s = seg(t);
         Map<Long, Integer> idx = new HashMap<>();                                  // viagem -> posicao desta paragem nessa viagem
         for (long pdb : pg.db) for (long[] pa : c.passagens.getOrDefault(pdb, List.of())) idx.putIfAbsent(pa[0], (int) pa[1]);
@@ -321,7 +323,7 @@ class ServidorVeiculos extends ServidorBase {
             // viagem que ainda nao arrancou: conta se arranca dentro de LISTA_MAX_S (o autocarro fica no inicio da viagem, a espera);
             // assim, quando nao ha nenhum autocarro a caminho, aparece o da proxima partida (pelo horario), e nao "nenhum"
             boolean noInicio = sq < v.partida[0];
-            if (noInicio && v.partida[0] - sq > LISTA_MAX_S) continue;
+            if (noInicio && v.partida[0] - sq > maxS) continue;
             int j = 0; if (!noInicio) while (j < n - 1 && v.chegada[j + 1] <= sq) j++;
             int eta; if (i > j) eta = v.chegada[i] - sq; else if (i == j && sq <= v.partida[j]) eta = v.partida[j] - sq; else continue;      // ainda vai chegar (ou partir) desta paragem
             Paragem a = c.paragens.get(c.paragemDb.get(v.paragens[j])), b = c.paragens.get(c.paragemDb.get(v.paragens[Math.min(j + 1, n - 1)]));
@@ -347,7 +349,7 @@ class ServidorVeiculos extends ServidorBase {
         // por linha ficam os 3 reais que chegam primeiro; sem nenhum real, so o planeado que chega primeiro
         cand.sort(Comparator.comparingInt((Object[] x) -> (int) Math.ceil(((int) x[1]) / 60.0)).thenComparingDouble(x -> ((Number) mapa(x[3]).get("meters")).doubleValue()));   // pelo minuto que o painel mostra e, no mesmo minuto, pela distancia pelo percurso
         Map<Long, Integer> porLinha = new HashMap<>(); List<Object> out = new ArrayList<>();
-        for (Object[] x : cand) { if ((int) x[1] > LISTA_MAX_S) continue; long r = (long) x[0]; int n = porLinha.merge(r, 1, Integer::sum); if (n <= (comDinamicos.contains(r) ? 3 : 1)) out.add(x[3]); }
+        for (Object[] x : cand) { if ((int) x[1] > maxS) continue; long r = (long) x[0]; int n = porLinha.merge(r, 1, Integer::sum); if (n <= (comDinamicos.contains(r) ? 3 : 1)) out.add(x[3]); }
         return out;
     }
 

@@ -81,7 +81,7 @@
     'Destino. Ex.: Sé de Braga, Guimarães, Hospital…': 'Destination. E.g. Sé de Braga, Guimarães, Hospital…',
     'Subir o painel (ver mais informação)': 'Raise the panel (see more information)', 'Baixar o painel (mais mapa)': 'Lower the panel (more map)',
     'Créditos do mapa': 'Map credits', 'Gestão do Pentágono Urbano': 'Urban Pentagon management',
-    'Entre aqui': 'Board here', 'sentido': 'towards', 'a pé': 'on foot', 'Próxima partida': 'Next departure', 'Ver o autocarro': 'Show the bus',
+    'Entre aqui': 'Board here', 'sentido': 'towards', 'a pé': 'on foot', 'Próxima partida': 'Next departure', 'Pelo horário': 'Timetable', 'Em tempo real': 'Real time', 'Pelo horário:': 'Timetable:', 'Em tempo real:': 'Real time:', 'Ver o autocarro': 'Show the bus',
     'Não há rota direta daqui para o destino.': 'There is no direct route from here to the destination.',
     'O GeoTransit não calcula transbordos. Estas são as rotas que servem o destino.': 'GeoTransit does not calculate transfers. These are the routes that serve the destination.',
     'Nenhuma rota serve este destino.': 'No route serves this destination.',
@@ -186,7 +186,7 @@
     'Monumento': 'Monument', 'Cultura': 'Culture', 'Saúde': 'Health', 'Ensino': 'Education', 'Centro da cidade': 'City centre', 'Parque': 'Park',
   };
   const R = [   // padrões com valores
-    [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + t(a)], [/^De autocarro a partir de (.+)$/, (m, a) => 'By bus from ' + t(a)], [/^Chega a (.+)$/, (m, a) => 'Arrives at ' + a], [/^Ainda não há nenhum autocarro desta linha a caminho de (.+)\.$/, (m, a) => 'No bus on this line is on its way to ' + a + ' yet.'], [/^Próxima partida às (.+)\.$/, (m, a) => 'Next departure at ' + a + '.'], [/^~(\d+) min a pé$/, (m, a) => `~${a} min on foot`],
+    [/^Melhor opção a partir de (.+)$/, (m, a) => 'Best option from ' + t(a)], [/^De autocarro a partir de (.+)$/, (m, a) => 'By bus from ' + t(a)], [/^Chega a (.+)$/, (m, a) => 'Arrives at ' + a], [/^(\d\d:\d\d) em (.+)$/, (m, a, b) => a + ' at ' + b], [/^chega às (\d\d:\d\d) \(~(\d+) min\)$/, (m, a, b) => `arrives at ${a} (~${b} min)`], [/^\(horário (\d\d:\d\d), ([+−]\d+ min)\)$/, (m, a, b) => `(timetable ${a}, ${b})`], [/^horário (\d\d:\d\d) · ([+−]\d+ min)$/, (m, a, b) => `timetable ${a} · ${b}`], [/^parte às (\d\d:\d\d)\.$/, (m, a) => `departs at ${a}.`], [/^ainda nenhum autocarro desta linha vem a caminho de (.+) \(até 60 min\)\.$/, (m, a) => `no bus on this line is on its way to ${a} yet (within 60 min).`], [/^Ainda não há nenhum autocarro desta linha a caminho de (.+)\.$/, (m, a) => 'No bus on this line is on its way to ' + a + ' yet.'], [/^Próxima partida às (.+)\.$/, (m, a) => 'Next departure at ' + a + '.'], [/^~(\d+) min a pé$/, (m, a) => `~${a} min on foot`],
     [/^De autocarro demora ~(\d+) min, contando com a espera: não poupa pelo menos 3 min\.$/, (m, a) => `By bus it takes ~${a} min, including the wait: it does not save at least 3 min.`],
     [/^\(~(\d+) min\) até à paragem$/, (m, a) => `(~${a} min) to the stop`], [/^\(~(\d+) min\) até ao destino$/, (m, a) => `(~${a} min) to the destination`],
     [/^· ~(\d+) min de autocarro$/, (m, a) => `· ~${a} min by bus`], [/^Tempo de viagem: ~(\d+) min$/, (m, a) => `Travel time: ~${a} min`],

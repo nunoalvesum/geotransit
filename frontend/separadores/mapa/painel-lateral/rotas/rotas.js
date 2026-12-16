@@ -130,6 +130,13 @@ function sideStop() {
 
 // tempos da melhor opção: a pé (pelas ruas, se o servidor os mediu; senão ~80 m/min), de autocarro (pelo horário) e total; hora de sair e de chegar
 // nomes em maiúsculas (ex.: «AVENIDA DA LIBERDADE») passam a «Avenida da Liberdade», para caberem e lerem-se melhor
+// tempo real face ao horario: «+3 min» (atrasado) ou «−2 min» (adiantado); '' se for a mesma hora ou faltar uma das horas
+function difHorario(plan, real) {
+  if (!plan || !real || plan === real) return '';
+  const m = t => { const [h, mi] = String(t).split(':').map(Number); return h * 60 + mi; };
+  let d = m(real) - m(plan); if (d > 720) d -= 1440; if (d < -720) d += 1440;
+  return d ? (d > 0 ? '+' : '−') + Math.abs(d) + ' min' : '';
+}
 function nomeBonito(t) {
   t = String(t || ''); if (t !== t.toUpperCase()) return t;
   return t.toLowerCase().replace(/(^|[\s(\-\/])([a-zà-ÿ])/g, (m, a, c) => a + c.toUpperCase()).replace(/ (Da|De|Do|Das|Dos|E|A|O)(?= )/g, s => s.toLowerCase());
@@ -162,9 +169,9 @@ function sideDestino() {
       if (S.dest.rotasFechada) h += '<div class="dspacer"></div>';   // lista recolhida: os temas ficam encostados em baixo
     } else {   // com origem: as outras rotas ficam numa secção que abre e fecha, por ordem de distância à origem
       const og = S.dest.origem.geo, dm = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
-      const rs = (S.dest.melhor.outras || []).map(o => ({ x: Object.assign({}, o.route, { stopName: o.destStop.name, timetable: true, next: o.next, nexts: o.nexts }), m: o.meters }));   // as melhores primeiro (o servidor ordena), só no sentido certo e com partida hoje
+      const rs = (S.dest.melhor.outras || []).map(o => ({ x: Object.assign({}, o.route, { stopName: o.destStop.name, timetable: true, next: o.next, nextPlan: o.nextPlan, nexts: o.nexts }), m: o.meters }));   // as melhores primeiro (o servidor ordena), só no sentido certo e com partida hoje
       const mb = S.dest.melhor;   // a melhor opcao tambem entra na lista, com as suas proximas horas
-      if (mb && mb.route && mb.destStop) rs.unshift({ x: Object.assign({}, mb.route, { stopName: mb.destStop.name, timetable: true, next: mb.next, nexts: mb.nexts, melhor: true }), m: mb.meters });
+      if (mb && mb.route && mb.destStop) rs.unshift({ x: Object.assign({}, mb.route, { stopName: mb.destStop.name, timetable: true, next: mb.next, nextPlan: mb.nextPlan, nexts: mb.nexts, melhor: true }), m: mb.meters });
       h += modelo('rotas/sideDestino-9', { rs });
       h += '<div class="dspacer"></div>';   // o espaço livre fica por cima dos temas: os temas e «Ver veículos» ficam sempre encostados em baixo
     }

@@ -31,7 +31,7 @@
 <!-- /@@ -->
 
 <!-- @@ veiculos/sideVehicles-nenhum -->
-<div class="sec"><div class="note info"><b>Ainda não há nenhum autocarro desta linha a caminho de ${esc(op.stop.name)}.</b> ${op.next ? `Próxima partida às ${op.next}.` : ''}</div></div><div class="sec" style="border:0"><ul class="list"><li>${badge(op.route)}<span class="grow">${esc(op.route.name)}</span></li></ul></div>
+<div class="sec"><div class="note info">${op.nextPlan || op.next ? `<b>Pelo horário:</b> parte às ${op.nextPlan || op.next}.<br>` : ''}<b>Em tempo real:</b> ainda nenhum autocarro desta linha vem a caminho de ${esc(op.stop.name)} (até 60 min).</div></div><div class="sec" style="border:0"><ul class="list"><li>${badge(op.route)}<span class="grow">${esc(op.route.name)}</span></li></ul></div>
 <!-- /@@ -->
 <!-- @@ veiculos/sideVehicles-3 -->
 <div class="sec fill"><ul class="list">${(() => {

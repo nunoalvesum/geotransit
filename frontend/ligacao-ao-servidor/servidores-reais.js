@@ -158,8 +158,8 @@
       const auths = D.authorities.filter(a => routes.some(r => r.authority === a.id));
       return { region: G, routes, authorities: auths, semServicoHoje: fresh.semServicoHoje, validade: fresh.validade };
     },
-    async paragem(stopId, day) {         // UC01 passo 4
-      const d = await get('consulta/paragem', { id: stopId, dia: day });
+    async paragem(stopId, day, maxMin) {   // UC01 passo 4 (maxMin: ate quantos minutos vao os proximos autocarros; sem ele, 30)
+      const d = await get('consulta/paragem', Object.assign({ id: stopId, dia: day }, maxMin ? { max: maxMin } : {}));
       const rows = d.rows.map(r => ({ route: routesById[r.route] || { short: '?', color: '#5b646e', name: '' }, headsign: r.headsign, times: r.times, origem: r.origem,
         note: r.headsign === 'Não circula neste dia' ? soOutrosDias(r.outrosDias) : null }));
       let notice = null;
@@ -184,7 +184,7 @@
       const d = await get('consulta/perto', Object.assign({ lat: origem.geo[0].toFixed(6), lng: origem.geo[1].toFixed(6), q: qq, regiao: region, hoje: 1 }, geo ? { dlat: geo[0].toFixed(6), dlng: geo[1].toFixed(6) } : {}), semEcra);
       if (d.notFound || d.none) return null;
       if (d.place.region) await loadRegion(d.place.region);
-      const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, nexts: o.nexts, arrive: o.arrive, destMeters: o.destMeters, path: o.path, walkIn: o.walkIn, walkOut: o.walkOut, walkInSecs: o.walkInSecs, walkOutSecs: o.walkOutSecs, busSecs: o.busSecs, fare: o.fare });
+      const opc = o => ({ route: routesById[o.route], headsign: o.headsign, stop: addStop(o.stop, origem.region), destStop: addStop(o.destStop, d.place.region), meters: o.meters, next: o.next, nextPlan: o.nextPlan, nexts: o.nexts, arrive: o.arrive, destMeters: o.destMeters, path: o.path, walkIn: o.walkIn, walkOut: o.walkOut, walkInSecs: o.walkInSecs, walkOutSecs: o.walkOutSecs, busSecs: o.busSecs, fare: o.fare });
       const melhor = opc(d); melhor.aPe = d.aPe || null; melhor.outras = (d.outras || []).map(o => { addRoute(o.info); return opc(o); }); 
       usarSentido(melhor);
       return melhor;
@@ -202,7 +202,7 @@
       await loadRegion(region);
       const place = withXY(d.place);
       if (d.none) return { place, none: true, routes: (d.routes || []).map(r => addRoute(r)) };
-      const res = { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, d.place.region || region), meters: d.meters, next: d.next, nexts: d.nexts,
+      const res = { place, route: routesById[d.route], dir: 0, headsign: d.headsign, stop: addStop(d.stop, region), destStop: addStop(d.destStop, d.place.region || region), meters: d.meters, next: d.next, nextPlan: d.nextPlan, nexts: d.nexts,
         arrive: d.arrive, destMeters: d.destMeters, path: d.path, walkIn: d.walkIn, walkOut: d.walkOut, walkInSecs: d.walkInSecs, walkOutSecs: d.walkOutSecs, busSecs: d.busSecs, fare: d.fare };
       usarSentido(res);   // a linha é desenhada no sentido em que se viaja
       return res;

@@ -403,7 +403,7 @@ public class ValidarGtfs {
                         for (String s : r.exemplos.get(e.getKey())) System.out.println("      " + s);
                         // 4.6 · DC4 / FUN-02 / USA-04: dado invalido segue para o canal de rejeitados, com o motivo.
                         // (falta: registar tambem o motivo no fornecimento, 4.1.d - ultimo_erro, quando ligarmos a BD)
-                        Canal.emitir("map.rejeitados", aut, om.writeValueAsString(rj));
+                        Canal.rejeitar("gtfs-validar", aut, rj);
                     }
                     // 4.6 · FUN-09 / CON-04: cada dado fica marcado com o tipo; horarios do MAP sao sempre "planeado".
                     // 4.6 · DC2 / DC10: publica o resultado valido para os objetos de dados que o mapa le (por agora, topico Kafka).

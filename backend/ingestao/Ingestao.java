@@ -82,7 +82,7 @@ public class Ingestao extends RouteBuilder {
         if (rota.equals("gravar-bd")) MapGravar.reverterRT(x.getIn().getHeader("topico", String.class), corpo, e);
         if (Set.of("ingestao", "importar", "validar", "gravar").contains(rota)) { falhou = true; System.out.println("ERRO na ingestao: " + (e == null ? "" : e.getMessage())); fimDoCiclo(); }
         com.fasterxml.jackson.databind.node.ObjectNode o = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
-        o.put("origem", rota).put("motivo", motivo).put("mensagem", corpo == null ? "" : corpo.length() > 2000 ? corpo.substring(0, 2000) + "..." : corpo);
+        o.put("componente", rota).put("instante", java.time.Instant.now().toString()).put("motivo", motivo).put("mensagem", corpo == null ? "" : corpo.length() > 2000 ? corpo.substring(0, 2000) + "..." : corpo);
         x.getIn().setHeader("kafka.KEY", rota);
         String id = x.getIn().getHeader("idMensagem", String.class);
         if (id == null) id = Canal.idDe(corpo);

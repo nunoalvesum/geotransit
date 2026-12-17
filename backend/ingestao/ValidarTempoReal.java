@@ -195,10 +195,18 @@ public class ValidarTempoReal {
         ObjectMapper om = new ObjectMapper();
         if (!canalRT) { Canal.abrir(); canalRT = true; }                    // fica aberto enquanto a rota corre
         JsonNode j;
-        try { j = om.readTree(valor); } catch (Exception e) { return; }      // mensagem que nao e um feed por validar: ignora
-        if (j == null || !j.hasNonNull("base64")) return;
+        try { j = om.readTree(valor); } catch (Exception e) { j = null; }
+        if (j == null || !j.hasNonNull("base64")) {                         // mensagem que nao e um feed por validar: vai para map.rejeitados (nada se perde em silencio)
+            ObjectNode rj = om.createObjectNode();
+            rj.put("motivo", "mensagem sem feed (falta base64 ou nao e JSON)").put("mensagem", valor == null ? "" : valor.length() > 2000 ? valor.substring(0, 2000) + "..." : valor);
+            Canal.rejeitar("tempo-real-validar", "invalida", rj);
+            return;
+        }
         long chegada = Instant.now().getEpochSecond();
-        try { if (chegada - Instant.parse(j.path("recebidoEm").asText()).getEpochSecond() > FRESCO_S) return; } catch (Exception e) { /* sem hora de receção: valida */ }
+        try {                                                               // mensagem atrasada: descarta-se de proposito (ja ha uma mais recente do mesmo feed), mas fica no log
+            long atraso = chegada - Instant.parse(j.path("recebidoEm").asText()).getEpochSecond();
+            if (atraso > FRESCO_S) { logRT(j.path("autoridade").asText() + " " + j.path("tipo").asText() + ": descartada, recebida ha " + atraso + " s (maximo " + FRESCO_S + " s)"); return; }
+        } catch (Exception e) { /* sem hora de receção: valida */ }
         String chave0 = j.path("autoridade").asText() + "|" + j.path("tipo").asText();
         chegouRT.put(chave0, chegada);                                      // regista que o feed chegou agora
         if (j.hasNonNull("fornecimentoId")) fidRT.put(chave0, j.get("fornecimentoId").asLong()); else fidRT.remove(chave0);
@@ -211,6 +219,10 @@ public class ValidarTempoReal {
         catch (Exception e) {                                              // ficheiro que nao e GTFS-Realtime: nao chega ao mapa
             estadoRT(om, aut, tipo, fonte, "sem_ligacao", "feed ilegivel: " + e.getMessage());
             logRT("ERRO " + aut + " " + tipo + " -> feed ilegivel: " + e.getMessage());
+            ObjectNode rj = om.createObjectNode();
+            rj.put("autoridade", aut).put("recurso", recurso).put("ficheiro", "tempo-real:" + tipo).put("motivo", "feed ilegivel: " + e.getMessage()).put("total", 1);
+            rj.putArray("exemplos");
+            Canal.rejeitar("tempo-real-validar", aut, rj);
             return;
         }
         long idade = r.tsFeed > 0 ? agora - r.tsFeed : -1;
@@ -226,7 +238,7 @@ public class ValidarTempoReal {
                 ObjectNode rj = om.createObjectNode();
                 rj.put("autoridade", aut).put("recurso", recurso).put("ficheiro", "tempo-real:" + tipo).put("motivo", e.getKey()).put("total", e.getValue());
                 rj.putArray("exemplos");
-                emitir("map.rejeitados", aut, om.writeValueAsString(rj));
+                Canal.rejeitar("tempo-real-validar", aut, rj);
             }
         }
         ObjectNode ok = om.createObjectNode();                              // 4.6 · FUN-09 / CON-04: cada leitura fica marcada com o tipo de dado ("observado", ou "simulado" se vier do gateway simulado)

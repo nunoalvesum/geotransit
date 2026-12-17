@@ -52,13 +52,14 @@ public class GravarEstado extends GravarSql {
         else ids.add(fornecimento(c, autoridade(c, aut)));
         if (m.hasNonNull("fornecimentoId") && !ids.contains(m.get("fornecimentoId").asLong())) ids.add(m.get("fornecimentoId").asLong());   // gateway configurado: tambem a sua linha
         boolean doValidador = !tipo.isEmpty() && !tipo.startsWith("tempo-real");
+        boolean erroDado = m.path("erroDado").asBoolean(false);           // tempo real: um dado recusado pela validacao (FIA-02) fica como ultimo erro, sem mudar o estado
         String motivo = m.path("motivo").asText("");
         for (long id : ids) {
             List<String[]> antes = q(c, 3, "SELECT f.estado, f.ultimo_erro, a.codigo FROM fornecimento f JOIN autoridade a ON a.id = f.autoridade_id WHERE f.id = ?", id);
             if (!antes.isEmpty()) {
                 String[] a = antes.get(0);
                 if (!est.equals(a[0])) aviso(p.avisos, new String[] { "estado", a[2], est, motivo });
-                if (!motivo.isEmpty() && !motivo.equals(a[1]) && (doValidador || !est.equals("a_atualizar"))) aviso(p.avisos, new String[] { "erros", a[2], est, motivo });
+                if (!motivo.isEmpty() && !motivo.equals(a[1]) && (doValidador || erroDado || !est.equals("a_atualizar"))) aviso(p.avisos, new String[] { "erros", a[2], est, motivo });
             }
             p.up("UPDATE fornecimento SET estado = ? WHERE id = ?", est, id);
             if (est.equals("a_atualizar") && doValidador) {
@@ -67,7 +68,7 @@ public class GravarEstado extends GravarSql {
                 if (val != null) p.up("UPDATE fornecimento SET validade_horarios_ate = ? WHERE id = ?", val, id);
             }
             // ultimo erro: do validador (dado rejeitado) ou de qualquer estado que nao seja "a_atualizar" (UC05 passo 3)
-            if (!motivo.isEmpty() && (doValidador || !est.equals("a_atualizar")))
+            if (!motivo.isEmpty() && (doValidador || erroDado || !est.equals("a_atualizar")))
                 p.up("UPDATE fornecimento SET ultimo_erro = ?, ultimo_erro_em = ? WHERE id = ?", motivo, quando, id);
         }
         if (PUSH_URL.isEmpty() || PUSH_TOKEN.isEmpty()) p.avisos.clear();                  // sem push configurado nao ha avisos

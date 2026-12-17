@@ -261,7 +261,11 @@ public class MapImportar {
         List<Rec> recs = new ArrayList<>(); int novos, iguais, erros;
         String corpoRegioes;
     }
+    // FIA-06: se o catalogo do MAP falhou nesta passagem, fica aqui o motivo e o instante. A validacao (passo 2, mesmo programa) le-o
+    // para nao marcar os fornecimentos do MAP como "a_atualizar" nem avancar a hora da ultima atualizacao com dados antigos (ver MapValidar).
+    static volatile String semLigacao = null, semLigacaoEm = null;
     static Ciclo iniciar() throws IOException {
+        semLigacao = null; semLigacaoEm = null;
         Ciclo c = new Ciclo();
         if (Files.exists(ESTADO)) try (InputStream i = Files.newInputStream(ESTADO)) { c.memoria.load(i); }
         return c;
@@ -341,11 +345,16 @@ public class MapImportar {
         String motivo = erro != null ? erro.toString() : codigo == null || codigo < 200 || codigo >= 300 ? "HTTP " + codigo : null;
         if (motivo != null) {
             log("MAP SEM LIGACAO: " + (erro != null ? erro.getClass().getSimpleName() : motivo) + ". Mantem-se a ultima versao importada.");
-            estado(c.om, "*", "sem_ligacao", motivo);
+            semLigacao = "MAP sem ligacao: " + motivo; semLigacaoEm = Instant.now().toString();
+            estado(c.om, "*", "sem_ligacao", semLigacao);
             return false;
         }
         try { c.recs = new ArrayList<>(escolher(c.om.readTree(new String(corpo, java.nio.charset.StandardCharsets.UTF_8)))); return true; }
-        catch (Exception e) { log("Resposta do MAP ilegivel: " + e); estado(c.om, "*", "sem_ligacao", "resposta ilegivel"); return false; }
+        catch (Exception e) {
+            log("Resposta do MAP ilegivel: " + e);
+            semLigacao = "MAP sem ligacao: resposta ilegivel"; semLigacaoEm = Instant.now().toString();
+            estado(c.om, "*", "sem_ligacao", semLigacao); return false;
+        }
     }
     static String idRec(Rec r) { return String.format("%-28s %-15s %s | %s", r.aut, r.tipo, r.data, r.nome); }
     /** Antes de descarregar: o MAP nao mudou? Entao nem se descarrega. */

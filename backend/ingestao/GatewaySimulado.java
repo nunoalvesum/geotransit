@@ -135,6 +135,19 @@ public class GatewaySimulado {
         Canal.enviar("map.tempo-real", AUT + "|" + tipo, om.writeValueAsString(m));
     }
 
+    /** TM8 / FIA-02: um feed de veiculos com UM veiculo de latitude 999 (fora de Portugal), igual em tudo ao do gateway simulado. Devolve o id do veiculo. */
+    static String injetarInvalido(String aut) throws Exception {
+        long epoch = Instant.now().getEpochSecond(); if (epoch % 15 == 0) epoch++;     // hora diferente da do gateway (de 15 em 15 s), senao a validacao diz "sem novidades"
+        String id = "tm8-invalido";
+        ByteArrayOutputStream veic = cabecalho(epoch), e = new ByteArrayOutputStream(), vp = new ByteArrayOutputStream(), pos = new ByteArrayOutputStream(), ve = new ByteArrayOutputStream();
+        texto(e, 1, id);
+        f32(pos, 1, 999f); f32(pos, 2, -8.42f); sub(vp, 2, pos);
+        num(vp, 5, epoch); texto(ve, 1, id); sub(vp, 8, ve);
+        sub(e, 4, vp); sub(veic, 2, e);
+        enviar(aut, "veiculos", veic.toByteArray());
+        return id;
+    }
+
     /** Uma passagem (de 15 em 15 s, rota "tempo-real" do Camel). Devolve 0 se correu bem. */
     static synchronized int executar() throws Exception {
         ZonedDateTime agora = ZonedDateTime.now();

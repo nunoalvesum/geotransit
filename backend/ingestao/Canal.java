@@ -52,6 +52,15 @@ public class Canal {
               + "&autoOffsetReset=latest&autoCommitEnable=true&autoCommitIntervalMs=1000&maxPollRecords=1&maxPollIntervalMs=1800000"
               + "&maxPartitionFetchBytes=" + MAX + "&fetchMaxBytes=" + (2 * MAX);
     }
+    /**
+     * Consumo do canal de controlo map.ciclo (ponto 6.2 do guiao M3): um grupo fixo por passo; da primeira vez le desde o inicio (nao perde um
+     * evento escrito antes de o grupo entrar), depois continua onde ficou. Uma mensagem de cada vez e ate 1 h entre leituras: validar e gravar demoram.
+     */
+    static String uriLeituraCiclo(String canal, String grupo) {
+        return TESTE ? "seda:" + canal + "?size=100&multipleConsumers=true"
+            : "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=" + grupo
+              + "&autoOffsetReset=earliest&autoCommitEnable=true&autoCommitIntervalMs=1000&maxPollRecords=1&maxPollIntervalMs=3600000";
+    }
     /** Leitura de um canal desde o inicio, com um grupo novo (passos de 6 h): le tudo o que la esta e nao guarda onde ficou. */
     static String uriLeituraInicio(String canal) {
         return TESTE ? "seda:" + canal : "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=validador-" + canal + "-" + UUID.randomUUID() + "&autoOffsetReset=earliest"

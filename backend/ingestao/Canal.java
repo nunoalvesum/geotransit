@@ -336,6 +336,11 @@ public class Canal {
         List<Saida> l = saidas.get();
         if (l != null) l.add(new Saida(canal, chave, valor)); else enviar(canal, chave, valor);
     }
+    /** Mensagem de erro (catalogo 6.2/6.3): junta o componente que rejeitou e o instante, e emite para map.rejeitados. */
+    static void rejeitar(String componente, String chave, com.fasterxml.jackson.databind.node.ObjectNode o) throws Exception {
+        o.put("componente", componente).put("instante", java.time.Instant.now().toString());
+        emitir("map.rejeitados", chave, o.toString());
+    }
     interface Passo { void faz() throws Exception; }
     /** Corre um passo de um filter e devolve o que ele emitiu. */
     static List<Saida> recolher(Passo p) throws Exception {

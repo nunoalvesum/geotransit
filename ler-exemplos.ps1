@@ -5,7 +5,7 @@
 # e cada exemplo tem no maximo $MAX_LINHAS linhas.
 $canais = "map.tempo-real","map.tempo-real.validado","map.estado","map.rejeitados",
           "map.gtfs","map.gtfs.validado","map.temas","map.temas.validado",
-          "map.regioes","map.regioes.validado"
+          "map.regioes","map.regioes.validado","map.ciclo"
 $MAX_LINHAS = 30   # limite de linhas de cada exemplo (para caber numa celula da tabela)
 $kafkaDir = if ($env:KAFKA_HOME) { $env:KAFKA_HOME } else { "C:\kafka" }
 $docker = $false
@@ -40,10 +40,12 @@ function Encurtar($v, $nivel = 0) {
 }
 New-Item -ItemType Directory -Force exemplos | Out-Null
 foreach ($c in $canais) {
-  $fim = (Kafka "kafka-get-offsets" @("--bootstrap-server","localhost:9092","--topic",$c,"--time","-1")) -join ""
-  $n = 0; if ($fim -match ":0:(\d+)") { $n = [long]$Matches[1] }
+  $fim = (Kafka "kafka-get-offsets" @("--bootstrap-server","localhost:9092","--topic",$c,"--time","-1")) -join " "
+  # o canal pode ter varias particoes (map.gtfs tem 4): le-se a particao com mais mensagens
+  $n = 0; $part = 0
+  foreach ($l in ($fim -split "\s+")) { if ($l -match ":(\d+):(\d+)$" -and [long]$Matches[2] -gt $n) { $n = [long]$Matches[2]; $part = [int]$Matches[1] } }
   if ($n -eq 0) { Set-Content -Encoding utf8 "exemplos\$c.json" ""; Write-Host "$c : vazio (ainda sem mensagens)" -ForegroundColor Yellow; continue }
-  $m = Kafka "kafka-console-consumer" @("--bootstrap-server","localhost:9092","--topic",$c,"--partition","0",
+  $m = Kafka "kafka-console-consumer" @("--bootstrap-server","localhost:9092","--topic",$c,"--partition",[string]$part,
         "--offset",[string]($n - 1),"--max-messages","1","--timeout-ms","20000")
   $m = ($m -join "")
   if ($m.Length -eq 0) { Write-Host "$c : nao consegui ler" -ForegroundColor Yellow; continue }
@@ -53,7 +55,7 @@ foreach ($c in $canais) {
   # so corta se passar bem do limite (nao corta so o "}" final)
   if ($linhas.Count -gt $MAX_LINHAS + 5) { $txt = ($linhas[0..($MAX_LINHAS - 1)] + "  ... (cortado: mais $($linhas.Count - $MAX_LINHAS) linhas)") -join "`r`n" }
   Set-Content -Encoding utf8 "exemplos\$c.json" $txt
-  $v = if ($m.StartsWith('{"versao"')) { "com versao" } else { "SEM versao (mensagem antiga)" }
+  $v = if ($m.StartsWith('{"versao"') -and $m.Contains('"id_mensagem"')) { "com versao e id_mensagem" } elseif ($m.StartsWith('{"versao"')) { "com versao, SEM id_mensagem (mensagem antiga)" } else { "SEM versao (mensagem antiga)" }
   Write-Host "$c : ok, $v" -ForegroundColor Green
 }
 Write-Host "Feito. Os exemplos estao na pasta exemplos."

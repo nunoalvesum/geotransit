@@ -174,7 +174,7 @@ public class ValidarRegioes {
                 o.put("autoridade", "DGT").put("recurso", "regioes").put("ficheiro", "regioes").put("motivo", rj.getKey()).put("total", rj.getValue());
                 ArrayNode ex = o.putArray("exemplos");
                 for (String x : rr.exemplos.get(rj.getKey())) ex.add(x);
-                Canal.emitir("map.rejeitados", "DGT", om.writeValueAsString(o));
+                Canal.rejeitar("validar", "DGT", o);
             }
             ObjectNode ok = om.createObjectNode();
             ok.put("tipo", "regioes").put("fonte", ultimaReg.path("fonte").asText()).put("data", ultimaReg.path("data").asText()).put("total", rr.validas.size());

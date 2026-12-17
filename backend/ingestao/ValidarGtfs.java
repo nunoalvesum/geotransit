@@ -356,6 +356,29 @@ public class ValidarGtfs {
             ultimosGtfs.values().removeIf(m -> m.path("data").asText().compareTo(maisRecente.get(m.path("autoridade").asText())) < 0);
             return new ArrayList<>(ultimosGtfs.values());
     }
+    // ---- filter com replicas (rota "gtfs-validar" em Ingestao.java, ponto 6.3 do guiao M3)
+    // Cada replica valida as mensagens das particoes que o Kafka lhe deu. A chave das mensagens de map.gtfs e a autoridade, por isso as
+    // mensagens de uma autoridade vao sempre para a mesma particao e para a mesma replica.
+    /** Regioes do ciclo: vem do passo validar das regioes (rota "validar"); as replicas esperam por elas antes de validar um GTFS. */
+    static volatile List<ValidarRegioes.ResRegiao> regioes;
+    static volatile java.util.concurrent.CountDownLatch regioesProntas = new java.util.concurrent.CountDownLatch(1);
+    static void novoCiclo() { regioesProntas = new java.util.concurrent.CountDownLatch(1); }
+    static void publicarRegioes(List<ValidarRegioes.ResRegiao> r) { regioes = r; regioesProntas.countDown(); }
+    static List<ValidarRegioes.ResRegiao> esperarRegioes() throws InterruptedException {
+        if (!regioesProntas.await(30, java.util.concurrent.TimeUnit.MINUTES)) System.out.println("[gtfs-validar] sem regioes ao fim de 30 min: valida com as ultimas que houver");
+        return regioes;
+    }
+    /**
+     * Por autoridade so se valida a versao mais recente (a mesma regra de escolher(): Ave 2026 em vez de Ave 2025; redes da mesma data ficam todas).
+     * Estado por chave: como cada autoridade vai sempre para a mesma particao, so uma replica mexe em cada entrada.
+     */
+    static final Map<String, String> versaoPorAutoridade = new java.util.concurrent.ConcurrentHashMap<>();
+    static boolean versaoMaisRecente(JsonNode m) {
+        String aut = m.path("autoridade").asText(), data = m.path("data").asText();
+        String max = versaoPorAutoridade.merge(aut, data, (x, y) -> x.compareTo(y) >= 0 ? x : y);
+        return data.compareTo(max) >= 0;
+    }
+
     /** Valida uma rede (uma mensagem de map.gtfs): emite map.gtfs.validado, map.rejeitados e map.estado. */
     static void validarUm(ObjectMapper om, JsonNode m, List<ValidarRegioes.ResRegiao> regs) throws Exception {
         {

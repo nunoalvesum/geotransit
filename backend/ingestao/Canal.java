@@ -41,6 +41,17 @@ public class Canal {
             : "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=" + grupo + "&autoOffsetReset=latest&autoCommitEnable=true&autoCommitIntervalMs=1000"
               + "&maxPartitionFetchBytes=" + MAX + "&fetchMaxBytes=" + (2 * MAX);
     }
+    /**
+     * Consumo de um canal por um filter com replicas (ponto 6.3 do guiao M3): "replicas" consumidores no MESMO grupo, por isso o Kafka divide as
+     * particoes do canal entre eles (cada mensagem vai so a uma replica). Comeca no fim do canal da primeira vez; depois continua onde o grupo ficou.
+     * Uma mensagem de cada vez e ate 30 min entre leituras: um GTFS grande pode demorar a validar.
+     */
+    static String uriLeituraReplicas(String canal, String grupo, int replicas) {
+        return TESTE ? "seda:" + canal + "?size=10000&blockWhenFull=true&concurrentConsumers=" + replicas
+            : "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=" + grupo + "&consumersCount=" + replicas
+              + "&autoOffsetReset=latest&autoCommitEnable=true&autoCommitIntervalMs=1000&maxPollRecords=1&maxPollIntervalMs=1800000"
+              + "&maxPartitionFetchBytes=" + MAX + "&fetchMaxBytes=" + (2 * MAX);
+    }
     /** Leitura de um canal desde o inicio, com um grupo novo (passos de 6 h): le tudo o que la esta e nao guarda onde ficou. */
     static String uriLeituraInicio(String canal) {
         return TESTE ? "seda:" + canal : "kafka:" + canal + "?brokers=" + BROKERS + "&groupId=validador-" + canal + "-" + UUID.randomUUID() + "&autoOffsetReset=earliest"
@@ -123,7 +134,7 @@ public class Canal {
     static void enviar(String canal, String chave, String valor) throws Exception {
         boolean rota = ctx != null && ctx.getRoute("canal-" + canal) != null;
         String uri = rota ? "direct:canal-" + canal : uriEscrita(canal);
-        String corpo = rota ? valor : comVersao(valor);   // com rota, e a rota do canal que poe a versao
+        String corpo = rota ? valor : comCabecalho(valor, novoId());   // com rota, e a rota do canal que poe a versao e o id
         Exchange r = prod.send(uri, e -> { e.getIn().setHeader(KafkaConstants.KEY, chave); e.getIn().setBody(corpo); });
         if (r.getException() != null) throw r.getException();
     }
@@ -138,6 +149,72 @@ public class Canal {
         if (!t.startsWith("{") || t.startsWith("{\"versao\"")) return json;
         String resto = t.substring(1).stripLeading();
         return "{\"versao\":" + VERSAO_ESQUEMA + (resto.startsWith("}") ? "" : ",") + resto;
+    }
+
+    // ---- identificador da mensagem (ponto 6.6 do guiao M3: seguir uma mensagem nos logs, do principio ao fim)
+    /** Um id novo: so quando a mensagem entra no pipeline (receber ou importar). Os filters seguintes mantem o id da mensagem que leram. */
+    static String novoId() { return UUID.randomUUID().toString(); }
+    /** Poe "versao" e "id_mensagem" no inicio da mensagem JSON, se ainda nao os tiver. Tal como comVersao, nao le o JSON todo. */
+    static String comCabecalho(String json, String id) {
+        if (json == null) return null;
+        String t = json.stripLeading();
+        if (!t.startsWith("{") || t.startsWith("{\"versao\"")) return json;
+        String resto = t.substring(1).stripLeading();
+        return "{\"versao\":" + VERSAO_ESQUEMA + ",\"id_mensagem\":\"" + id + "\"" + (resto.startsWith("}") ? "" : ",") + resto;
+    }
+    static final java.util.regex.Pattern ID_MENSAGEM = java.util.regex.Pattern.compile("^\\s*\\{\\s*\"versao\"\\s*:\\s*\\d+\\s*,\\s*\"id_mensagem\"\\s*:\\s*\"([^\"]+)\"");
+    /** O id de uma mensagem lida de um canal (fica no inicio, posto por comCabecalho); null nas mensagens antigas, sem id. */
+    static String idDe(String json) {
+        if (json == null) return null;
+        java.util.regex.Matcher m = ID_MENSAGEM.matcher(json.length() > 300 ? json.substring(0, 300) : json);
+        return m.find() ? m.group(1) : null;
+    }
+    /** Uma linha de log com o id: "grep <id>" mostra o caminho todo da mensagem (receber -> validar -> gravar, ou -> map.rejeitados). */
+    static void logId(String id, String texto) {
+        System.out.println("[" + java.time.LocalTime.now().withNano(0) + "] id=" + (id == null ? "-" : id) + "  " + texto);
+    }
+
+    // ---- particoes e consumo dos grupos (Kafka Admin): usado pelo filter com replicas
+    static org.apache.kafka.clients.admin.Admin admin;
+    static synchronized org.apache.kafka.clients.admin.Admin admin() {
+        if (admin == null) {
+            Properties p = new Properties();
+            p.put("bootstrap.servers", BROKERS); p.put("request.timeout.ms", "15000"); p.put("default.api.timeout.ms", "30000");
+            admin = org.apache.kafka.clients.admin.Admin.create(p);
+        }
+        return admin;
+    }
+    /** O canal fica com pelo menos n particoes (cria-o, ou acrescenta particoes; nunca tira). Cada replica do grupo fica com uma parte. */
+    static void garantirParticoes(String topico, int n) throws Exception {
+        if (TESTE) return;
+        var a = admin();
+        if (!a.listTopics().names().get(30, java.util.concurrent.TimeUnit.SECONDS).contains(topico)) {
+            a.createTopics(List.of(new org.apache.kafka.clients.admin.NewTopic(topico, n, (short) 1))).all().get(30, java.util.concurrent.TimeUnit.SECONDS);
+            System.out.println("[Kafka] canal " + topico + " criado com " + n + " particoes");
+            return;
+        }
+        int atual = a.describeTopics(List.of(topico)).allTopicNames().get(30, java.util.concurrent.TimeUnit.SECONDS).get(topico).partitions().size();
+        if (atual < n) {
+            a.createPartitions(Map.of(topico, org.apache.kafka.clients.admin.NewPartitions.increaseTo(n))).all().get(30, java.util.concurrent.TimeUnit.SECONDS);
+            System.out.println("[Kafka] canal " + topico + ": " + atual + " -> " + n + " particoes");
+        } else System.out.println("[Kafka] canal " + topico + ": " + atual + " particoes");
+    }
+    /** Mensagens do canal que o grupo ainda nao consumiu (fim de cada particao - offset confirmado pelo grupo). -1: o grupo ainda nao confirmou todas as particoes. */
+    static long porConsumir(String grupo, String topico) throws Exception {
+        if (TESTE) return 0;
+        var a = admin();
+        var conf = a.listConsumerGroupOffsets(grupo).partitionsToOffsetAndMetadata().get(15, java.util.concurrent.TimeUnit.SECONDS);
+        int np = a.describeTopics(List.of(topico)).allTopicNames().get(15, java.util.concurrent.TimeUnit.SECONDS).get(topico).partitions().size();
+        Map<org.apache.kafka.common.TopicPartition, org.apache.kafka.clients.admin.OffsetSpec> q = new HashMap<>();
+        for (int i = 0; i < np; i++) q.put(new org.apache.kafka.common.TopicPartition(topico, i), org.apache.kafka.clients.admin.OffsetSpec.latest());
+        var fim = a.listOffsets(q).all().get(15, java.util.concurrent.TimeUnit.SECONDS);
+        long total = 0;
+        for (var tp : q.keySet()) {
+            var c = conf.get(tp);
+            if (c == null) return -1;
+            total += Math.max(0, fim.get(tp).offset() - c.offset());
+        }
+        return total;
     }
 
     /** Resposta de um pedido HTTP feito pelo Camel. */

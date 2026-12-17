@@ -12,6 +12,11 @@
 //
 //   timer  ->  direct:importar  ->  direct:validar  ->  direct:gravar
 //   (6 h)      MAP -> Kafka         Kafka -> Kafka       Kafka -> MySQL
+//                   |                    ^ (espera que o grupo acabe)
+//                   +-> map.gtfs -> gtfs-validar (GTFS_REPLICAS consumidores, grupo geotransit-validar-gtfs) -> map.gtfs.validado / map.rejeitados
+//
+// Cada mensagem leva um "id_mensagem" (posto pela rota do canal quando entra no pipeline e mantido pelos filters seguintes); cada passo
+// escreve uma linha "id=<id> ..." no log, por isso "grep <id>" mostra o caminho de uma mensagem do principio ao fim.
 //
 // Cada passo le e escreve nos canais Kafka pelo Camel (ver Canal.java). Se um passo falhar, a rota pára e o erro fica registado.
 //
@@ -35,6 +40,9 @@ public class Ingestao extends RouteBuilder {
     static final String[] CANAIS = { "map.gtfs", "map.temas", "map.regioes", "map.gtfs.validado", "map.temas.validado", "map.regioes.validado",
         "map.tempo-real", "map.tempo-real.validado", "map.estado", "map.rejeitados" };
     static final String REJEITADOS = "direct:canal-map.rejeitados";
+    /** Filter com replicas (ponto 6.3 do guiao M3): a validacao dos GTFS corre em GTFS_REPLICAS consumidores do mesmo grupo. */
+    static final String GRUPO_GTFS = "geotransit-validar-gtfs";
+    static final int REPLICAS_GTFS = Integer.parseInt(System.getenv().getOrDefault("GTFS_REPLICAS", "2"));
     static final String HTTP = "?throwExceptionOnFailure=false&followRedirects=true&connectTimeout=20000&responseTimeout=60000";
     static final String SQL = "sql:geotransit?dataSource=#geotransitDS&batch=true";
 
@@ -52,6 +60,10 @@ public class Ingestao extends RouteBuilder {
         com.fasterxml.jackson.databind.node.ObjectNode o = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
         o.put("origem", rota).put("motivo", motivo).put("mensagem", corpo == null ? "" : corpo.length() > 2000 ? corpo.substring(0, 2000) + "..." : corpo);
         x.getIn().setHeader("kafka.KEY", rota);
+        String id = x.getIn().getHeader("idMensagem", String.class);
+        if (id == null) id = Canal.idDe(corpo);
+        if (id != null) x.getIn().setHeader("idMensagem", id);            // a mensagem de erro fica com o id da mensagem que falhou
+        Canal.logId(id, "ERRO na rota " + rota + " -> map.rejeitados (" + motivo + ")");
         x.getIn().setBody(o.toString());
         System.out.println("[Camel] rota " + rota + ": mensagem rejeitada -> map.rejeitados (" + motivo + ")");
     }
@@ -67,13 +79,47 @@ public class Ingestao extends RouteBuilder {
 
         // Os canais: tudo o que os filters escrevem passa por uma rota (direct -> kafka). Sem handler proprio: se o Kafka falhar, quem escreve ve o erro.
         // Cada mensagem leva a versao do esquema ("versao": 1, catalogo 6.2), posta aqui para todos os canais.
+        // Cada mensagem leva tambem o "id_mensagem" (ponto 6.6 do guiao M3): novo quando entra no pipeline; quem le um canal passa o id da mensagem
+        // que leu no cabecalho "idMensagem", e o que emite fica com o mesmo id. Cada passagem por um canal fica no log com o id.
         for (String c : CANAIS) from("direct:canal-" + c).routeId("canal-" + c).errorHandler(noErrorHandler())
-            .process(x -> x.getIn().setBody(Canal.comVersao(x.getIn().getBody(String.class))))
+            .process(x -> {
+                String id = x.getIn().getHeader("idMensagem", String.class);
+                if (id == null || id.isBlank()) { id = Canal.novoId(); x.getIn().setHeader("idMensagem", id); }
+                x.getIn().setBody(Canal.comCabecalho(x.getIn().getBody(String.class), id));
+                Canal.logId(id, "-> " + c + "  (chave " + x.getIn().getHeader("kafka.KEY") + ")");
+            })
             .to(Canal.uriEscrita(c));
+
+        // ---------------------------------------------------------------- pipeline de 6 h, passo 2: validar os GTFS, com replicas (4.6)
+        // map.gtfs tem pelo menos GTFS_REPLICAS particoes (chave: a autoridade) e GTFS_REPLICAS consumidores no grupo geotransit-validar-gtfs:
+        // o Kafka da a cada replica uma parte das particoes, e as redes validam-se em paralelo. O filter nao guarda estado entre mensagens.
+        try { Canal.garantirParticoes("map.gtfs", REPLICAS_GTFS); }
+        catch (Exception e) { System.out.println("[Kafka] nao consegui confirmar as particoes de map.gtfs (" + e.getMessage() + "): o filter corre com as que houver"); }
+        from(Canal.uriLeituraReplicas("map.gtfs", GRUPO_GTFS, REPLICAS_GTFS)).routeId("gtfs-validar")
+            .process(x -> {
+                String corpo = x.getIn().getBody(String.class);
+                String id = Canal.idDe(corpo);
+                x.getIn().setHeader("idMensagem", id);
+                ObjectMapper om = MapValidar.om();
+                com.fasterxml.jackson.databind.JsonNode m = om.readTree(corpo);
+                Canal.logId(id, "validar (gtfs-validar, " + Thread.currentThread().getName().replaceAll(".*(thread #\\d+).*", "$1")
+                    + ", particao " + x.getIn().getHeader("kafka.PARTITION") + "): " + m.path("autoridade").asText() + " | " + m.path("recurso").asText());
+                List<ValidarRegioes.ResRegiao> regs = ValidarGtfs.esperarRegioes();
+                if (!ValidarGtfs.versaoMaisRecente(m)) {
+                    Canal.logId(id, "validar (gtfs-validar): versao " + m.path("data").asText() + " mais antiga do que a ja validada, ignorada");
+                    x.getIn().setBody(new ArrayList<Canal.Saida>());
+                    return;
+                }
+                x.getIn().setBody(Canal.recolher(() -> ValidarGtfs.validarUm(om, m, regs)));
+            })
+            .to("direct:encaminhar");
 
         from(timer).routeId("ingestao")
             // uma-vez: quando a passagem acaba (bem ou mal) o Camel para. (Nao usar withDurationMaxMessages: cada mensagem enviada ao Kafka no passo 1 contava e o Camel desligava a meio.)
             .onCompletion().process(x -> { if (umaVez) new Thread(() -> principal.completed()).start(); }).end()
+            .process(x -> { ValidarGtfs.novoCiclo(); x.setProperty("limite", System.currentTimeMillis() + 60_000); })
+            // as replicas de gtfs-validar tem de estar no grupo antes de importar (comecam no fim do canal): espera ate o grupo confirmar as particoes
+            .loopDoWhile(x -> gtfsEspera(x, true)).process(x -> Thread.sleep(1000)).end()
             .process(x -> System.out.println("\n[Camel] rota ingestao: PASSO 1/3 - importar do MAP para o Kafka"))
             .to("direct:importar")
             .process(x -> System.out.println("\n[Camel] rota ingestao: PASSO 2/3 - validar"))
@@ -103,7 +149,9 @@ public class Ingestao extends RouteBuilder {
             // ---------------------------------------------------------------- tempo real: validar (4.6)
             // O filter valida cada leitura assim que chega (DES-01) e devolve o que ha a enviar; a rota separa-o (split) e encaminha cada saida pelo seu destino (choice).
             from(Canal.uriLeitura("map.tempo-real", "geotransit-validar-tempo-real")).routeId("tempo-real-validar")
+                .process(x -> x.getIn().setHeader("idMensagem", Canal.idDe(x.getIn().getBody(String.class))))
                 .process(x -> x.getIn().setBody(ValidarTempoReal.classificar(x.getIn().getBody(String.class))))
+                .process(x -> Canal.logId(x.getIn().getHeader("idMensagem", String.class), "validar (tempo-real-validar): " + resumo(x.getIn().getBody(List.class))))
                 .split(body())
                     .process(x -> {
                         Canal.Saida sd = x.getIn().getBody(Canal.Saida.class);
@@ -127,6 +175,7 @@ public class Ingestao extends RouteBuilder {
             for (String[] r : new String[][] { { "map.tempo-real.validado", "tempo-real-gravar" }, { "map.estado", "estado-gravar" } })
                 from(Canal.uriLeitura(r[0], "geotransit-" + r[1])).routeId(r[1])
                     .setHeader("topico", constant(r[0]))
+                    .process(x -> x.getIn().setHeader("idMensagem", Canal.idDe(x.getIn().getBody(String.class))))
                     .to("seda:gravar-bd?size=5000&blockWhenFull=true");
 
             from("seda:gravar-bd?concurrentConsumers=1&size=5000&blockWhenFull=true").routeId("gravar-bd")
@@ -146,6 +195,7 @@ public class Ingestao extends RouteBuilder {
                     .to("sql:geotransit?dataSource=#geotransitDS")
                 .end()
                 .process(x -> MapGravar.concluirEstado((GravarEstado.PlanoEstado) x.getProperty("estado")))
+                .process(x -> Canal.logId(x.getIn().getHeader("idMensagem", String.class), "gravar (gravar-estado): estado do fornecimento gravado na tabela fornecimento"))
                 .process(x -> x.getIn().setBody(((GravarEstado.PlanoEstado) x.getProperty("estado")).avisos))
                 .split(body())
                     .doTry()
@@ -181,7 +231,9 @@ public class Ingestao extends RouteBuilder {
                 .process(x -> { x.getIn().setBody(plano(x).atrasos); x.getIn().setHeader("CamelSqlQuery", GravarTempoReal.SQL_ATRASO); })
                 .to(SQL)
             .end()
-            .filter(x -> plano(x) != null).process(x -> MapGravar.concluirRT(plano(x))).end()
+            .filter(x -> plano(x) != null).process(x -> MapGravar.concluirRT(plano(x)))
+                .process(x -> Canal.logId(x.getIn().getHeader("idMensagem", String.class), "gravar (gravar-posicoes): " + (plano(x).veiculos() ? "posicoes gravadas em veiculo_posicao" : "atrasos gravados")))
+            .end()
                 ;
         }
 
@@ -305,16 +357,16 @@ public class Ingestao extends RouteBuilder {
                 List<ValidarRegioes.ResRegiao>[] regs = new List[1];
                 x.getIn().setBody(Canal.recolher(() -> regs[0] = ValidarRegioes.validar(om, ult)));
                 x.setProperty("regs", regs[0]);
+                if (ult != null && ult.hasNonNull("id_mensagem")) x.getIn().setHeader("idMensagem", ult.path("id_mensagem").asText());
                 System.out.println();
             })
             .to("direct:encaminhar")
-            .process(x -> x.getIn().setHeader("fonte", Canal.uriLeituraInicio("map.gtfs")))
-            .to("direct:ler-canal")
-            .process(x -> x.getIn().setBody(ValidarGtfs.escolher(om(x), msgs(x))))
-            .split(body())
-                .process(x -> { var m = x.getIn().getBody(com.fasterxml.jackson.databind.JsonNode.class); x.getIn().setBody(Canal.recolher(() -> ValidarGtfs.validarUm(om(x), m, regs(x)))); })
-                .to("direct:encaminhar")
-            .end()
+            .removeHeader("idMensagem")
+            // GTFS: ja nao se validam aqui. As regioes passam para as replicas de gtfs-validar, que consomem map.gtfs desde o passo 1;
+            // a rota espera que o grupo tenha consumido tudo o que esta no canal (Kafka: fim das particoes = offsets confirmados), no maximo 30 min.
+            .process(x -> { ValidarGtfs.publicarRegioes(regs(x)); x.setProperty("limite", System.currentTimeMillis() + 30 * 60_000L);
+                System.out.println("\n[Camel] rota validar: GTFS validados pelas " + REPLICAS_GTFS + " replicas de gtfs-validar (grupo " + GRUPO_GTFS + "); a espera que acabem"); })
+            .loopDoWhile(x -> gtfsEspera(x, false)).process(x -> Thread.sleep(2000)).end()
             .process(x -> x.getIn().setHeader("fonte", Canal.uriLeituraInicio("map.temas")))
             .to("direct:ler-canal")
             .process(x -> {
@@ -324,7 +376,9 @@ public class Ingestao extends RouteBuilder {
                 x.getIn().setBody(new ArrayList<>(ultimos.keySet()));
             })
             .split(body())
-                .process(x -> { String k = x.getIn().getBody(String.class); x.getIn().setBody(Canal.recolher(() -> ValidarTemas.validarUm(om(x), ultimos(x), k, regs(x)))); })
+                .process(x -> { String k = x.getIn().getBody(String.class);
+                    var mt = ultimos(x).get(k); if (mt != null && mt.hasNonNull("id_mensagem")) x.getIn().setHeader("idMensagem", mt.path("id_mensagem").asText());
+                    x.getIn().setBody(Canal.recolher(() -> ValidarTemas.validarUm(om(x), ultimos(x), k, regs(x)))); })
                 .to("direct:encaminhar")
             .end()
             .process(x -> System.out.println("Fim."));
@@ -401,6 +455,33 @@ public class Ingestao extends RouteBuilder {
         l.add(m); x.setProperty("vazios", 0);
     }
     static GravarTempoReal.Plano plano(Exchange x) { return x.getProperty("plano", GravarTempoReal.Plano.class); }
+
+    /** O que um filter emitiu, por canal (para o log com o id): "map.tempo-real.validado x1, map.estado x1". */
+    static String resumo(List<?> saidas) {
+        Map<String, Integer> n = new LinkedHashMap<>();
+        if (saidas != null) for (Object o : saidas) if (o instanceof Canal.Saida sd) n.merge(sd.canal, 1, Integer::sum);
+        if (n.isEmpty()) return "nada a encaminhar";
+        StringBuilder b = new StringBuilder();
+        for (var e : n.entrySet()) b.append(b.length() == 0 ? "" : ", ").append(e.getKey()).append(" x").append(e.getValue());
+        return b.toString();
+    }
+    /**
+     * Ciclo de espera das rotas (loopDoWhile): true = continuar a esperar pelo grupo das replicas de gtfs-validar.
+     * pronto=true: so falta o grupo confirmar as particoes (antes de importar); pronto=false: falta consumir o que esta em map.gtfs (passo 2).
+     */
+    static boolean gtfsEspera(Exchange x, boolean pronto) {
+        long n;
+        try { n = Canal.porConsumir(GRUPO_GTFS, "map.gtfs"); } catch (Exception e) { n = -1; }
+        if (pronto ? n >= 0 : n == 0) {
+            if (!pronto) System.out.println("[Camel] rota validar: as replicas de gtfs-validar acabaram");
+            return false;
+        }
+        if (System.currentTimeMillis() > (Long) x.getProperty("limite")) {
+            System.out.println("[Camel] grupo " + GRUPO_GTFS + ": " + (pronto ? "ainda sem particoes confirmadas" : (n < 0 ? "?" : n) + " mensagens por validar") + " ao fim do tempo de espera; segue");
+            return false;
+        }
+        return true;
+    }
 
     // ---------------------------------------------------------------- uma rota por feed (DC3) e supervisao (DC5)
     static final Map<String, MapTempoReal.Feed> feedsAtivos = new ConcurrentHashMap<>();    // idDaRota -> feed

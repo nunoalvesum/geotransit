@@ -15,6 +15,8 @@ geotransit/
 
 ## Pôr tudo a funcionar com dados reais
 
+**Versões usadas:** Java 17, Apache Camel 4.8.9 (rotas no Java DSL), Apache Kafka 3.9.1 (cliente kafka-clients 3.8.1) e MySQL 8.0.
+
 1. A base tem de ter dados: ingestão em `backend/` (guia em `backend/docs/`).
 2. Arrancar o servidor: duplo clique em `backend/servidor/iniciar-servidor.bat`, ou no VS Code *Terminal → Run Task… → GeoTransit: servidor*.
 3. Abrir `http://localhost:8080`.

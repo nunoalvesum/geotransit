@@ -33,7 +33,9 @@ public class Ingestao extends RouteBuilder {
 
     /** Canais Kafka (um por pipe do M2). Cada um tem a rota "canal-<nome>": direct:canal-<nome> -> kafka:<nome>. */
     static final String[] CANAIS = { "map.gtfs", "map.temas", "map.regioes", "map.gtfs.validado", "map.temas.validado", "map.regioes.validado",
-        "map.tempo-real", "map.tempo-real.validado", "map.estado", "map.rejeitados" };
+        "map.tempo-real", "map.tempo-real.validado", "map.tempo-real.anonimizado", "map.estado", "map.rejeitados" };
+    /** De que canal a gravacao do tempo real le (TM9, recombinar o pipeline). Por omissao, o do Validar; com o filter de anonimizar, map.tempo-real.anonimizado. */
+    static final String GRAVAR_TEMPO_REAL_DE = System.getenv().getOrDefault("GRAVAR_TEMPO_REAL_DE", "map.tempo-real.validado");
     static final String REJEITADOS = "direct:canal-map.rejeitados";
     static final String HTTP = "?throwExceptionOnFailure=false&followRedirects=true&connectTimeout=20000&responseTimeout=60000";
     static final String SQL = "sql:geotransit?dataSource=#geotransitDS&batch=true";
@@ -135,7 +137,15 @@ public class Ingestao extends RouteBuilder {
             // ---------------------------------------------------------------- tempo real: gravar (4.6 F4)
             // Os dois canais (posicoes/atrasos validados e estado dos fornecimentos) desaguam numa fila com um unico consumidor: a BD tem uma ligacao so (#geotransitDS)
             // e cada mensagem e gravada de uma vez, sem se misturar com outra.
-            for (String[] r : new String[][] { { "map.tempo-real.validado", "tempo-real-gravar" }, { "map.estado", "estado-gravar" } })
+            // ---------------------------------------------------------------- tempo real: anonimizar (filter opcional, TM9)
+            // So existe quando a gravacao le de map.tempo-real.anonimizado: le o que o Validar escreveu, troca o id dos veiculos e passa ao canal seguinte.
+            if (GRAVAR_TEMPO_REAL_DE.equals("map.tempo-real.anonimizado"))
+                from(Canal.uriLeitura("map.tempo-real.validado", "geotransit-anonimizar-tempo-real")).routeId("tempo-real-anonimizar")
+                    .process(x -> { String k = x.getIn().getHeader("kafka.KEY", String.class); String b = AnonimizarTempoReal.anonimizar(x.getIn().getBody(String.class)); x.getIn().removeHeaders("*"); x.getIn().setHeader("kafka.KEY", k); x.getIn().setBody(b); })
+                    .to("direct:canal-map.tempo-real.anonimizado");
+
+            System.out.println("[Camel] tempo real: a gravacao le de " + GRAVAR_TEMPO_REAL_DE);
+            for (String[] r : new String[][] { { GRAVAR_TEMPO_REAL_DE, "tempo-real-gravar" }, { "map.estado", "estado-gravar" } })
                 from(Canal.uriLeitura(r[0], "geotransit-" + r[1])).routeId(r[1])
                     .setHeader("topico", constant(r[0]))
                     .to("seda:gravar-bd?size=5000&blockWhenFull=true");

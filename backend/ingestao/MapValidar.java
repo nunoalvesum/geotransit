@@ -69,6 +69,11 @@ public class MapValidar {
             if (ultimo == null) ultimo = textoErro(e.getKey(), e.getValue(), exemplos);
         }
         if (ultimo != null) o.put("motivo", ultimo);                    // ultimo erro, para o painel (UC05 passo 3)
+        // FIA-06 / FUN-11: o MAP nao respondeu nesta passagem, por isso estes dados sao os da ultima importacao (revalidados).
+        // O fornecimento fica "sem_ligacao", com o erro da ligacao e o instante da falha, e a hora da ultima atualizacao nao avanca.
+        // Quando o MAP voltar a responder, a passagem seguinte emite outra vez "a_atualizar".
+        if (MapImportar.semLigacao != null)
+            o.put("estado", "sem_ligacao").put("motivo", MapImportar.semLigacao).put("quando", MapImportar.semLigacaoEm).remove("ultimaAtualizacaoValida");
         Canal.emitir("map.estado", aut, om.writeValueAsString(o));
     }
 

@@ -63,7 +63,9 @@ public class ValidarTempoReal {
 
     static class ResRT {
         long tsFeed; int lidos; ArrayNode itens; Map<String, Integer> rej = new LinkedHashMap<>();
+        Map<String, List<String>> ex = new LinkedHashMap<>();      // ate 5 exemplos por motivo (o veiculo e o valor recusado), para map.rejeitados e para o painel
         void rej(String m) { rej.merge(m, 1, Integer::sum); }
+        void rej(String m, String exemplo) { rej(m); List<String> l = ex.computeIfAbsent(m, k -> new ArrayList<>()); if (l.size() < 5) l.add(exemplo); }
         int rejeitados() { return rej.values().stream().mapToInt(Integer::intValue).sum(); }
     }
 
@@ -80,8 +82,8 @@ public class ValidarTempoReal {
         }
         r.lidos++;
         if (id == null) id = idEntidade;
-        if (lat == null || lon == null) { r.rej("sem posicao"); return; }
-        if (!MapValidar.emPortugal(lat, lon)) { r.rej("fora de Portugal"); return; }
+        if (lat == null || lon == null) { r.rej("sem posicao", "veiculo " + id); return; }
+        if (!MapValidar.emPortugal(lat, lon)) { r.rej("fora de Portugal", "veiculo " + id + " lat " + lat.floatValue() + " lon " + lon.floatValue()); return; }
         if (ts > 0 && agora - ts > MAX_IDADE_POSICAO_S) { r.rej("posicao com mais de 10 min"); return; }
         ObjectNode o = r.itens.addObject();
         o.put("veiculo", id);
@@ -236,10 +238,22 @@ public class ValidarTempoReal {
         if (r.rejeitados() > 0) {                                           // DC4 / FUN-02 / USA-04: dado invalido segue para map.rejeitados, com o motivo
             for (var e : r.rej.entrySet()) {
                 ObjectNode rj = om.createObjectNode();
-                rj.put("autoridade", aut).put("recurso", recurso).put("ficheiro", "tempo-real:" + tipo).put("motivo", e.getKey()).put("total", e.getValue());
-                rj.putArray("exemplos");
-                Canal.rejeitar("tempo-real-validar", aut, rj);
+                rj.put("autoridade", aut).put("recurso", recurso).put("ficheiro", "tempo-real:" + tipo).put("motivo", e.getKey()).put("total", e.getValue())
+                  .put("quando", Instant.now().toString());   // FIA-02 / TM8: quem recusou e quando (Canal.rejeitar junta o componente e o instante)
+                ArrayNode exs = rj.putArray("exemplos");
+                for (String x : r.ex.getOrDefault(e.getKey(), List.of())) exs.add(x);
+                Canal.rejeitar("ValidarTempoReal (rota tempo-real-validar)", aut, rj);
             }
+            // FUN-11 / USA-04: o dado recusado tambem fica como "ultimo erro" do fornecimento (painel), sem mudar o estado do feed
+            try {
+                var pr = r.rej.entrySet().iterator().next();
+                List<String> exs = r.ex.getOrDefault(pr.getKey(), List.of());
+                ObjectNode es = om.createObjectNode();
+                es.put("fonte", fonte).put("autoridade", aut).put("tipo", "tempo-real:" + tipo).put("estado", "ok".equals(estadoRT.getOrDefault(chave, "ok")) ? "a_atualizar" : estadoRT.get(chave))
+                  .put("motivo", tipo + ": " + pr.getKey() + (exs.isEmpty() ? "" : " [" + exs.get(0) + "]") + " (" + pr.getValue() + ")").put("erroDado", true).put("quando", Instant.now().toString());
+                if (fidRT.get(chave) != null) es.put("fornecimentoId", fidRT.get(chave));
+                emitir("map.estado", aut, om.writeValueAsString(es));
+            } catch (Exception e) { logRT("(nao consegui registar o erro em map.estado)"); }
         }
         ObjectNode ok = om.createObjectNode();                              // 4.6 · FUN-09 / CON-04: cada leitura fica marcada com o tipo de dado ("observado", ou "simulado" se vier do gateway simulado)
         ok.put("autoridade", aut).put("tipo", tipo).put("dado", fonte.equals("gateway-simulado") ? "simulado" : "observado").put("fonte", fonte).put("recurso", recurso).put("recebidoEm", j.path("recebidoEm").asText(Instant.now().toString()))

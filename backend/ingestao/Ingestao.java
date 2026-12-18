@@ -40,7 +40,9 @@ public class Ingestao extends RouteBuilder {
 
     /** Canais Kafka (um por pipe do M2). Cada um tem a rota "canal-<nome>": direct:canal-<nome> -> kafka:<nome>. */
     static final String[] CANAIS = { "map.gtfs", "map.temas", "map.regioes", "map.gtfs.validado", "map.temas.validado", "map.regioes.validado",
-        "map.tempo-real", "map.tempo-real.validado", "map.estado", "map.rejeitados", "map.ciclo" };
+        "map.tempo-real", "map.tempo-real.validado", "map.tempo-real.anonimizado", "map.estado", "map.rejeitados", "map.ciclo" };
+    /** De que canal a gravacao do tempo real le (TM9, recombinar o pipeline). Por omissao, o do Validar; com o filter de anonimizar, map.tempo-real.anonimizado. */
+    static final String GRAVAR_TEMPO_REAL_DE = System.getenv().getOrDefault("GRAVAR_TEMPO_REAL_DE", "map.tempo-real.validado");
     static final String REJEITADOS = "direct:canal-map.rejeitados";
     /** Canal de controlo do pipeline de 6 h (ponto 6.2 do guiao M3): eventos {"passo":"importado"} e {"passo":"validado"}. */
     static final String CICLO = "map.ciclo";
@@ -114,6 +116,17 @@ public class Ingestao extends RouteBuilder {
                 Canal.logId(id, "-> " + c + "  (chave " + x.getIn().getHeader("kafka.KEY") + ")");
             })
             .to(Canal.uriEscrita(c));
+
+        // TM5 / SUP-04: modos so para as replicas da validacao dos horarios (nao arrancam o resto da ingestao)
+        if (Arrays.asList(args).contains("validar-gtfs")) { gtfsValidar(); return; }
+        if (Arrays.asList(args).contains("republicar-gtfs")) { republicarGtfs(); return; }
+        // TM8 / FIA-02: envia para map.tempo-real UMA leitura com um veiculo invalido (latitude 999) e termina
+        if (Arrays.asList(args).contains("injetar-invalido")) {
+            from("timer:injetar-invalido?repeatCount=1&delay=1000").routeId("injetar-invalido")
+                .process(x -> MapImportar.log("injetar-invalido: enviado para map.tempo-real o veiculo " + GatewaySimulado.injetarInvalido("cim-ave") + " (cim-ave, lat 999)"))
+                .process(x -> new Thread(() -> principal.completed()).start());
+            return;
+        }
 
         // ---------------------------------------------------------------- pipeline de 6 h, passo 2: validar os GTFS, com replicas (4.6)
         // map.gtfs tem pelo menos GTFS_PARTICOES particoes (4) (chave: a autoridade) e GTFS_REPLICAS consumidores no grupo geotransit-validar-gtfs:
@@ -194,7 +207,15 @@ public class Ingestao extends RouteBuilder {
             // ---------------------------------------------------------------- tempo real: gravar (4.6 F4)
             // Os dois canais (posicoes/atrasos validados e estado dos fornecimentos) desaguam numa fila com um unico consumidor: a BD tem uma ligacao so (#geotransitDS)
             // e cada mensagem e gravada de uma vez, sem se misturar com outra.
-            for (String[] r : new String[][] { { "map.tempo-real.validado", "tempo-real-gravar" }, { "map.estado", "estado-gravar" } })
+            // ---------------------------------------------------------------- tempo real: anonimizar (filter opcional, TM9)
+            // So existe quando a gravacao le de map.tempo-real.anonimizado: le o que o Validar escreveu, troca o id dos veiculos e passa ao canal seguinte.
+            if (GRAVAR_TEMPO_REAL_DE.equals("map.tempo-real.anonimizado"))
+                from(Canal.uriLeitura("map.tempo-real.validado", "geotransit-anonimizar-tempo-real")).routeId("tempo-real-anonimizar")
+                    .process(x -> { String k = x.getIn().getHeader("kafka.KEY", String.class); String b = AnonimizarTempoReal.anonimizar(x.getIn().getBody(String.class)); x.getIn().removeHeaders("*"); x.getIn().setHeader("kafka.KEY", k); x.getIn().setBody(b); })
+                    .to("direct:canal-map.tempo-real.anonimizado");
+
+            System.out.println("[Camel] tempo real: a gravacao le de " + GRAVAR_TEMPO_REAL_DE);
+            for (String[] r : new String[][] { { GRAVAR_TEMPO_REAL_DE, "tempo-real-gravar" }, { "map.estado", "estado-gravar" } })
                 from(Canal.uriLeitura(r[0], "geotransit-" + r[1])).routeId(r[1])
                     .setHeader("topico", constant(r[0]))
                     .process(x -> x.getIn().setHeader("idMensagem", Canal.idDe(x.getIn().getBody(String.class))))
@@ -451,6 +472,64 @@ public class Ingestao extends RouteBuilder {
             .filter(x -> (Integer) x.getProperty("regN") > 0)
                 .to("sql:geotransit?dataSource=#geotransitLote&batch=true")
             .end();
+    }
+
+    // ---------------------------------------------------------------- replicas de gtfs-validar (TM5, SUP-04, DC2)
+    // "Ingestao validar-gtfs": uma replica do filter gtfs-validar (4.6). Consome map.gtfs no grupo geotransit-validar-gtfs:
+    // cada replica que arranca entra no grupo e o Kafka reparte as particoes do topico entre elas (e volta a repartir quando uma para).
+    // O offset so e confirmado (commit) depois de a mensagem estar validada e emitida: se a replica parar a meio, a mensagem volta a ser
+    // entregue a outra replica do grupo. Uma mensagem de cada vez (maxPollRecords=1), porque cada GTFS demora segundos a validar.
+    static List<ValidarRegioes.ResRegiao> regsReplica;
+    void gtfsValidar() {
+        String uri = "kafka:map.gtfs?brokers=" + Canal.BROKERS + "&groupId=" + GRUPO_GTFS + "&autoOffsetReset=latest"
+            + "&autoCommitEnable=false&allowManualCommit=true&maxPollRecords=1"
+            + "&maxPartitionFetchBytes=" + Canal.MAX + "&fetchMaxBytes=" + (2 * Canal.MAX);
+        from(uri).routeId("gtfs-validar")
+            .process(x -> {
+                ObjectMapper om = MapValidar.om();
+                if (regsReplica == null) {          // as regioes (regra 5.4) leem-se uma vez, do canal map.regioes, sem voltar a emitir map.regioes.validado
+                    com.fasterxml.jackson.databind.JsonNode ult = ValidarRegioes.ultima(om, lerTudo(Canal.uriLeituraInicio("map.regioes")));
+                    Canal.recolher(() -> regsReplica = ValidarRegioes.validar(om, ult));
+                }
+                com.fasterxml.jackson.databind.JsonNode m = om.readTree(x.getIn().getBody(String.class));
+                Integer p = x.getIn().getHeader("kafka.PARTITION", Integer.class); Long o = x.getIn().getHeader("kafka.OFFSET", Long.class);
+                long t0 = System.currentTimeMillis();
+                MapImportar.log("gtfs-validar: particao " + p + " offset " + o + " | " + m.path("autoridade").asText() + " | " + m.path("recurso").asText() + " -> a validar");
+                for (Canal.Saida sd : Canal.recolher(() -> ValidarGtfs.validarUm(om, m, regsReplica))) Canal.enviar(sd.canal, sd.chave, sd.valor);
+                x.getIn().getHeader(org.apache.camel.component.kafka.KafkaConstants.MANUAL_COMMIT, org.apache.camel.component.kafka.consumer.KafkaManualCommit.class).commit();
+                MapImportar.log(String.format("gtfs-validar: particao %d | %s validado em %.1f s (offset confirmado)", p, m.path("autoridade").asText(), (System.currentTimeMillis() - t0) / 1000.0));
+            });
+        System.out.println("[Camel] replica gtfs-validar: grupo " + GRUPO_GTFS + " (Ctrl+C para parar esta replica)");
+    }
+    // "Ingestao republicar-gtfs": volta a pôr em map.gtfs a ultima versao dos horarios de cada autoridade (le o proprio canal, nao vai ao MAP),
+    // com a chave autoridade, para as replicas terem trabalho. Com o topico em 4 particoes, a chave decide a particao de cada autoridade.
+    // Repetidas nao fazem mal: a validacao e a gravacao ficam so com a ultima de cada ficheiro.
+    void republicarGtfs() {
+        from("timer:republicar-gtfs?repeatCount=1&delay=1000").routeId("republicar-gtfs")
+            .process(x -> {
+                ObjectMapper om = MapValidar.om();
+                List<com.fasterxml.jackson.databind.JsonNode> ult = ValidarGtfs.escolher(om, lerTudo(Canal.uriLeituraInicio("map.gtfs")));
+                MapImportar.log("republicar-gtfs: " + ult.size() + " redes a enviar para map.gtfs (inicio)");
+                for (com.fasterxml.jackson.databind.JsonNode m : ult) {
+                    Canal.enviar("map.gtfs", m.path("autoridade").asText(), om.writeValueAsString(m));
+                    MapImportar.log("republicar-gtfs: enviado " + m.path("autoridade").asText() + " | " + m.path("recurso").asText());
+                }
+                MapImportar.log("republicar-gtfs: fim");
+            })
+            .process(x -> new Thread(() -> principal.completed()).start());
+    }
+    /** Le um canal inteiro (grupo novo, desde o inicio) ate 3 esperas vazias seguidas, como a rota "ler-canal". */
+    static List<Canal.Msg> lerTudo(String uri) {
+        List<Canal.Msg> l = new ArrayList<>();
+        int vazios = 0; boolean primeira = true;
+        while (vazios < 3) {
+            Exchange e = Canal.cons.receive(uri, primeira ? 8000 : 3000); primeira = false;
+            if (e == null || e.getIn().getBody() == null) { vazios++; continue; }
+            Canal.Msg m = new Canal.Msg();
+            m.chave = e.getIn().getHeader("kafka.KEY", String.class); m.valor = e.getIn().getBody(String.class);
+            l.add(m); vazios = 0;
+        }
+        return l;
     }
 
     // ---- pecas das rotas de importar: pedido http pelo Camel (camel-http)

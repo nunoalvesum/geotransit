@@ -1,15 +1,15 @@
 // ---- RASTREABILIDADE (M2) ---------------------------------------------------------------------------------------------
 // Pacote (M2):     Ingestao de dados (nos: no de ingestao / importador do MAP / canais de mensagens)
 // Papel (pattern): Data source + Filter (receção do tempo real publicado no MAP, pull de 15 s)
-// Objeto(s) 4SRS:  {0a.4.4.i} e {0a.4.4.c} (o feed vem do catalogo do MAP); a supervisao segue a ideia do {0a.4.5.c}, aplicada ao MAP
-// UC folha (M2):   4.4 (o feed vem do catalogo do MAP), 4.5 (receber e supervisionar)
+// Objeto(s) 4SRS:  {0a.4.5.i} interface com os gateways e {0a.4.5.c} rececao e supervisao de posicoes (feeds do catalogo do MAP e gateways ligados na BD)
+// UC folha (M2):   4.5 (receber e supervisionar); os feeds do MAP sao descobertos no catalogo do MAP
 // Requisitos:      FIA-03, DES-01, DES-02
 // Decisoes:        DC1, DC5, DC9
 // Entrada (pipe):  feeds GTFS-Realtime do MAP (ex.: MobiBus), sistema externo
 // Saida (pipe):    map.tempo-real, map.estado
 // ----------------------------------------------------------------------------------------------------------------------
-// MapTempoReal.java - Pacote "Ingestao de dados", objeto 4.4 do 4SRS ({0a.4.4.c} "importar dados do MAP", pela API {0a.4.4.i}): importa o tempo real do MAP.
-// A supervisao (sem_ligacao / desatualizado) segue a ideia do {0a.4.5.c}, mas sobre o MAP e nao sobre gateways.
+// MapTempoReal.java - Pacote "Ingestao de dados", objetos 4.5 do 4SRS ({0a.4.5.c} "receber e supervisionar posicoes", pela interface {0a.4.5.i}): recebe o tempo real.
+// A supervisao da ligacao (sem_ligacao) e a do {0a.4.5.c}, para os feeds do MAP e para os gateways ligados na BD.
 // Le os feeds GTFS-Realtime (posicoes dos veiculos e atrasos) e entrega-os ao Kafka tal como chegaram. A validacao (4.6 / FIA-02) e feita no ValidarTempoReal.
 //
 // Hoje o MAP so publica tempo real da TUB (Braga): vehicle_positions e trip_updates. O programa procura no catalogo do MAP
@@ -120,7 +120,7 @@ public class MapTempoReal {
     static final Map<String, String> estadoAnterior = new HashMap<>();
     static final Map<String, Long> falhaDesde = new HashMap<>();
 
-    // supervisao da ligacao (ideia do {0a.4.5.c}, aplicada ao feed do MAP): so avisa quando o estado muda (ok -> sem_ligacao -> ok ...). A idade dos dados ("desatualizado") e verificada na validacao (ValidarTempoReal).
+    // supervisao da ligacao ({0a.4.5.c}, para os feeds do MAP e os gateways ligados na BD): so avisa quando o estado muda (ok -> sem_ligacao -> ok ...). A idade dos dados ("desatualizado") e verificada na validacao (ValidarTempoReal).
     static void estado(ObjectMapper om, Feed f, String estado, String motivo) {
         String chave = f.aut + "|" + f.tipo;
         // Uma falha isolada (ex.: HTTP 429 de limite de pedidos) nao conta: so e sem_ligacao se falhar durante 60 s seguidos (FIA-03).

@@ -54,6 +54,15 @@ Antes de cada corrida, o Kafka (`backend/arrancar-kafka.ps1`) e o MySQL têm de 
 
 **Quem já tinha a base instalada:** correr uma vez `backend/db/04_tracados.sql` (tabela do traçado das linhas) e depois a ingestão; a importação volta a descarregar os GTFS, agora com o traçado.
 
+## Ingestão: réplicas e canal de controlo (ponto 6 do guião M3)
+
+- **Validação GTFS com 2 réplicas:** a rota `gtfs-validar` corre com 2 consumidores no mesmo grupo Kafka. O canal `map.gtfs` tem 4 partições, para as duas réplicas receberem trabalho. `ValidarGtfs` espera pelas regiões e fica com a versão mais recente de cada autoridade.
+- **Passos de 6 h ligados por `map.ciclo`:** importar, validar e gravar comunicam pelo canal Kafka `map.ciclo` (eventos «importado» e «validado»), em vez de `direct:`. O `correr.ps1` cria o `map.ciclo` com retenção ilimitada.
+- **Rastreio:** cada mensagem leva um `id_mensagem`, que aparece nos logs de cada rota.
+- **Variáveis novas (opcionais):** `GTFS_REPLICAS` (2 por omissão) e `GTFS_PARTICOES` (4 por omissão).
+- **Testar:** `backend/ingestao/correr.ps1 uma-vez` e procurar no log `[Kafka] canal map.gtfs: 4 particoes`, `gtfs-validar, thread #1/#2`, `<- map.ciclo importado`, `<- map.ciclo validado` e `BD CERTA`.
+- **Kafka em Windows:** se cair ao arrancar, acrescentar `log.cleaner.enable=false` a `C:\kafka\config\kraft\server.properties`.
+
 ## Atalho: MySQL e Kafka em Docker
 
 Com o Docker Desktop instalado não é preciso instalar o MySQL nem o Kafka no Windows:

@@ -1,0 +1,30 @@
+# Online e avisos no telemóvel
+
+Pormenores da versão online e dos avisos, tirados do README principal.
+
+## Online (Vercel + Render) e app instalável (PWA)
+
+- **Site na Vercel: https://geotransit-beta.vercel.app** (instalar a app a partir deste endereço). A interface (`frontend/`) é publicada na Vercel a cada push para o `main`. O `vercel.json` corre `deploy/vercel-build.mjs`, que copia `frontend/` para `vercel-site/` e troca os dados fictícios pelos servidores reais (o mesmo que o servidor Java faz ao servir o `index.html`). Os pedidos `/api/...` são reencaminhados pela Vercel para o servidor Java no Render, por isso o site e a API ficam no mesmo endereço (o push e o service worker funcionam).
+- **Servidor Java no Render.** O `Dockerfile` junta num só contentor o MySQL 8.0, com os dados de `deploy/geotransit.sql.gz`, e o servidor Java. O `render.yaml` cria o serviço gratuito, que volta a publicar a cada push para o `main`.
+- **Autocarros reais (TUB, Braga).** A MobiBus passou a servir o tempo real da TUB em `https://mobibus-gateway.fleetaware.pt/gtfs-rt/feed/vehicle_positions.pb` e `.../trip_updates.pb` (o catálogo do MAP ainda tem os endereços antigos, parados). Online, o servidor lê-os de 15 em 15 s (`ServidorTempoReal.java`), valida-os com as regras do `ValidarTempoReal` e grava-os em `veiculo_posicao` como **observados**, com o atraso calculado como no `GravarTempoReal`. No PC, o `MapTempoReal` da ingestão usa os mesmos endereços em vez dos do catálogo. Ambos lêem `TEMPO_REAL_FEEDS` (`autoridade|posições|atrasos`); `TEMPO_REAL=nao` desliga-o no servidor. Enquanto chegam autocarros reais de uma autoridade, o simulador não a simula; se o feed parar, a simulação volta.
+- **Autocarros simulados online.** No Render não corre a ingestão (nem o Kafka), por isso o servidor faz de gateway simulado (`ServidorSimulador.java`, ligado por `SIMULADOR=sim` em `deploy/arrancar.sh`): de 15 em 15 s grava em `veiculo_posicao` as viagens a circular com o mesmo atraso simulado do `GatewaySimulado` da ingestão. Desligar o fornecimento simulado em *Fontes de dados* esconde-os, como no PC.
+- **Sempre acordado, sem cron-job.org.** O servidor pede `/api/estado` a si próprio de 10 em 10 min pelo endereço público (`RENDER_EXTERNAL_URL`) e faz o aviso dos horários a acabar entre as 9h e as 10h. O GitHub Action `.github/workflows/manter-acordado.yml` é a rede de segurança: acorda-o se tiver adormecido.
+- **Atualizar os dados online:** correr a ingestão no PC, depois `deploy/exportar-dados.ps1`, commit de `deploy/geotransit.sql.gz` e push.
+- Os pedidos de suporte e as mudanças de fornecimentos feitos online perdem-se quando o serviço reinicia: a base online é sempre a do último `geotransit.sql.gz`.
+- PWA: `frontend/manifest.webmanifest`, `frontend/sw.js` (funciona sem rede com a última cópia) e os ícones em `frontend/recursos/icones/`. O service worker vai sempre primeiro à rede, por isso um deploy nunca deixa a app com ficheiros antigos.
+
+## Avisos no telemóvel e vibração
+
+- **Ativar:** em *Fornecimentos*, secção «Avisos neste aparelho» → *Ativar avisos*. Na app instalada aparece também um cartão uma vez por aparelho.
+  - **iPhone (iOS 16.4+):** só funciona com a app no ecrã principal (Safari → Partilhar → *Adicionar ao ecrã principal*) e aberta pelo ícone. A app mostra estas instruções quando é preciso.
+  - **Android:** funciona no Chrome, instalada ou não.
+- **Avisos enviados:** fornecimento ligado, desligado, sem ligação ou desatualizado; erro novo na importação; horários a acabar (às 9h, nos dias 15, 7, 3, 1 e 0 antes do fim). Ao tocar, abre o fornecimento. Quem faz a ação não recebe o aviso dela.
+- **Ao abrir a app:** se os avisos estão desligados, aparece logo o cartão «Ativar avisos?» (uma vez por sessão). No iPhone fora da app instalada, o cartão explica como a instalar.
+- **Aviso de exemplo:** 10 s depois de ativar os avisos (no cartão ou em Fornecimentos), o servidor envia um aviso de exemplo com um autocarro simulado que esteja a circular (`/api/push/demo`). Para o repetir na apresentação: Fornecimentos → *Desligar avisos* e voltar a ativar.
+- **Avisos de um autocarro (UC02):** há três sítios com *Avisar-me deste autocarro*: na melhor opção do «Onde quer ir?» (o próximo autocarro da linha na paragem onde se entra), na ficha de um autocarro escolhido (a partir da paragem ou do «Ver o autocarro») e, na paragem, «Avisar-me do próximo autocarro da linha». O servidor (`ServidorAvisoAutocarro.java`) vê-o de 15 em 15 s e avisa quando vem a caminho, fica atrasado (2 min ou mais), adiantado (1 min ou mais), volta a horas, passa a paragem anterior à sua («a próxima é a sua, prepare-se»), está a chegar (2 min ou menos) e chega à paragem. O primeiro aviso sai logo, para confirmar que chegam ao aparelho. Num autocarro planeado (sem dados dinâmicos) só há «a caminho», «a chegar» e «chegou».
+- **Demonstração:** com os avisos ligados no telemóvel, desligue um fornecimento em *Fontes de dados* no portátil. O telemóvel avisa em segundos.
+- **A ingestão no PC também avisa:** antes de `correr.ps1`, defina `$env:PUSH_URL = "https://<endereço do Render>"` e `$env:PUSH_TOKEN = "<valor do PUSH_TOKEN no Render → Environment>"`. Sem estas variáveis, a ingestão não envia nada.
+- **Servidor:** as chaves derivam de `VAPID_SEED`. No Render é gerada sozinha (`render.yaml`). Sem ela, os avisos ficam desligados sem erro. Testes das regras e da cifra: `java -cp ... ServidorGeoTransit testar-push`.
+- **Testar no computador:** arranque o servidor com `$env:VAPID_SEED = "qualquer-texto"` e abra `http://localhost:8080/?sw=1`. Em localhost o service worker só se regista com `?sw=1`; `?sw=0` desliga-o.
+- **Um deploy apaga a lista de aparelhos** (a base online volta ao `geotransit.sql.gz`). Cada aparelho volta a inscrever-se sozinho na próxima vez que abrir a app.
+- **Vibração:** os botões com `data-haptic` vibram ao toque: Autorizar localização, Confirmar ativação, Ligar/Desligar, Pedir novo teste de ligação e Enviar pedido. No Android usa `navigator.vibrate`; no iPhone (iOS 18+) usa o interruptor nativo escondido. Ver `frontend/comum/vibracao.js`.
